@@ -1,0 +1,189 @@
+/**
+ * The analysis service, in Node (spec 040 T029, research R6): the server --
+ * start-up, /health, Spring's answers for what no controller sees, and
+ * failure answering. The endpoints are the registry's (registry.ts), which
+ * assembles the families' lists; this module imports the registry and never a
+ * family, as content-node's server does.
+ *
+ *   ANALYSIS_DATA_FILE=analysis_v99.flat ANALYSIS_RELEASE=99 node tools/analysis-node/server.ts
+ *
+ * It answers the AnalysisService's operations under /AnalysisService, each as
+ * Java does, once the data file is loaded and accepted (data-state.ts); until
+ * then, every operation is a 503 and /health says why. Nothing routes to it:
+ * the candidate slot reaches it through its own gateway (docker-compose.yml).
+ */
+import express from 'express';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { analysisError, springError, unexpected } from './answers.ts';
+import { FORMAT_VERSION } from './core/data.ts';
+import { loadData } from './data-state.ts';
+import type { DataState } from './data-state.ts';
+import type { Answer, Endpoint } from './endpoint.ts';
+import { endpoints } from './registry.ts';
+import { settings } from './settings.ts';
+import { acceptable } from './spring.ts';
+
+/** Why the service is not ready yet, in words. */
+const why = (state: Exclude<DataState, { kind: 'ready' }>) =>
+  state.kind === 'loading' ? 'the analysis data file is loading' : state.message;
+
+/**
+ * What /health answers (FR-028): ready or not, and the release, format
+ * version and checksum of the data file being served, which a replay's
+ * report records (replay.ts). Not ready, the file's are null, and `problem`
+ * and `message` say why.
+ */
+export function health(state: DataState) {
+  if (state.kind === 'ready') {
+    const { header } = state.data;
+    return {
+      ready: true,
+      release: header.release,
+      formatVersion: FORMAT_VERSION,
+      checksum: header.sha256,
+      analysisCore: header.analysisCore,
+      endpoints: endpoints.length,
+    };
+  }
+  return {
+    ready: false,
+    release: state.release ?? null,
+    formatVersion: null,
+    checksum: null,
+    problem: state.kind === 'loading' ? 'loading' : state.problem,
+    message: why(state),
+    endpoints: endpoints.length,
+  };
+}
+
+/** An answer on the wire: its bytes as given, under its type exactly as Java spells it. */
+function write(response: express.Response, answer: Answer) {
+  response.status(answer.status);
+  for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
+  if (answer.body === undefined) return void response.end();
+  if (answer.type) response.setHeader('Content-Type', answer.type);
+  // Bytes, which Express sends without writing its own charset into the type.
+  response.send(Buffer.from(answer.body, 'utf8'));
+}
+
+/**
+ * One endpoint's answer: Spring's 406 first, if the Accept refuses what the
+ * mapping produces; then 503 while the data is not ready; then the handler's.
+ * A rejection reaches the error handler (Express 5 waits for the promise).
+ */
+async function answer(
+  endpoint: Endpoint,
+  request: express.Request,
+  response: express.Response,
+  state: DataState
+) {
+  if (!acceptable(request.get('accept'), endpoint.produces))
+    return write(response, springError(request, 406));
+  if (state.kind !== 'ready')
+    return write(response, {
+      ...analysisError(503, [why(state)]),
+      headers: { 'Retry-After': '10' },
+    });
+  write(response, await endpoint.handler(request, state.data));
+}
+
+/** The methods Spring allows on a path a GET mapping answers, as its OPTIONS and 405 name them. */
+function allowed(path: string) {
+  const methods = new Set(
+    endpoints.filter((e) => e.path === path).map((e) => (e.method ?? 'get').toUpperCase())
+  );
+  if (methods.has('GET')) methods.add('HEAD');
+  return [...methods, 'OPTIONS'].join(',');
+}
+
+/** The service, answering from whatever `state` says when each request comes. */
+export function app(state: () => DataState) {
+  const server = express();
+  server.disable('x-powered-by');
+  // Java writes no ETag; Express would, on every body.
+  server.disable('etag');
+  // Spring matches a mapping's literal segments by case; Express, by default, does not.
+  server.set('case sensitive routing', true);
+
+  server.get('/health', (_request, response) => {
+    const said = health(state());
+    response.status(said.ready ? 200 : 503).json(said);
+  });
+
+  // Readable from any origin, as Java's CorsFilter makes it, errors included;
+  // a preflight is given its headers too, and then answered as any OPTIONS.
+  server.use('/AnalysisService', (request, response, next) => {
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    if (request.method === 'OPTIONS' && request.get('access-control-request-method')) {
+      response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      response.setHeader('Access-Control-Max-Age', '1');
+    }
+    next();
+  });
+
+  for (const endpoint of endpoints) {
+    server[endpoint.method ?? 'get'](endpoint.path, (request, response) =>
+      answer(endpoint, request, response, state())
+    );
+  }
+  for (const path of new Set(endpoints.map((e) => e.path))) {
+    server.options(path, (_request, response) =>
+      write(response, { status: 200, headers: { Allow: allowed(path) } })
+    );
+    // Any other method on the path: Spring's 405, naming those it allows.
+    server.all(path, (request, response) => {
+      const refused = springError(request, 405);
+      write(response, { ...refused, headers: { Allow: allowed(path) } });
+    });
+  }
+
+  // A path no mapping matches: Spring Boot's 404, not Express's HTML page.
+  server.use((request, response) => write(response, springError(request, 404)));
+
+  // Anything else that reaches here is this service's fault: Java's 500, in
+  // its envelope, and the message to the log, never a stack trace to the caller.
+  server.use(
+    (
+      failure: unknown,
+      request: express.Request,
+      response: express.Response,
+      next: (failure: unknown) => void
+    ) => {
+      if (response.headersSent) return next(failure);
+      console.error(`${request.path}: ${failure instanceof Error ? failure.message : 'failed'}`);
+      write(response, unexpected());
+    }
+  );
+  return server;
+}
+
+/** Whether Node was started with this file (as content-node's server tells), not a spec's import. */
+function startedDirectly() {
+  const started = process.argv[1];
+  try {
+    return !!started && realpathSync(started) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (startedDirectly()) {
+  const release = settings.release();
+  let state: DataState = { kind: 'loading', release };
+  const server = app(() => state).listen(settings.port(), settings.host(), () =>
+    console.log(`analysis-node listening on http://${settings.host()}:${settings.port()}`)
+  );
+  void loadData(settings.dataFile(), release, settings.problem()).then((loaded) => {
+    state = loaded;
+    console.log(
+      loaded.kind === 'ready'
+        ? `  data: release ${loaded.data.header.release}, ${loaded.data.header.sha256}`
+        : `  NOT READY: ${why(loaded)}`
+    );
+  });
+  const stop = () => server.close(() => process.exit(0));
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}

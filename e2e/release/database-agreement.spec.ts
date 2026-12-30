@@ -56,6 +56,12 @@ test.describe('The database', { tag: '@middle' }, () => {
       ).toBe(true);
       return text;
     };
+    // Against Java the name is analysis.bin's, from the graph it was built
+    // from. Against the Node AnalysisService (spec 040 T029) it is a setting,
+    // ANALYSIS_DATABASE_NAME, as its data file's header carries no name: there
+    // the name compared is configuration, not data, and only the version
+    // speaks for the release. A name in the header is a candidate for the
+    // format's next version (contracts/data-file.md).
     const analysisName = await analysis('name');
     const analysisVersion = await analysis('version');
 

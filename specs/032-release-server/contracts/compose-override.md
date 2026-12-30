@@ -76,6 +76,14 @@ services:
   analysis-gateway:
     image: ${REGISTRY:?REGISTRY must be set}/analysis-gateway:${IMAGE_TAG:?IMAGE_TAG must name a commit}
     build: !reset null
+  # The candidate slot's Node AnalysisService and its gateway (spec 040 T029),
+  # started only under the analysis-candidate profile.
+  analysis-node:
+    image: ${REGISTRY:?REGISTRY must be set}/analysis-node:${IMAGE_TAG:?IMAGE_TAG must name a commit}
+    build: !reset null
+  analysis-node-gateway:
+    image: ${REGISTRY:?REGISTRY must be set}/analysis-gateway:${IMAGE_TAG:?IMAGE_TAG must name a commit}
+    build: !reset null
   mcp:
     image: ${REGISTRY:?REGISTRY must be set}/mcp:${IMAGE_TAG:?IMAGE_TAG must name a commit}
     build: !reset null

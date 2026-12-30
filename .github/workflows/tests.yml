@@ -238,13 +238,15 @@ jobs:
             dockerfile: deploy/render-service/Dockerfile
           - name: analysis-gateway
             dockerfile: deploy/analysis-gateway/Dockerfile
+          - name: analysis-node
+            dockerfile: deploy/analysis-node/Dockerfile
           # reactome-mcp's main as of the build, fetched over git: no token,
           # and none of GitHub's API limits (deploy/mcp/Dockerfile).
           - name: mcp
             dockerfile: deploy/mcp/Dockerfile
     steps:
       - uses: actions/checkout@v7
-      # Publish's command less its tag and label. None of these four takes a
+      # Publish's command less its tag and label. None of these five takes a
       # build argument there; one that gains one fails the check until it is
       # passed here too.
       - name: Build the image

@@ -52,6 +52,42 @@ as the fixed Java, except for the declared differences. "Task" names the
 
 ## Notes
 
+- **The database operations (1, 2)**, as Java's `DatabaseController` answers them from
+  analysis.bin's `DatabaseInfo` (T029): `text/plain;charset=UTF-8`, the text alone, no
+  newline. The version is the release, the data file header's `release` (the exporter
+  writes `DatabaseInfo`'s version there). The name is the graph's DBInfo name, which the
+  header does not carry: the setting `ANALYSIS_DATABASE_NAME`, `reactome` by default, the
+  name Java's own test of the operation expects. A next format version could carry it in
+  the header. An Accept that takes no `text/plain` is Spring's 406, before anything else;
+  its body is Spring Boot's error JSON when the Accept takes JSON, and nothing otherwise
+  (an image's Accept, the corpus's `database-not-acceptable`), as content-node measured on
+  the ContentService. The 406's body on the AnalysisService is not yet measured (T043).
+  Java's hidden `GET /database/info` (`@Hidden`, not among the 39) answers the graph's
+  DBInfo name, version and checksum as JSON; the data file holds neither the name nor the
+  checksum, so the Node service does not answer it (Spring's 404), a declared difference
+  (`documentation/declared-differences.md`, "AnalysisService: the Node service"). Nothing
+  in the site or the description reads it.
+- **Readiness and `/health`** (T029, FR-028). `/health` answers JSON: `ready`, and the
+  served file's `release`, `formatVersion` and `checksum` (its header's `sha256`), 200
+  when ready. Not ready (loading, or the file refused by any check in
+  [data-file.md](data-file.md), unreadable, or no file or release configured), it is 503,
+  the file's fields null, with `problem` (the refusal: `magic`, `version`, `release`,
+  `checksum`, `layout`, or `unreadable`, `settings`, `loading`) and `message`. The process
+  stays up rather than restart into the same refusal. Until ready, every operation answers
+  503 in Java's error envelope (`AnalysisError`, the message saying why) with
+  `Retry-After: 10`, after Spring's 406 for an Accept it refuses. Not ready, what reaches
+  no operation is answered as when ready, not 503: an `OPTIONS` of an operation's path is
+  200 with `Allow`, another method 405, and a path no operation matches 404. A setting
+  given a value it cannot take (`ANALYSIS_RELEASE` or `ANALYSIS_NODE_PORT` not decimal
+  digits, or the port out of range) is `settings`, never a default taken quietly; with a
+  bad port the service listens on 4385 to say so. Java has no such state (Tomcat serves
+  nothing until analysis.bin is loaded); the difference joins T043's rows.
+- **What reaches no controller** (T029): a path no operation matches is Spring Boot's 404
+  (`AnalysisSpringError`); another method on an operation's path is its 405, with `Allow`;
+  every answer carries `Access-Control-Allow-Origin: *`, and a preflight Java's CorsFilter
+  headers. The service's own fault is Java's 500 (`AnalysisError`, its help-desk
+  message). Spring's Whitelabel HTML page for a browser's Accept is not copied (T043).
+
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

@@ -15,6 +15,7 @@
     "projects/*/src/index.ts",
     "projects/website-angular/tina/config.ts",
     "tools/render/{render,service}.ts",
+    "tools/analysis-node/server.ts",
     "tools/content-node/snapshot-*.ts",
     "tools/content-node/*-check.ts",
     "tools/content-node/record-*.ts",
