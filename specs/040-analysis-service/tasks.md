@@ -1138,7 +1138,7 @@ answering 501 first.
     content-node's reader and Tika port into java-compat and makes `body.ts` use them.
   - **For the owner:** the brief's "isoform expansion, P04637-2 to P04637" is not what Java
     does (above).
-- [ ] T032 [US3] The analysis core, its statistics and the worker pool:
+- [x] T032 [US3] (#1552) The analysis core, its statistics and the worker pool:
       `core/statistics.ts` (stdlib `betainc` upper tail; BH with one entry per pathway in
       all three lists, in the fixed Java's steps), `core/analysis.ts` (one analysis over
       per-analysis typed arrays), `pool.ts` and `worker.ts` (4 workers, each running
@@ -1168,6 +1168,119 @@ answering 501 first.
     `Buffer` use and a computed `import()`, each caught.
   - The stdlib dependency is audited and its package count recorded in the pull request
     (research R5).
+  - Done in #1552, on v100 (30 Dec 2026). `core/statistics.ts`: `upperTail` is stdlib's
+    `betainc(p, k, n - k + 1)`, I_p(k, n - k + 1); `pValue` is `calculatePValue` with that
+    tail and Java's edge rules (T015: a ratio of 1 is 0, k = 0 is 1; past n, 0);
+    `benjaminiHochberg` is `setFDRWithBenjaminiHochberg` with fix (a)'s
+    `p * ((double) size / (i + 1))` (analysis-core #15's line) and fix (d)'s order (p, then
+    database id), the last FDR its p-value. `core/analysis.ts`: `EnrichmentAnalysis.analyse`
+    and `setResultStatistics` for entities: each identifier through `isoformKeys` and
+    `project`, the sample's main identifiers by resource and identifier, each entity's
+    pathways and every ancestor (`PathwayNode.process`) with the reactions of the pathway it
+    is in; found per resource by resource and identifier, in the two TOTALs by identifier
+    alone (`AnalysisIdentifier.equals`), the importable ones without the auxiliary
+    resources; reactions likewise; n per slot with the not found; a p-value where a slot
+    with a counter found anything, k the found count (fix (c)'s definition) and the entities
+    ratio; FDRs in the three kinds of list, each pathway once (fix (b)), **per species'
+    hierarchy**, as `HierarchiesData.setResultStatistics` loops. It works over arrays of its
+    own with stamps per pathway (research R6), and hands on, in typed arrays, what T033 and
+    T035 read: the not found, the sample, per pathway and slot the counts, p-values and
+    FDRs, and per pathway what was found (identifier, key resource, main identifier) and its
+    reactions (resource, reaction). Interactors (T036) and expression (T037) are those
+    tasks'. `pool.ts` and `worker.ts`: 4 worker threads by default (`POOL_SIZE`), each
+    holding views on the one SharedArrayBuffer through `readData`, a first-in-first-out
+    queue bounded at 64 by default (`QUEUE_LIMIT`), results transferred (`answer`). A failed
+    analysis rejects its promise and the worker goes on; a dead worker fails its task and is
+    replaced, a replacement that fails to start tried again after a doubling delay (200 ms,
+    5 tries by default); a worker that answers a task it was not given fails the task it
+    holds and is replaced. A refused file at the start fails `ready`. When no worker is left
+    and none can start, or past the queue's bound, an analysis is refused with a
+    `PoolUnavailable` (`status` 503, for T033 to answer as the service's 503), and
+    `health` says whether the pool is available, its workers, what waits and why not.
+    `poolWorkers` hands the specs the threads to stop one; the service's boundaries spec
+    refuses it named anywhere but `pool.ts` and specs. Not wired into the server yet: T033's
+    operations take it. `spec-support.ts` holds mapping.spec's data-file
+    builder, widened for pathways, counters and reactions, which only specs import (the
+    service's boundaries spec).
+  - **The checks.** The tail against golden.ts on 10,000 seeded random (n, p, k) (n to
+    20,000, p from 1e-6, k to past the mean; seed 32): every one within 1e-10, the worst
+    6.4e-13, the smallest tail 5.5e-77. BH against golden's on 25 seeded random lists with
+    ties, within 1e-10. The analysis against the fixture by hand, and on 8 seeded random
+    data files (two species, multi-route pathways, an auxiliary resource, isoforms, one key
+    in two resources, ratios of 1), 12 inputs each, against a reference written from the
+    Java with sets of strings. The pool's spec holds the timer free during a 300,000-
+    identifier analysis (at least a quarter of the ticks it could have had, and three:
+    none when the analysis holds the event loop), and a worker stopped mid-task, an answer
+    to another task, a replacement refused three times, the queue's bound, a refused file
+    and the transfer (the worker's arrays detached after `answer`), with at most 2 workers
+    at once. The browser checks: `core/tsconfig.json` (`types: []`, `lib` ES2024 and
+    WebWorker), run by `check:types`; lint's `no-restricted-globals` on `core/**` but its
+    specs, held by the core's boundaries spec to `tools/browser-safe.ts`'s list through
+    ESLint's own config; the boundaries spec takes `@stdlib/math-base-special-betainc` by
+    name alone, and refuses other packages, paths into it, `require`, `import … = require`
+    and `node:module`; `core/browser.spec.ts` bundles every core module with esbuild for the
+    browser platform, then parses, analyses and maps the fixture in a `node:vm` context with
+    only TextEncoder and TextDecoder and code generation from strings off, its answer the
+    one Node gives. stdlib's betainc calls `eval` only inside a try (generator support) and
+    its `new Function` factory is not on betainc's path, so it runs with code generation
+    off. Both bundles keep stdlib's `@license` comments (esbuild's `legalComments: 'eof'`),
+    the Boost notices among them, and the spec holds the Apache and Boost texts in the
+    output: BSL-1.0 lets only machine-executable object code leave its notice out. **For
+    whoever ships the core to browsers** (a later spec): these bundles are the spec's alone;
+    a shipped bundle keeps legal comments too.
+  - **Seen failing**, each from a kept copy: 1 − cdf for the tail (worst 1); `size / (i + 1)`
+    floored, as Java's int division; the analysis run on the main thread (the timer held
+    486 ms of a 486 ms analysis); in a core module, a `node:fs` import, an `fs` import, a
+    `Buffer` use and a computed `import()`, each caught by the boundaries spec (and the first
+    three by the bundle, the type check and lint); `new Function` in statistics.ts, refused
+    in the bundle's context; and in the analysis, the TOTALs by resource and identifier, the
+    auxiliary resource in the importable TOTAL (entities, reactions), no ancestors, the
+    importable n with the auxiliary resource, one BH list over every species, no isoforms,
+    the reactions ratio read, found kept once whatever the key's resource, the TOTAL's
+    reactions per resource, the visits unsorted. Two specs passed a mutant first and were
+    fixed: the random files keyed isoforms to their accession's own entity, and the pool's
+    timer never ran when held from the start. From #1552's review, each caught by a case
+    added for it: the result posted without its transfer list; a dead worker not replaced;
+    a replacement's failure only logged (what waits hung); no retry; no queue bound; a task
+    answered with another's id cleared and left unsettled; a refused file not shown in
+    `health`; the analysis on the main thread again, against the tick count (0 ticks); the
+    image lockfile with one version changed, as a root bump not regenerated leaves it;
+    dependencies resolved at the root only, past a nested copy; dev flags kept; the
+    Dockerfile's `npm install` for `npm ci`; `poolWorkers` named in the server; stdlib's
+    legal comments dropped (`legalComments: 'none'`).
+  - **Dependencies.** `@stdlib/math-base-special-betainc` 0.2.3 (a dependency, exact) and
+    `esbuild` 0.25.4 (a direct dev dependency, exact: the version the lockfile already had
+    at the root). The lockfile, by path and version against `v100`: 214 entries added (212
+    `@stdlib/*`, and `debug` 2.6.9 and `ms` 2.0.0 nested under
+    `@stdlib/utils-library-manifest`), none removed, no version changed; `esbuild`'s entry
+    gains its `resolved` and `integrity`, and `resolve`, `is-core-module`, `path-parse` and
+    `supports-preserve-symlinks-flag` are no longer dev only. The audit (research R5): the
+    package's closure is 221 packages (212 stdlib, 9 MIT: those 6 and `hasown`,
+    `function-bind`, `es-errors`), 24 MB; licences Apache-2.0 (204), Apache-2.0 AND BSL-1.0
+    (8, the Boost-derived maths), MIT (9); no install script and no native build among
+    them. The image installs from its own lockfile (#1552's review):
+    `tools/analysis-image/image-lock.ts` writes `deploy/analysis-node/package.json` and
+    `package-lock.json` from the root lockfile's entries for express, stdlib's betainc and
+    everything they need, found by Node's resolution over the root's paths (285 packages),
+    and the Dockerfile runs `npm ci --omit=dev --ignore-scripts`; `image-lock.spec.ts` holds
+    both files to what it writes from the root's, byte for byte, so a bump at the root that
+    leaves them stale fails. Each entry carries the root's version, address and integrity;
+    48 of express's carry no integrity, as the root lockfile holds none for them (1,451 of
+    its 2,496 entries have none), and all 212 of stdlib's do. `.gitignore` names the file
+    as an exception to its `package-lock.json` rule.
+  - **For the owner.** (1) golden.ts groups BH by case and resource, over every species,
+    where Java (today's and the fixed) runs one list per species' hierarchy
+    (`HierarchiesData.java` lines 66–139, confirmed by #1552's review): three corpus cases
+    mix species (`yeast-synthetic`, `demo-no-projection-interactors` and
+    `human-synthetic-no-projection-interactors`), and 7,369 of their 7,461 golden rows have
+    another FDR under per-species BH, up to 104% relative, none crossing 0.05. This core
+    follows Java; golden's fix follows in its own pull request. (2) golden.ts gives a ratio
+    of 1 a p-value of 1; Java's kept edge rule (T015) gives 0. No golden row has one today,
+    but the exporter's fixture does (R-MMU-10).
+  - **Performance**, no release file being on hand: a synthetic file of release 99's shape
+    (23,760 pathways, 122,812 entities, 15,000 reactions), one thread, median of 7: 330
+    identifiers 13 ms, 2,200 identifiers 61 ms, 6,374 identifiers 152 ms. Release 99's own
+    numbers are T046's.
 - [ ] T032a [US3] **(main)** One upload reader for both services: content-node's
       `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
       from their sources) and `tika-sniff.ts` (Tika 2.0.0's DefaultDetector, with its

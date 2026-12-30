@@ -1,0 +1,14 @@
+// The analysis core's own type check (spec 040 T032, FR-029, research R6): it
+// runs in browsers as in Node, so it is compiled with a browser's library and
+// a worker's globals, and no Node types (`types: []`): a Node global or type
+// used in a core module does not compile. Specs are Node's, and left out.
+// scripts/check-types.mjs runs it beside tools/tsconfig.json.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "WebWorker"],
+    "types": []
+  },
+  "include": ["*.ts"],
+  "exclude": ["*.spec.ts"]
+}
