@@ -48,7 +48,7 @@ import {
 } from '../../java-compat/java-strings.ts';
 
 /** One submitted identifier and its values, as analysis-core's `AnalysisIdentifier`. */
-export interface SubmittedIdentifier {
+interface SubmittedIdentifier {
   readonly id: string;
   readonly exp: readonly number[];
 }
