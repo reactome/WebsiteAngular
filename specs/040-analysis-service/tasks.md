@@ -625,29 +625,24 @@ built at the branch's commit.
   - **Decided by the owner, 30 Dec 2026:** fixed in both the fixed Java (this task, a
     pull request to analysis-core after T015, one open at a time) and the Node service
     (T037). The weighting is one value per main identifier: the rows of the submitted
-    identifiers mapped to it are averaged first, in the input's order, then a pathway's
-    average is over its main identifiers, so three probes of one gene do not outweigh
-    one probe of another. The same in a fresh and a stored result.
+    identifiers mapped to it are averaged first, then a pathway's average is over its
+    main identifiers, so three probes of one gene do not outweigh one probe of another.
+    The same in a fresh and a stored result. With this, T015a is one of the fixed Java's
+    fixes beside defects (a)–(e), and T018 pins after it.
   - The defect: `PathwayNodeData.groupEntitiesExpressionValues` averages over a
     `HashSet<AnalysisIdentifier>` whose equality is the id alone, so of several rows
     mapped to one main identifier one is kept, and which one differs between a fresh
     result and the same result read back. Measured on `example-microarray`: 1,096 of
     7,760 `exp` values, in 220 of 1,552 pathways, up to 39.5% relative; p-values, FDRs
     and counts unchanged.
-  - The candidate fix: keep every row, averaged in a deterministic order (the input's),
-    the same in a fresh and a stored result.
-  - The weighting is the owner's decision, not settled here: every row averaged equally
-    (three rows of one identifier then outweigh one row of another), or one value per
-    identifier (its rows averaged first). Either is deterministic; today's Java is
-    neither.
-  - The test that would show it: a JUnit fixture with three submitted rows mapped to one
-    main identifier and one to another, its average the chosen weighting's and the same
-    before and after the result is written and read back. It would fail on `74e3ffe`;
-    it has not been written or run.
-  - Whether Release100's fixed Java includes it is the owner's decision: research R9
-    narrowed the Java work to the listed fixes, and this is not one of them. Until then
-    the replay shows the four expression examples differing between a fresh side and a
-    stored one (T005b).
+  - The fix: keep every row, so the result is the same in a fresh and a stored result.
+    The other weighting considered, every row averaged equally (three rows of one
+    identifier then outweigh one row of another), was not chosen.
+  - The test: a JUnit fixture with three submitted rows mapped to one main identifier and
+    one to another, its average one value per main identifier and the same before and
+    after the result is written and read back. Seen failing on `74e3ffe`. Until this
+    lands, the replay shows the four expression examples differing between a fresh side
+    and a stored one (T005b).
 - [ ] T016 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
       reactome/analysis-core: each entity's pathway and reaction rows computed once at
       load, and the UniProt pattern compiled once. Answers are unchanged (the harness
@@ -662,7 +657,7 @@ built at the branch's commit.
     (two at once).
   - Measured with T046's bench: latency alone and at 8 at once, and memory, against
     T016.
-- [ ] T018 [US2] Pin the fixed Java for Release100 (after T015, without the parked T016
+- [ ] T018 [US2] Pin the fixed Java for Release100 (after T015 and T015a, without the parked T016
       and T017): the analysis-core commit (and the parent and graph-core commits it
       builds with) that T005a's image, T007's exporter, the data builder and
       biomodels-mapper all use, recorded in `research.md` R4 and as T005a's build
@@ -1384,7 +1379,7 @@ answering 501 first.
       p-value with entity-only k (bug c reintroduced).
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
-      identifier, its submitted rows averaged first, in the input's order), the null handling, the minimum and maximum, and `EXPRESSION` results
+      identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results
       through every token operation. The expression corpus cases pass, with averages within
       1e-12 between the sides. Seen failing: averages over duplicated identifiers.
 - [ ] T038 [US3] Species comparison: operation 20, and its result through the token
@@ -1431,7 +1426,7 @@ answering 501 first.
       harness's signed human pass), an events-hierarchy overlay, and a figure drawn with a
       token. Seen failing: each reader pointed at the Java candidate with a Node token
       (404).
-- [ ] T044a [US3] The candidate gateways' test-only human-pass secret
+- [ ] T044a [server] [US3] The candidate gateways' test-only human-pass secret
       (research R11): each gateway on the candidate slot, and the release's candidate,
       checks the human pass with a secret of its own, never the site's, given to the
       harness as `REPLAY_HUMAN_SECRET`. This gates T009's step in practice: without it
@@ -1679,9 +1674,9 @@ decision with its date and reasons.
   - T003 and T004 first; then T005, T005a, T006, T007; then T008 and T009.
   - T006 needs T005's fixture server. T007 needs analysis-core's `74e3ffe` only.
 - **Story 2.**
-  - T010–T015 in order, in analysis-core, one open at a time. Each needs T005a's image
+  - T010–T015, then T015a, in order, in analysis-core, one open at a time. Each needs T005a's image
     for its harness evidence.
-  - T018 after T015 (or after the last fix merged by 29 Jan, under T001's rule); T018a
+  - T018 after T015a (or after the last fix merged by 29 Jan, under T001's rule); T018a
     after T018.
   - T019 and T020 after T018; T021 after T018.
   - T022 after T019 and T020; T023 after T008 and T022.
