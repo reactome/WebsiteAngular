@@ -951,3 +951,8 @@ MainIdentifier(emi, entity.getExp())`, line 122), and `AnalysisIdentifier`'s `eq
   was reached. A replay with one side fresh and the other stored differs on them; two
   fresh or two stored sides agree. The candidate fix is task T015a, for the owner to
   decide.
+
+**Decided (owner, 30 Dec 2026):** fixed in both the fixed Java (T015a) and the Node
+service (T037), with one value per main identifier: the rows of the submitted identifiers
+mapped to it averaged first, in the input's order, then a pathway's average over its main
+identifiers.

@@ -36,7 +36,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [user] Agree, as a reply on this spec's pull request:
+- [x] T001 [user] Agree, as a reply on this spec's pull request:
   - research R9's decision rule, criteria, instruments and runtime settings: today's Java
     as production runs it (analysis-core `74e3ffe`, analysis-service `9b147e1`, inside
     Tomcat, production's JDK, heap and collector from T002), the same settings for the
@@ -57,6 +57,10 @@
 
   A change after this is a pull request to `research.md` made before any comparison is
   measured (FR-031).
+  - Agreed by the owner on 30 Dec 2026, all of the above as written (recorded here: the
+    spec's pull request had merged). T008 ran before this agreement, but measured
+    correctness only (golden, statuses), none of R9's criteria; nothing R9 judges has
+    been measured, so the order FR-031 protects holds.
 
 - [ ] T002 [server] Measure beta's free memory and CPU with today's services running.
       Record whether the candidate slot can hold two analysis services at once (the fixed
@@ -615,9 +619,15 @@ built at the branch's commit.
   - Seen failing: the n = 10, k = 10, p = 0.00869 case under Colt, and the off-by-one
     (`k`).
   - The harness against golden passes.
-- [ ] T015a [user] [US2] **[owner decides]** reactome/analysis-core: expression values: a
+- [ ] T015a [US2] reactome/analysis-core: expression values: a
       stored result's averages differ from a fresh computation's when several submitted
       rows map to one identifier (research R12).
+  - **Decided by the owner, 30 Dec 2026:** fixed in both the fixed Java (this task, a
+    pull request to analysis-core after T015, one open at a time) and the Node service
+    (T037). The weighting is one value per main identifier: the rows of the submitted
+    identifiers mapped to it are averaged first, in the input's order, then a pathway's
+    average is over its main identifiers, so three probes of one gene do not outweigh
+    one probe of another. The same in a fresh and a stored result.
   - The defect: `PathwayNodeData.groupEntitiesExpressionValues` averages over a
     `HashSet<AnalysisIdentifier>` whose equality is the id alone, so of several rows
     mapped to one main identifier one is kept, and which one differs between a fresh
@@ -913,6 +923,7 @@ answering 501 first.
 
 - [ ] T029a [user] [server] [US3] The registry repository for `analysis-node`, made by
       hand as spec 032 T010 made one per image, and the CI role's grant to push to it.
+      The server's session makes it (owner, 30 Dec 2026).
       Before T029b: a publish leg for an image whose repository does not exist fails every
       `main` publish, and then the `main`-tag job moves no image's `main`.
 - [ ] T029b [US3] **(main)** After T029a: `publish-images.yml`'s `analysis-node` leg on
@@ -992,8 +1003,9 @@ answering 501 first.
     patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
     each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
     the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
-- [ ] T030a [user] **(main)** Three fixes content-node needs on `main`, the production
-      service, now rather than at the `v100` merge (the periodic review of 30 Dec 2026):
+- [ ] T030a **(main)** Three fixes content-node needs on `main`, the production
+      service, now rather than at the `v100` merge (the periodic review of 30 Dec 2026;
+      the owner said yes on 30 Dec 2026):
       two java-compat fixes `v100` already has, and one in content-node's `body.ts`. The
       java-compat changes are copied from `v100` byte for byte, and the specs go into files
       `main` already has, so the next merge between the branches meets the same lines on
@@ -1369,7 +1381,8 @@ answering 501 first.
       corpus cases pass against the fixed Java and golden. Seen failing: the combined
       p-value with entity-only k (bug c reintroduced).
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
-      identifiers, the null handling, the minimum and maximum, and `EXPRESSION` results
+      identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
+      identifier, its submitted rows averaged first, in the input's order), the null handling, the minimum and maximum, and `EXPRESSION` results
       through every token operation. The expression corpus cases pass, with averages within
       1e-12 between the sides. Seen failing: averages over duplicated identifiers.
 - [ ] T038 [US3] Species comparison: operation 20, and its result through the token
@@ -1416,11 +1429,16 @@ answering 501 first.
       harness's signed human pass), an events-hierarchy overlay, and a figure drawn with a
       token. Seen failing: each reader pointed at the Java candidate with a Node token
       (404).
-- [ ] T044a [US3] **Needs an owner.** The candidate gateways' test-only human-pass secret
+- [ ] T044a [US3] The candidate gateways' test-only human-pass secret
       (research R11): each gateway on the candidate slot, and the release's candidate,
       checks the human pass with a secret of its own, never the site's, given to the
       harness as `REPLAY_HUMAN_SECRET`. This gates T009's step in practice: without it
       the step names the secret missing and fails, and the report cases cannot run.
+  - **Owners (30 Dec 2026):** the server's session makes the secret: a file holding one
+    line, `ANSWER_IDENTITY_SECRET=` and a fresh random value never the site's, readable
+    only by the containers' user, named by `ANALYSIS_CANDIDATE_SECRET_FILE`, and the same
+    value given to the release checks job as `REPLAY_HUMAN_SECRET`. This repository's
+    side (the job's settings and the documentation) is done by pull request.
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
       service and the fixed Java on the candidate slot, both against golden, with
       `--routes` and `--dump` from T007's `dump` (`--golden` without `--routes` is
