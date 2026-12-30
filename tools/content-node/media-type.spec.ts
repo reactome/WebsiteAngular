@@ -82,6 +82,14 @@ describe('mediaType and consumesProblem, a Content-Type as Spring reads it', () 
       expect(consumesProblem(type, FORM), type).toBe(undefined);
   });
 
+  it('takes a hexadecimal quality Java reads in range, however its value is reached', () => {
+    // Spring 5.3.24 on JDK 11 reads each as a quality of 0.0 and 1.0 (the
+    // periodic review of 30 Dec 2026); javaParseDouble on main reached NaN for
+    // both, 0 × 2^1024 and a 300-digit fraction (spec 040 T030a).
+    for (const type of ['text/plain;q=0x0p1024', `text/plain;q=0x1.${'0'.repeat(300)}p0`])
+      expect(consumesProblem(type, FORM), type).toBe(undefined);
+  });
+
   it('names a type it does not take as MediaType.toString writes it', () => {
     const cases: [string | undefined, string][] = [
       [undefined, ''],
@@ -121,6 +129,23 @@ describe('plainText, a text/plain body in the charset Spring finds', () => {
     // Java's getCharset finds none under `Charset`: UTF-8.
     expect(plainText(body, 'text/plain;Charset=ISO-8859-1')).toBe('Ré');
   });
+  it('reads the last `charset` even where a later `Charset` replaces it in the parameters', () => {
+    // StringHttpMessageConverter's reading of each, Spring 5.3.24 on JDK 11
+    // (spec 040 T030a): MimeType resolves the charset from the parameters as
+    // first read, before LinkedCaseInsensitiveMap keeps only `Charset`.
+    const cases: [string, string][] = [
+      ['text/plain;charset=ISO-8859-1;Charset=UTF-8', 'RÃ©'],
+      ['text/plain;charset=UTF-8;Charset=x;charset=ISO-8859-1', 'RÃ©'],
+      ['text/plain;Charset=UTF-8;charset=ISO-8859-1', 'RÃ©'],
+      ['text/plain;charset=UTF-8;Charset=ISO-8859-1', 'Ré'],
+      ['text/plain;charset=ISO-8859-1;charset=UTF-8', 'Ré'],
+      ['text/plain;CHARSET=ISO-8859-1;charset="UTF-8"', 'Ré'],
+    ];
+    for (const [type, text] of cases) expect([type, plainText(body, type)]).toEqual([type, text]);
+    expect(unreadableCharset('text/plain;charset=ISO-8859-1;Charset=UTF-8')).toBe(
+      'This service cannot read a body in ISO-8859-1'
+    );
+  });
 });
 
 describe('javaParseDouble', () => {
@@ -148,6 +173,40 @@ describe('javaParseDouble', () => {
       ['١', undefined],
     ];
     for (const [text, value] of cases) expect([text, javaParseDouble(text)]).toEqual([text, value]);
+  });
+
+  it('rounds a hexadecimal value once, as JDK 11’s Double.valueOf', () => {
+    // Each text's double as Double.doubleToRawLongBits, printed by JDK 11.0.33
+    // (the review of #1549; moved here from java-strings.spec.ts by the periodic
+    // review of 30 Dec 2026, so main's T030a carries it in a file main has).
+    const bits = (value: number | undefined) => {
+      const view = new DataView(new ArrayBuffer(8));
+      view.setFloat64(0, value as number);
+      return view.getBigUint64(0).toString(16);
+    };
+    const cases: [string, string][] = [
+      ['0x0.0001p1030', '7f50000000000000'],
+      ['0x.1p1024', '7fb0000000000000'],
+      ['0x100000p-1090', '10'],
+      [`0x1.${'0'.repeat(300)}p0`, '3ff0000000000000'],
+      ['0x26A60Ca6p-1104d', '1'],
+      ['0x1.fffffffffffff8p1023', '7ff0000000000000'],
+      ['0x1.fffffffffffff7p1023', '7fefffffffffffff'],
+      ['0x1p-1075', '0'],
+      ['0x1.0000000000001p-1075', '1'],
+      ['0x1.8p-1074', '2'],
+      ['0x1.00000000000008p0', '3ff0000000000000'],
+      ['0x1.00000000000018p0', '3ff0000000000002'],
+      ['0x1.000000000000081p0', '3ff0000000000001'],
+      ['0x0.fffffffffffff8p-1022', '10000000000000'],
+      ['-0x0p0', '8000000000000000'],
+      ['0X1.Fp3f', '402f000000000000'],
+      ['0xABCDEFp-24', '3fe579bde0000000'],
+      ['0x1p99999999999', '7ff0000000000000'],
+      ['0x1p-99999999999', '0'],
+    ];
+    for (const [text, expected] of cases)
+      expect([text, bits(javaParseDouble(text))]).toEqual([text, expected]);
   });
 });
 

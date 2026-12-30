@@ -267,6 +267,61 @@ describe('JavaHashMap.computeIfAbsent, in the order JDK 11 gives', () => {
       '0005765,0005886,0005743,0005654,0005635,0005789,0005777,0005788,0005634,0005739,0005829,0005794,0005783,0005576'
     );
   });
+  it('finds or adds a key in a tree bin as JDK 11 does, across a resize', () => {
+    // Sixteen and thirty-two keys of one String hash ({Aa,BB}^4, ^5, last
+    // first), another key after every third, one of them asked for again,
+    // then a put. Printed by OpenJDK 11.0.33 for the same steps (the periodic
+    // review of 30 Dec 2026). java-compat refused a tree bin until #1550, on
+    // v100; main's copy still does until spec 040 T030a carries the fix.
+    const java: Record<number, [size: number, order: string]> = {
+      4: [
+        23,
+        'BBAaBBAa,AaBBBBBB,AaBBBBAa,AaBBAaBB,AaBBAaAa,AaAaBBBB,AaAaBBAa,AaAaAaBB,AaAaAaAa,BBAaAaAa,' +
+          'BBAaAaBB,BBAaBBBB,BBBBAaAa,BBBBAaBB,BBBBBBAa,BBBBBBBB,k10,k13,k16,after,k1,k4,k7',
+      ],
+      5: [
+        44,
+        'k31,k10,k13,k16,k19,after,BBAaBBAaBB,BBBBAaAaBB,BBAaBBBBAa,BBAaBBAaAa,BBAaAaBBBB,' +
+          'BBAaAaBBAa,BBAaAaAaBB,BBAaAaAaAa,AaBBBBBBBB,AaBBBBBBAa,AaBBBBAaBB,AaBBBBAaAa,AaBBAaBBBB,' +
+          'AaBBAaBBAa,AaBBAaAaBB,AaBBAaAaAa,AaAaBBBBBB,AaAaBBBBAa,AaAaBBAaBB,AaAaBBAaAa,AaAaAaBBBB,' +
+          'AaAaAaBBAa,AaAaAaAaBB,AaAaAaAaAa,BBAaBBBBBB,BBBBAaAaAa,BBBBAaBBAa,BBBBAaBBBB,BBBBBBAaAa,' +
+          'BBBBBBAaBB,BBBBBBBBAa,BBBBBBBBBB,k1,k4,k22,k7,k25,k28',
+      ],
+    };
+    for (const n of [4, 5]) {
+      let colliding = [''];
+      for (let i = 0; i < n; i += 1) colliding = colliding.flatMap((s) => [`${s}Aa`, `${s}BB`]);
+      colliding.reverse();
+      const map = new JavaHashMap<string, number>();
+      let made = 0;
+      colliding.forEach((key, i) => {
+        map.computeIfAbsent(key, () => (made += 1) && 0);
+        if (i % 3 === 0) map.computeIfAbsent(`k${i + 1}`, () => 1);
+      });
+      map.computeIfAbsent(colliding[2] as string, () => (made += 1) && 2);
+      map.set('after', 3);
+      const [size, order] = java[n] as [number, string];
+      expect([n, map.size, made, keys(map)]).toEqual([n, size, colliding.length, order]);
+    }
+  });
+  it('does not grow after an insert into a tree bin that passes three quarters, as put would', () => {
+    // 31 keys of one hash, others to 48 of 64 buckets, then the 32nd: JDK 11
+    // grows only at the next insert, so the order is still 64 buckets'.
+    let colliding = [''];
+    for (let i = 0; i < 5; i += 1) colliding = colliding.flatMap((s) => [`${s}Aa`, `${s}BB`]);
+    const map = new JavaHashMap<string, number>();
+    for (const key of colliding.slice(0, 31)) map.computeIfAbsent(key, () => 0);
+    for (let i = 1; map.size < 48; i += 1) map.computeIfAbsent(`k${i}`, () => 1);
+    map.computeIfAbsent(colliding[31] as string, () => 0);
+    expect([map.size, keys(map)]).toEqual([
+      49,
+      'k11,k10,k13,k12,k15,k14,k17,k16,AaBBAaBBAa,AaAaBBBBAa,AaBBAaAaBB,AaBBAaBBBB,AaBBBBAaAa,' +
+        'AaBBBBAaBB,AaBBBBBBAa,AaBBBBBBBB,BBAaAaAaAa,BBAaAaAaBB,BBAaAaBBAa,BBAaAaBBBB,BBAaBBAaAa,' +
+        'BBAaBBAaBB,BBAaBBBBAa,BBAaBBBBBB,BBBBAaAaAa,BBBBAaAaBB,BBBBAaBBAa,BBBBAaBBBB,BBBBBBAaAa,' +
+        'BBBBBBAaBB,BBBBBBBBAa,BBBBBBBBBB,AaBBAaAaAa,AaAaBBBBBB,AaAaBBAaBB,AaAaBBAaAa,AaAaAaBBBB,' +
+        'AaAaAaBBAa,AaAaAaAaBB,AaAaAaAaAa,k1,k2,k3,k4,k5,k6,k7,k8,k9',
+    ]);
+  });
 });
 
 /** Sets of keys as they were put, and JDK 11's ConcurrentHashMap order of them. */
