@@ -336,6 +336,22 @@ another and against golden.
     and reads the repositories from its labels (`check.spec.ts`); a URL case's input
     is read as the fixture server serves it, never a site example; with `--golden`
     and `--dump`, golden must hold the dump's rows for every case of the run it holds.
+  - 30 Dec 2026 (#1553, a fix found by #1552's review, not a task): golden's BH lists
+    are one per case, resource and species' hierarchy, as Java's, the hierarchy the
+    stable id's species code; a ratio of 1 is a p-value of 0, as Java's; the R check
+    groups and tests alike. `corpus/golden/99.tsv` rebuilt from its own rows (`golden.ts
+--from` the file itself; n, p and k unchanged): 7,369 FDRs changed, all in the three
+    cases that mix species, none across 0.05 (research R3, R4). `corpus.spec.ts` works
+    each list's BH from the file's own p-values (seen failing on the old file, 7,369
+    rows).
+  - 30 Dec 2026, #1553's review, each seen failing first on a mutant from a kept copy:
+    golden.spec's R block runs the R check on every committed golden file, so Tests' R
+    job checks 99.tsv on every pull request (it had checked only the fixture; 99.tsv
+    passes, pbinom within 8.5e-14, p.adjust within 3.6e-16, in about 2 s; the old file
+    fails it on 7,369 rows); `golden.ts --routes` refuses a pathway with a route from
+    another species' top-level pathway, or with none (T009a); and k = 0 is taken as
+    k = 1, as Java's, in golden and in the R check (99.tsv has no such row, and is
+    unchanged).
 - [x] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's
@@ -420,8 +436,12 @@ another and against golden.
     R-MMU-450282 on A alone (the flag changing between runs). The expect values left
     (information): `token-wrong-input`'s wrong-resource follow-up, 200 for 400 (FR-024).
   - Golden: `corpus/golden/99.tsv`, from the dump's rows for the corpus's 40 cases with
-    statistics (110,059 rows in 145 lists), checked with R: pbinom within 8.5e-14,
-    p.adjust within 3.6e-16, no row over 1e-12.
+    statistics (110,059 rows in 145 lists; 163 per species' hierarchy since #1553),
+    checked with R: pbinom within 8.5e-14,
+    p.adjust within 3.6e-16, no row over 1e-12. Its BH lists then pooled each case's
+    species, and the R check grouped them alike; rebuilt per species' hierarchy on 30 Dec
+    2026 (#1553, T007's record): the counts below were measured against the pooled file
+    (research R4).
   - Today's Java against golden, `--golden --routes --dump`, the same cases left out: exit
     1 (the families with no statistics exit 2 alone, golden judging nothing in them).
     67 cases compared, none in error; 27 pass (the database, mapping, import and error
@@ -540,6 +560,10 @@ another and against golden.
       Java refuses an import whose version is not its own.
   - Decided when it is made, as #1532's review left it: golden's size (99's is 14.7 MB;
     gzip it, or trim its digits).
+  - Built with `--routes` and the same dump's `routes.tsv` (#1553's review), so golden
+    checks the rule its BH lists rest on: a pathway's hierarchy is its stable id's
+    species (research R3, "Per species' hierarchy"). A pathway with a route from another
+    species' top-level pathway, or with none, is refused, and nothing is written.
   - **For the owner** (the periodic review of 25 Dec 2026): which analysis-core commit
     makes the dump. Research R3 says the fixed Java's golden uses T018's commit; the
     exporter is pinned to today's Java's commits (`deploy/java/PINS.md`, and
@@ -1268,15 +1292,17 @@ answering 501 first.
     48 of express's carry no integrity, as the root lockfile holds none for them (1,451 of
     its 2,496 entries have none), and all 212 of stdlib's do. `.gitignore` names the file
     as an exception to its `package-lock.json` rule.
-  - **For the owner.** (1) golden.ts groups BH by case and resource, over every species,
+  - **For the owner.** (1) golden.ts grouped BH by case and resource, over every species,
     where Java (today's and the fixed) runs one list per species' hierarchy
     (`HierarchiesData.java` lines 66–139, confirmed by #1552's review): three corpus cases
     mix species (`yeast-synthetic`, `demo-no-projection-interactors` and
     `human-synthetic-no-projection-interactors`), and 7,369 of their 7,461 golden rows have
     another FDR under per-species BH, up to 104% relative, none crossing 0.05. This core
-    follows Java; golden's fix follows in its own pull request. (2) golden.ts gives a ratio
-    of 1 a p-value of 1; Java's kept edge rule (T015) gives 0. No golden row has one today,
-    but the exporter's fixture does (R-MMU-10).
+    follows Java. **Fixed in #1553** (30 Dec 2026): golden groups by case, resource and
+    species' hierarchy, and `99.tsv` is rebuilt (T007's record). (2) golden.ts gave a
+    ratio of 1 a p-value of 1; Java's kept edge rule (T015) gives 0. No golden row has
+    one today, but the exporter's fixture does (R-MMU-10). Fixed in the same pull request,
+    with Java's other edge rule, k = 0 taken as 1.
   - **Performance**, no release file being on hand: a synthetic file of release 99's shape
     (23,760 pathways, 122,812 entities, 15,000 reactions), one thread, median of 7: 330
     identifiers 13 ms, 2,200 identifiers 61 ms, 6,374 identifiers 152 ms. Release 99's own

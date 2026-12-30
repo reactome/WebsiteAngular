@@ -12,17 +12,32 @@
  *   median is at least floor(np), so nothing cancels).
  *   The first term is exact; each next term comes from the one before,
  *   t(j+1) = t(j) * (n - j)/(j + 1) * p/(1 - p).
- * - The FDR is BH within each (case, resource) group, one entry per pathway:
- *   per main resource, `TOTAL` (combined) and `TOTAL-importable` (combined over
- *   importable resources only), analysis-core's three lists
- *   (`HierarchiesData.setResultStatistics`). A pathway in several places in
- *   the hierarchy is one entry: #1492 found Java entering it once per route.
+ *   Java's edge rules (`MathUtilities.calculatePValue`), kept by the fixed Java
+ *   (T015), are golden's: a ratio of 1 is a p-value of 0, and k = 0 is taken
+ *   as k = 1 (so P(X >= 1), and 0 when n is 0).
+ * - The FDR is BH within each (case, resource, species' hierarchy) group, one
+ *   entry per pathway: per main resource, `TOTAL` (combined) and
+ *   `TOTAL-importable` (combined over importable resources only), analysis-core's
+ *   three lists, each built once per species' hierarchy
+ *   (`HierarchiesData.setResultStatistics` loops over the hierarchies). A
+ *   pathway in several places in the hierarchy is one entry: #1492 found Java
+ *   entering it once per route.
+ * - A pathway's hierarchy is its stable id's species (`R-MMU-…`, MMU):
+ *   release 99's pathway files show no hierarchy edge between two species'
+ *   pathways, and the flat exporter (T027) refuses a pathway whose routes lie in
+ *   two species' hierarchies (research R3, "FDR"). With `--routes` (the dump's
+ *   `routes.tsv`), golden holds a later release to it: every route of every
+ *   row's pathway must start at a top-level pathway of the pathway's own
+ *   species code, and every row's pathway must have a route, or nothing is
+ *   written.
  *
  * Usage:
- *   node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]
+ *   node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv --out GOLDEN.tsv [--routes ROUTES.tsv] [--check-with-r]
  * ROWS.tsv has the golden row's key and inputs by name (`case`, `stId`,
  * `resource`, `n`, `p_hex`, `k`; data-model.md, "Golden row"); GOLDEN.tsv adds
- * `pValue`, `fdr` and `note`. `--check-with-r` checks every row with R's
+ * `pValue`, `fdr` and `note`. ROUTES.tsv is the dump's `routes.tsv`, read by
+ * name (`stId`, `route`: the stable ids from the top-level pathway down, `/`
+ * between them). `--check-with-r` checks every row with R's
  * pbinom and p.adjust in a container with no network, and writes nothing
  * unless it passes. Exit: 0 written; 1 the R check differs; 2 errors; 3 usage.
  */
@@ -51,6 +66,22 @@ export const R_IMAGE =
 interface Fixed {
   units: bigint;
   scale: number;
+}
+
+/** A pathway's stable id, whose species code names its species' hierarchy. */
+const STABLE_ID = /^R-([A-Z]{3})-\d+$/;
+const notStableId = (stId: string) =>
+  `stId ${JSON.stringify(stId)} is not a pathway's stable id (R-XXX-123)`;
+
+/**
+ * The species' hierarchy a pathway lies in, by its stable id's species code
+ * (above). Anything not a pathway's stable id is refused: its hierarchy, and
+ * so its BH list, cannot be told.
+ */
+export function hierarchyOf(stId: string): string {
+  const code = STABLE_ID.exec(stId)?.[1];
+  if (code === undefined) throw new Error(notStableId(stId));
+  return code;
 }
 
 /** One input row: a pathway's n, p and k in one case and resource. */
@@ -222,6 +253,7 @@ export function readRows(tsv: string): Row[] {
   return rows.map(({ line, cells }) => {
     const { case: caseId = '', stId = '', resource = '', n = '', p_hex: pHex = '', k = '' } = cells;
     const where = `rows line ${line}`;
+    if (!STABLE_ID.test(stId)) throw new Error(`${where}: ${notStableId(stId)}`);
     if (!/^\d+$/.test(n) || !/^\d+$/.test(k))
       throw new Error(`${where}: n and k must be whole numbers`);
     const p = parseHexDouble(pHex);
@@ -233,16 +265,69 @@ export function readRows(tsv: string): Row[] {
   });
 }
 
-/** Golden rows for the input rows, in their order, each list's FDRs over its own pathways. */
+/**
+ * The p-value Java's test gives a row (`MathUtilities.calculatePValue`, its
+ * edge rules kept by T015): 0 for a ratio of 1 (`if (ratio == 1.d) return
+ * 0d`), where the tail itself is 1; and k = 0 taken as k = 1 (`success = 1`),
+ * where P(X >= 0) is 1, which past the trials (n = 0) is 0.
+ */
+function pValueOf(row: Row): Fixed {
+  const p = parseHexDouble(row.pHex);
+  if (p.num === 1n << BigInt(p.shift)) return ZERO;
+  const success = row.k === 0 ? 1 : row.k;
+  if (success > row.n) return ZERO;
+  return upperTail(row.n, success, p);
+}
+
+/**
+ * Holds the rows to the rule golden's lists rest on (hierarchyOf), from the
+ * dump's routes (`stId`, `route`, its stable ids from the top-level pathway
+ * down): each row's pathway has a route, and every route of it starts at a
+ * top-level pathway of its own species code. A later release whose pathway
+ * has a child of another species fails here, rather than giving that
+ * pathway's FDR from the wrong list.
+ */
+export function checkHierarchies(rows: readonly Row[], routesTsv: string): void {
+  const tops = new Map<string, Set<string>>();
+  for (const { line, cells } of readTsv(routesTsv, {
+    what: 'routes',
+    columns: ['stId', 'route'],
+    key: ['stId', 'route'],
+  })) {
+    const { stId = '', route = '' } = cells;
+    const top = route.split('/')[0] ?? '';
+    const last = route.split('/').at(-1);
+    if (last !== stId)
+      throw new Error(`routes line ${line}: route ${route} does not end at ${stId}`);
+    if (!STABLE_ID.test(top)) throw new Error(`routes line ${line}: ${notStableId(top)}`);
+    tops.set(stId, (tops.get(stId) ?? new Set()).add(top));
+  }
+  const refused: string[] = [];
+  for (const stId of new Set(rows.map((row) => row.stId))) {
+    const own = hierarchyOf(stId);
+    const from = tops.get(stId);
+    if (!from) refused.push(`${stId} has no route`);
+    else
+      for (const top of from)
+        if (hierarchyOf(top) !== own)
+          refused.push(`${stId} lies under ${top}, in another species' hierarchy`);
+  }
+  if (refused.length)
+    throw new Error(
+      `${refused.length} pathways break golden's hierarchy rule: ${refused.slice(0, 5).join('; ')}`
+    );
+}
+
+/**
+ * Golden rows for the input rows, in their order, each list's FDRs over its
+ * own pathways: one list per case, resource and species' hierarchy.
+ */
 export function golden(rows: Row[]): GoldenRow[] {
-  const entries: Entry[] = rows.map((row) => ({
-    row,
-    pValue: upperTail(row.n, row.k, parseHexDouble(row.pHex)),
-    fdr: ONE,
-  }));
+  const entries: Entry[] = rows.map((row) => ({ row, pValue: pValueOf(row), fdr: ONE }));
   const lists = new Map<string, Entry[]>();
   for (const entry of entries) {
-    const key = `${entry.row.case}\t${entry.row.resource}`;
+    const { case: caseId, resource, stId } = entry.row;
+    const key = `${caseId}\t${resource}\t${hierarchyOf(stId)}`;
     const list = lists.get(key);
     if (list) list.push(entry);
     else lists.set(key, [entry]);
@@ -273,9 +358,11 @@ export function goldenTsv(rows: GoldenRow[]): string {
 const R_DIFFERS = 4;
 
 /**
- * The cross-check: R's pbinom (TOMS 708, double precision) for each p-value,
- * and p.adjust(.., "BH") over each (case, resource) group of golden p-values
- * for each FDR, both within 1e-12 relative; a pair both below 1e-300 is not
+ * The cross-check: R's pbinom (TOMS 708, double precision) for each p-value
+ * (Java's rules: 0 for a ratio of 1, k = 0 taken as 1), and p.adjust(.., "BH") over each (case,
+ * resource, species' hierarchy) group of golden p-values for each FDR, the
+ * hierarchy the stable id's species code (`R-MMU-…`, characters 3 to 5, as
+ * hierarchyOf reads it), both within 1e-12 relative; a pair both below 1e-300 is not
  * compared, as compare.ts does. A cell R cannot read (NA) is a difference:
  * written as !(d <= tolerance) it was NA, which which() drops, and the row
  * passed. Golden arrives on stdin.
@@ -284,8 +371,9 @@ const R_CHECK = `
 g <- read.delim(file("stdin"), colClasses = "character", quote = "", na.strings = character(0))
 p <- as.numeric(g$p_hex); n <- as.numeric(g$n); k <- as.numeric(g$k)
 gp <- as.numeric(g$pValue); gf <- as.numeric(g$fdr)
-rp <- pbinom(k - 1, n, p, lower.tail = FALSE)
-rf <- ave(gp, g$case, g$resource, FUN = function(x) p.adjust(x, "BH"))
+s <- ifelse(k == 0, 1, k)
+rp <- ifelse(p == 1, 0, pbinom(s - 1, n, p, lower.tail = FALSE))
+rf <- ave(gp, g$case, g$resource, substr(g$stId, 3, 5), FUN = function(x) p.adjust(x, "BH"))
 rel <- function(a, b) { m <- pmax(abs(a), abs(b)); ifelse(m < ${FLOOR}, 0, abs(a - b) / m) }
 dp <- rel(rp, gp); df <- rel(rf, gf)
 bad <- which(is.na(dp) | is.na(df) | dp > ${R_TOLERANCE} | df > ${R_TOLERANCE})
@@ -322,7 +410,9 @@ export function checkWithR(goldenText: string): RCheck {
 // Started directly rather than imported by a test (by its real path).
 if (isEntry(import.meta.url)) {
   const usage: () => never = () => {
-    console.error('usage: golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]');
+    console.error(
+      'usage: golden.ts --from ROWS.tsv --out GOLDEN.tsv [--routes ROUTES.tsv] [--check-with-r]'
+    );
     process.exit(3);
   };
   // Strict, as compare.ts: an unknown flag, one that takes a value given none,
@@ -334,6 +424,7 @@ if (isEntry(import.meta.url)) {
       options: {
         from: { type: 'string' },
         out: { type: 'string' },
+        routes: { type: 'string' },
         'check-with-r': { type: 'boolean', default: false },
       },
     });
@@ -341,10 +432,12 @@ if (isEntry(import.meta.url)) {
     usage();
   }
   if (repeated(parsed.tokens)) usage();
-  const { from, out, 'check-with-r': withR } = parsed.values;
-  if (!from || !out) usage();
+  const { from, out, routes, 'check-with-r': withR } = parsed.values;
+  if (!from || !out || routes === '') usage();
   try {
-    const rows = golden(readRows(readFileSync(from, 'utf8')));
+    const input = readRows(readFileSync(from, 'utf8'));
+    if (routes !== undefined) checkHierarchies(input, readFileSync(routes, 'utf8'));
+    const rows = golden(input);
     const text = goldenTsv(rows);
     if (withR) {
       const check = checkWithR(text);
@@ -355,7 +448,7 @@ if (isEntry(import.meta.url)) {
       }
     }
     writeFileSync(out, text);
-    const lists = new Set(rows.map((r) => `${r.case} ${r.resource}`));
+    const lists = new Set(rows.map((r) => `${r.case} ${r.resource} ${hierarchyOf(r.stId)}`));
     const underflows = rows.filter((r) => r.note === 'underflow').length;
     console.log(`${rows.length} rows in ${lists.size} lists (${underflows} underflow) -> ${out}`);
   } catch (error) {

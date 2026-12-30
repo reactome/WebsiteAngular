@@ -51,7 +51,8 @@ Per analysis case, pathway and resource. Stored in
 | `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                                            |
 | `note`                     | Empty, or `underflow` when below 1e-300                                                                   |
 
-**Rules.** FDR is BH over one entry per pathway within each (case, resource) group. The
+**Rules.** FDR is BH over one entry per pathway within each (case, resource, species'
+hierarchy) group, the hierarchy the stable id's species code (research R3). The
 R cross-check passes, at 1e-12 relative, before a file is committed. Golden is keyed by
 case, and judges a follow-up's answer for its shape (research R2, "Golden and
 follow-ups"): a subset answer on the rows it holds, an `importableOnly` answer's `TOTAL`
