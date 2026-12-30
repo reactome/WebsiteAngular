@@ -827,7 +827,7 @@ answering 501 first.
       registry) and puts the file beside `analysis.bin`. The pipeline's own checks fail
       when the file is missing or its checksum fails. Done before Release100's first dry
       run; removed again if Java is chosen (T050).
-- [ ] T029 [US3] The service's skeleton:
+- [x] T029 [US3] (#1547) The service's skeleton:
   - `tools/analysis-node/` (`server.ts`, `registry.ts`, `settings.ts`, a boundaries
     spec, a route-order fixture, as content-node);
   - `/health` (release, format version, checksum, ready);
@@ -842,7 +842,7 @@ answering 501 first.
   Seen failing: `/health` ready on a refused data file; the boundaries spec with a family
   importing another.
 
-  - Done in #PRNUM, on v100 (26 Dec 2026). The modules: `server.ts` (/health, the 406 →
+  - Done in #1547, on v100 (26–30 Dec 2026). The modules: `server.ts` (/health, the 406 →
     503 → handler order, Spring's 404 and 405, CORS, the 500), `registry.ts`,
     `settings.ts`, `endpoint.ts`, `data-state.ts` (loading, ready, or not ready and why),
     the shared `answers.ts` (text, Java's `AnalysisError` envelope with its trailing
