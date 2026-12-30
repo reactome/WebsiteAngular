@@ -175,7 +175,7 @@ if (startedDirectly()) {
   const server = app(() => state).listen(settings.port(), settings.host(), () =>
     console.log(`analysis-node listening on http://${settings.host()}:${settings.port()}`)
   );
-  void loadData(settings.dataFile(), release).then((loaded) => {
+  void loadData(settings.dataFile(), release, settings.problem()).then((loaded) => {
     state = loaded;
     console.log(
       loaded.kind === 'ready'

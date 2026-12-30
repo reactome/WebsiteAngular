@@ -9,7 +9,9 @@
 // core/boundaries.spec.ts's. Imports are read by the walk tools/browser-safe.ts
 // shares with the core's and java-compat's specs.
 import { readFileSync, readdirSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { scanModule } from '../browser-safe.ts';
 
@@ -68,6 +70,81 @@ function violations(modules: Record<string, string>): string[] {
   }
   return found;
 }
+
+/** The packages the image installs: its Dockerfile's install list. */
+function installed(dockerfile: string): string[] {
+  const list = /for \(const name of \[([^\]]*)\]\)/.exec(dockerfile)?.[1] ?? '';
+  return [...list.matchAll(/'([^']+)'/g)].map(([, name = '']) => name);
+}
+
+/** The package a specifier names: `@scope/name/sub` is `@scope/name`, `name/sub` is `name`. */
+const packageOf = (specifier: string) =>
+  specifier
+    .split('/')
+    .slice(0, specifier.startsWith('@') ? 2 : 1)
+    .join('/');
+
+/**
+ * What passes every check here and fails only in the image, which CI builds
+ * but never runs (the review of #1547), as "module imports package x: why" or
+ * "module reads path": a package a module loads that the image does not
+ * install (Node's own modules aside; a type-only import is erased), and a
+ * file read relative to the module (`new URL('…', import.meta.url)`,
+ * `import.meta.resolve('…')`) outside what the image copies, or by a path not
+ * written out, as content-node's boundaries spec reads them.
+ */
+function imageEscapes(modules: Record<string, string>, packages: string[]): string[] {
+  const found: string[] = [];
+  const copied = (resolved: string) =>
+    [HERE, ...COPIED_DIRECTORIES].some((dir) => resolved.startsWith(`${dir}/`));
+  const isImportMeta = (node: ts.Node) =>
+    ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword;
+  for (const [name, source] of Object.entries(modules)) {
+    for (const { text, typeOnly } of scanModule(name, source, true).specifiers) {
+      if (typeOnly || text.startsWith('.') || text.startsWith('node:')) continue;
+      const pkg = packageOf(text);
+      if (builtinModules.includes(pkg) || packages.includes(pkg)) continue;
+      found.push(`${name} imports package ${pkg}: not installed in the image`);
+    }
+    const reads = (specifier: ts.Expression | undefined) => {
+      if (!specifier || !ts.isStringLiteralLike(specifier)) {
+        found.push(`${name} reads a path not written out`);
+        return;
+      }
+      const resolved = path.posix.normalize(
+        path.posix.join(HERE, path.posix.dirname(name), specifier.text)
+      );
+      if (!copied(`${resolved}/`)) found.push(`${name} reads ${specifier.text}`);
+    };
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'URL' &&
+        node.arguments?.[1] &&
+        ts.isPropertyAccessExpression(node.arguments[1]) &&
+        node.arguments[1].name.text === 'url' &&
+        isImportMeta(node.arguments[1].expression)
+      )
+        reads(node.arguments[0]);
+      else if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'resolve' &&
+        isImportMeta(node.expression.expression)
+      )
+        reads(node.arguments[0]);
+      ts.forEachChild(node, visit);
+    };
+    visit(ts.createSourceFile(`${name}.ts`, source, ts.ScriptTarget.Latest, true));
+  }
+  return found;
+}
+
+const DOCKERFILE = readFileSync(
+  path.join(import.meta.dirname, '../../deploy/analysis-node/Dockerfile'),
+  'utf8'
+);
 
 /** The service's modules, core/'s among them, by path from here less `.ts`; specs left out. */
 const real = Object.fromEntries(
@@ -177,11 +254,41 @@ describe('the analysis service boundaries', () => {
   });
 
   it('copy into the image this directory and every shared module outside it a module may import', () => {
-    const dockerfile = readFileSync(
-      path.join(import.meta.dirname, '../../deploy/analysis-node/Dockerfile'),
-      'utf8'
-    );
     for (const directory of [HERE, ...COPIED_DIRECTORIES])
-      expect(dockerfile, directory).toContain(`COPY ${directory}/ ./${directory}/`);
+      expect(DOCKERFILE, directory).toContain(`COPY ${directory}/ ./${directory}/`);
+  });
+
+  it('load in the image: every package installed there, every file read copied there', () => {
+    expect(installed(DOCKERFILE)).toEqual(['express']);
+    expect(imageEscapes(real, installed(DOCKERFILE))).toEqual([]);
+  });
+
+  it('refuse a package the image does not install, and a read outside what it copies', () => {
+    expect(
+      imageEscapes(
+        {
+          settings: [
+            "import neo4j from 'neo4j-driver';",
+            "import { x } from '@aws-sdk/client-sesv2/dist';",
+            "import type { Driver } from 'neo4j-driver';",
+            "import express from 'express';",
+            "import { createHash } from 'node:crypto';",
+            "import { readFileSync } from 'fs';",
+            "const p = readFileSync(new URL('../../package.json', import.meta.url));",
+            "const q = readFileSync(new URL('./fixtures/route-order.json', import.meta.url));",
+            "const r = readFileSync(new URL('../java-compat/x.json', import.meta.url));",
+            'const s = readFileSync(new URL(where, import.meta.url));',
+            "const t = import.meta.resolve('../content-node/server.ts');",
+          ].join('\n'),
+        },
+        ['express']
+      )
+    ).toEqual([
+      'settings imports package neo4j-driver: not installed in the image',
+      'settings imports package @aws-sdk/client-sesv2: not installed in the image',
+      'settings reads ../../package.json',
+      'settings reads a path not written out',
+      'settings reads ../content-node/server.ts',
+    ]);
   });
 });

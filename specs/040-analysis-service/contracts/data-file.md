@@ -147,6 +147,13 @@ reactions 1.1: 132 MiB in all.
   the reader's source while it reads the bytes, before they reach shared memory, since
   Web Crypto refuses a view on a `SharedArrayBuffer` (research R6).
 
+- **For the next version** (the review of #1547, 30 Dec 2026): the header does not carry
+  analysis.bin's `DatabaseInfo` name or the graph's checksum, so the Node service answers
+  `/database/name` from a setting, `e2e/release/database-agreement.spec.ts`'s name
+  comparison checks configuration rather than data against it, and `/database/info` is
+  not answered (a declared difference). A header `database` with both is a candidate for
+  the next version.
+
 - **A version change** of this contract is a pull request that changes the exporter and
   the reader together, with a fixture file written by the exporter and read by the
   reader's spec: `deploy/analysis-export/src/test/resources/fixture.flat` (6,319 bytes),

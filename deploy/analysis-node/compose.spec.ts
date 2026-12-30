@@ -217,6 +217,15 @@ describe('the Node AnalysisService and its gateway in compose', () => {
       read?.volumes?.find((volume) => volume.target === '/run/secrets/answer.env');
     expect(secret(gateway)).toMatchObject({ type: 'bind', read_only: true });
     expect(block(GATEWAY)).toMatch(/^ {10}create_host_path: false$/m);
+    // Not the site's file by default either: the two defaults, as compose
+    // expands them, are different files (the review of #1547).
+    expect(secret(gateway)?.source).toBeDefined();
+    expect(secret(gateway)?.source).not.toBe(secret(services['analysis-gateway'])?.source);
+    // Nor the site's secret by the environment, which the gateway reads before
+    // any file (human-pass.ts: ANSWER_IDENTITY_SECRET first).
+    expect(Object.keys(gateway.environment ?? {}).filter((name) => /^ANSWER_/.test(name))).toEqual(
+      []
+    );
     // The site's file, named for the site's gateway, does not reach this one.
     const site = config({ ANSWER_ENV_FILE: '/site/answer.env' }).services;
     expect(secret(site['analysis-gateway'])?.source).toBe('/site/answer.env');

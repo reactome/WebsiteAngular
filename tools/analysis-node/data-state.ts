@@ -24,10 +24,15 @@ export type DataState =
       readonly message: string;
     };
 
-/** The data file at `file`, read and checked for `release`: ready, or why not. */
+/**
+ * The data file at `file`, read and checked for `release`: ready, or why not.
+ * A setting given a value it cannot take (`settingsProblem`, settings.ts) is
+ * not ready before any file is read.
+ */
 export async function loadData(
   file: string | undefined,
-  release: number | undefined
+  release: number | undefined,
+  settingsProblem?: string
 ): Promise<DataState> {
   const notReady = (problem: Problem, message: string): DataState => ({
     kind: 'not-ready',
@@ -35,6 +40,7 @@ export async function loadData(
     problem,
     message,
   });
+  if (settingsProblem !== undefined) return notReady('settings', settingsProblem);
   if (file === undefined) return notReady('settings', 'ANALYSIS_DATA_FILE is not set');
   if (release === undefined)
     return notReady('settings', 'ANALYSIS_RELEASE is not set to a release number');

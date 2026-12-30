@@ -26,7 +26,8 @@
   biomodels-mapper calls the service over HTTP; T051d on 24 Dec 2026, by the periodic
   review of that day; T005b on 24 Dec 2026, from T005a's runs; T015a on 25 Dec 2026,
   from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
-  T053a on 26 Dec 2026, by the periodic review of that day.
+  T053a on 26 Dec 2026, by the periodic review of that day; T029a and T029b on 30 Dec
+  2026, by #1547's review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -866,6 +867,42 @@ answering 501 first.
     `database-endpoints.ts`, and the family rule removed from the boundaries spec; the 406
     check removed; and in compose, a published port, root, a writable data file and a
     gateway upstream not moved with the port.
+  - The review of #1547 (30 Dec 2026), fixed in it. The compose spec holds the candidate
+    gateway's default secret to a file other than the site gateway's default, and refuses
+    any `ANSWER_*` setting in its environment (the gateway reads `ANSWER_IDENTITY_SECRET`
+    before any file); each was seen passing before and failing after. The boundaries spec
+    refuses a package a runtime module loads that the Dockerfile does not install, and a
+    file read relative to a module (`new URL('…', import.meta.url)`,
+    `import.meta.resolve`) outside what the image copies, as content-node's reads them;
+    seen failing with `neo4j-driver` imported, and `../../package.json` read, in
+    `settings.ts`. `ANALYSIS_RELEASE` and `ANALYSIS_NODE_PORT` take decimal digits alone
+    (`0x63`, `99.0` and `99` are refused), and one set to anything else is a `settings`
+    problem, not ready, never a default taken quietly (`settings.spec.ts`; seen failing with
+    `Number()`'s parse back, and with the port's problem dropped). Java's hidden
+    `/database/info` is not answered: the data file holds neither the graph's name nor its
+    checksum, so it is a declared difference, not a port (operations.md, Notes).
+    `e2e/release/database-agreement.spec.ts` says its name comparison checks a setting,
+    not data, against this service; a name in the header is noted for the format's next
+    version (data-file.md). Not ready, an `OPTIONS` is 200 and an unknown path 404, not
+    503 (operations.md, Notes). Publishing the image waits on T029a and T029b.
+
+- [ ] T029a [user] [server] [US3] The registry repository for `analysis-node`, made by
+      hand as spec 032 T010 made one per image, and the CI role's grant to push to it.
+      Before T029b: a publish leg for an image whose repository does not exist fails every
+      `main` publish, and then the `main`-tag job moves no image's `main`.
+- [ ] T029b [US3] **(main)** After T029a: `publish-images.yml`'s `analysis-node` leg on
+      `main`, conditional on `deploy/analysis-node/Dockerfile` existing at the commit
+      tested (`main` has no such file until `v100` is merged). The publish runs `main`'s
+      copy of the workflow (`workflow_run`), so until this is merged no `v100` commit gets
+      an `analysis-node` image, and T045 and T047 run an image built on the server. The
+      `main`-tag job and `tools/workflows.spec.ts` follow the condition.
+  - **Release100's tag depends on it.** `v100`'s `tag-release.yml` names `analysis-node`
+    (T029), and `tag-release.sh` refuses a release unless every image it names has the
+    commit's tag. It runs only from `main`, for a commit on `main`, so no tag is made from
+    `v100` and nothing breaks before the merge; once `v100` is merged, every release tag,
+    Release100's first, needs the `analysis-node` image of its commit. So T029a and T029b
+    are done before `v100` is merged into `main`, or, if Java is chosen (T050), the image
+    leaves the lists with the service.
 
 - [ ] T030 [US3] The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
       `InputFormat` (headers, expression columns, warnings, errors). It follows Java's
