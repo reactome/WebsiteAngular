@@ -66,7 +66,7 @@ const LEGAL_CHARSET = /^[A-Za-z0-9][A-Za-z0-9\-+:_.]*$/;
 export function mediaType(text: string): MediaType | string {
   const mime = (why: string) => `Invalid mime type "${text}": ${why}`;
   if (text === '') return mime("'mimeType' must not be empty");
-  let index = text.indexOf(';');
+  const index = text.indexOf(';');
   let full = javaTrim(index >= 0 ? text.slice(0, index) : text);
   if (full === '') return mime("'mimeType' must not be empty");
   if (full === '*') full = '*/*';
@@ -77,24 +77,7 @@ export function mediaType(text: string): MediaType | string {
   const subtype = full.slice(slash + 1);
   if (type === '*' && subtype !== '*')
     return mime("wildcard type is legal only in '*/*' (all mime types)");
-  // The parameters, a ';' inside quotes not ending one. With no ';' at all
-  // the whole text is read once as a parameter, as Spring reads it; a '='
-  // there is in the type or subtype, refused as a token below.
-  const given = new Map<string, string>();
-  do {
-    let next = index + 1;
-    let quoted = false;
-    while (next < text.length) {
-      const char = text.charAt(next);
-      if (char === ';' && !quoted) break;
-      if (char === '"') quoted = !quoted;
-      next += 1;
-    }
-    const parameter = javaTrim(text.slice(index + 1, next));
-    const at = parameter.indexOf('=');
-    if (at >= 0) given.set(javaTrim(parameter.slice(0, at)), javaTrim(parameter.slice(at + 1)));
-    index = next;
-  } while (index < text.length);
+  const given = givenParameters(text, index);
   if (type === '') return mime("'type' must not be empty");
   const problem = tokenProblem(type) ?? tokenProblem(subtype);
   if (problem) return mime(problem);
@@ -127,6 +110,33 @@ export function mediaType(text: string): MediaType | string {
       return media(`Invalid quality value "${value}": should be between 0.0 and 1.0`);
   }
   return { type: type.toLowerCase(), subtype: subtype.toLowerCase(), parameters };
+}
+
+/**
+ * The parameters as MimeTypeUtils.parseMimeType first collects them, from
+ * `index`, the first ';': a ';' inside quotes not ending one, and a name
+ * given again in exactly the same spelling taking the later value in the
+ * earlier place (a LinkedHashMap, case-sensitive). With no ';' at all the
+ * whole text is read once as a parameter, as Spring reads it; a '=' there is
+ * in the type or subtype, refused as a token by mediaType.
+ */
+function givenParameters(text: string, index: number): Map<string, string> {
+  const given = new Map<string, string>();
+  do {
+    let next = index + 1;
+    let quoted = false;
+    while (next < text.length) {
+      const char = text.charAt(next);
+      if (char === ';' && !quoted) break;
+      if (char === '"') quoted = !quoted;
+      next += 1;
+    }
+    const parameter = javaTrim(text.slice(index + 1, next));
+    const at = parameter.indexOf('=');
+    if (at >= 0) given.set(javaTrim(parameter.slice(0, at)), javaTrim(parameter.slice(at + 1)));
+    index = next;
+  } while (index < text.length);
+  return given;
 }
 
 /** MediaType.toString: type/subtype, then each parameter as `;name=value`. */
@@ -207,12 +217,17 @@ export function plainText(body: Buffer, header?: string): string | undefined {
   return charset ? readerFor(charset, body, true)?.(body) : undefined;
 }
 
-/** The charset a text/plain Content-Type names for Spring, or UTF-8. */
+/**
+ * The charset a text/plain Content-Type names for Spring, or UTF-8: the
+ * value of the last parameter spelt exactly `charset`, which MimeType
+ * resolves as it first reads the parameters and keeps even where a later
+ * `Charset` then replaces it in the parameters (measured on Spring 5.3.24,
+ * JDK 11: `charset=ISO-8859-1;Charset=UTF-8` reads ISO-8859-1).
+ */
 function plainTextCharset(header?: string) {
-  const media = header ? mediaType(header) : undefined;
   const own =
-    typeof media === 'object'
-      ? media.parameters.find(([name]) => name === 'charset')?.[1]
+    header && typeof mediaType(header) === 'object'
+      ? givenParameters(header, header.indexOf(';')).get('charset')
       : undefined;
   return own === undefined ? 'UTF-8' : unquote(own);
 }
