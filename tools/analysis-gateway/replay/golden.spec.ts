@@ -15,6 +15,7 @@ import {
   checkWithR,
   golden,
   goldenTsv,
+  hierarchyOf,
   parseHexDouble,
   R_IMAGE,
   readRows,
@@ -105,31 +106,37 @@ describe('Benjamini-Hochberg', () => {
   it('divides m by the rank exactly', () => {
     const fdr = byKey(
       golden(
-        readRows(tsv(row('A', 'TOTAL', 0.01), row('B', 'TOTAL', 0.04), row('C', 'TOTAL', 0.05)))
+        readRows(
+          tsv(
+            row('R-HSA-1', 'TOTAL', 0.01),
+            row('R-HSA-2', 'TOTAL', 0.04),
+            row('R-HSA-3', 'TOTAL', 0.05)
+          )
+        )
       )
     );
     // A: min(0.01 * 3/1, 0.04 * 3/2, 0.05) = 0.03; B: min(0.06, 0.05); C: 0.05.
-    expect(fdr.get('A TOTAL')).toBeCloseTo(0.03, 15);
-    expect(fdr.get('B TOTAL')).toBeCloseTo(0.05, 15);
-    expect(fdr.get('C TOTAL')).toBeCloseTo(0.05, 15);
+    expect(fdr.get('R-HSA-1 TOTAL')).toBeCloseTo(0.03, 15);
+    expect(fdr.get('R-HSA-2 TOTAL')).toBeCloseTo(0.05, 15);
+    expect(fdr.get('R-HSA-3 TOTAL')).toBeCloseTo(0.05, 15);
   });
 
   // Mutant: a pathway entered once per route (readRows keeping duplicates), m = 4.
   it('enters a pathway once however many routes reach it', () => {
     const rows = readRows(
       tsv(
-        row('A', 'TOTAL', 0.01),
-        row('B', 'TOTAL', 0.04),
-        row('B', 'TOTAL', 0.04),
-        row('C', 'TOTAL', 0.05)
+        row('R-HSA-1', 'TOTAL', 0.01),
+        row('R-HSA-2', 'TOTAL', 0.04),
+        row('R-HSA-2', 'TOTAL', 0.04),
+        row('R-HSA-3', 'TOTAL', 0.05)
       )
     );
     expect(rows).toHaveLength(3);
     const fdr = byKey(golden(rows));
-    expect(fdr.get('A TOTAL')).toBeCloseTo(0.03, 15);
-    expect(() => readRows(tsv(row('B', 'TOTAL', 0.04), row('B', 'TOTAL', 0.05)))).toThrow(
-      /c B TOTAL given twice \(line 2\) with different cells/
-    );
+    expect(fdr.get('R-HSA-1 TOTAL')).toBeCloseTo(0.03, 15);
+    expect(() =>
+      readRows(tsv(row('R-HSA-2', 'TOTAL', 0.04), row('R-HSA-2', 'TOTAL', 0.05)))
+    ).toThrow(/c R-HSA-2 TOTAL given twice \(line 2\) with different cells/);
   });
 
   // Mutant: TOTAL-importable rows left out of golden.
@@ -137,47 +144,116 @@ describe('Benjamini-Hochberg', () => {
     const rows = golden(
       readRows(
         tsv(
-          row('A', 'TOTAL', 0.01),
-          row('B', 'TOTAL', 0.04),
-          row('C', 'TOTAL', 0.05),
-          row('A', 'TOTAL-importable', 0.02),
-          row('B', 'TOTAL-importable', 0.03),
-          row('A', 'UNIPROT', 0.01),
-          row('C', 'UNIPROT', 0.2)
+          row('R-HSA-1', 'TOTAL', 0.01),
+          row('R-HSA-2', 'TOTAL', 0.04),
+          row('R-HSA-3', 'TOTAL', 0.05),
+          row('R-HSA-1', 'TOTAL-importable', 0.02),
+          row('R-HSA-2', 'TOTAL-importable', 0.03),
+          row('R-HSA-1', 'UNIPROT', 0.01),
+          row('R-HSA-3', 'UNIPROT', 0.2)
         )
       )
     );
     expect(rows).toHaveLength(7);
     const fdr = byKey(rows);
-    expect(fdr.get('A TOTAL')).toBeCloseTo(0.03, 15);
+    expect(fdr.get('R-HSA-1 TOTAL')).toBeCloseTo(0.03, 15);
     // Over two: A min(0.02 * 2, 0.03) = 0.03, B 0.03.
-    expect(fdr.get('A TOTAL-importable')).toBeCloseTo(0.03, 15);
-    expect(fdr.get('B TOTAL-importable')).toBeCloseTo(0.03, 15);
+    expect(fdr.get('R-HSA-1 TOTAL-importable')).toBeCloseTo(0.03, 15);
+    expect(fdr.get('R-HSA-2 TOTAL-importable')).toBeCloseTo(0.03, 15);
     // Over two: A 0.01 * 2, C 0.2.
-    expect(fdr.get('A UNIPROT')).toBeCloseTo(0.02, 15);
-    expect(fdr.get('C UNIPROT')).toBeCloseTo(0.2, 15);
+    expect(fdr.get('R-HSA-1 UNIPROT')).toBeCloseTo(0.02, 15);
+    expect(fdr.get('R-HSA-3 UNIPROT')).toBeCloseTo(0.2, 15);
   });
 
-  it('keeps cases apart, gives tied p-values one FDR, and never exceeds 1', () => {
+  it('keeps cases apart, gives tied p-values one FDR, and never exceeds the largest p-value', () => {
     const fdr = byKey(
       golden(
         readRows(
-          tsv(row('A', 'TOTAL', 0.6), row('B', 'TOTAL', 0.6), row('C', 'TOTAL', 0.9), [
-            'd',
-            'D',
-            'TOTAL',
-            1,
-            hexOf(0.6),
-            1,
-          ])
+          tsv(
+            row('R-HSA-1', 'TOTAL', 0.6),
+            row('R-HSA-2', 'TOTAL', 0.6),
+            row('R-HSA-3', 'TOTAL', 0.9),
+            ['d', 'R-HSA-4', 'TOTAL', 1, hexOf(0.6), 1]
+          )
         )
       )
     );
-    expect(fdr.get('A TOTAL')).toBeCloseTo(0.9, 15);
-    expect(fdr.get('B TOTAL')).toBe(fdr.get('A TOTAL'));
-    expect(fdr.get('D TOTAL')).toBeCloseTo(0.6, 15);
-    const capped = golden(readRows(tsv(row('A', 'TOTAL', 0.6), row('B', 'TOTAL', 1))));
-    expect(capped.map((r) => Number(r.fdr))).toEqual([1, 1]);
+    expect(fdr.get('R-HSA-1 TOTAL')).toBeCloseTo(0.9, 15);
+    expect(fdr.get('R-HSA-2 TOTAL')).toBe(fdr.get('R-HSA-1 TOTAL'));
+    expect(fdr.get('R-HSA-4 TOTAL')).toBeCloseTo(0.6, 15);
+    // A's p * m / rank is 1.2; the largest p-value bounds it. (A ratio of 1 is
+    // a p-value of 0, not 1: below.)
+    const below1 = 1 - 2 ** -53;
+    const capped = golden(
+      readRows(tsv(row('R-HSA-1', 'TOTAL', 0.6), row('R-HSA-2', 'TOTAL', below1)))
+    );
+    expect(capped.map((r) => Number(r.fdr))).toEqual([below1, below1]);
+  });
+
+  // #1552's review: Java builds each list once per species' hierarchy
+  // (HierarchiesData.setResultStatistics), where golden pooled every species.
+  // Mutant: the hierarchy left out of the list's key, giving R-HSA-1 0.03.
+  it("runs one list per species' hierarchy, the stable id's species", () => {
+    const rows = golden(
+      readRows(
+        tsv(
+          row('R-HSA-1', 'TOTAL', 0.01),
+          row('R-HSA-2', 'TOTAL', 0.04),
+          row('R-MMU-3', 'TOTAL', 0.05),
+          row('R-HSA-1', 'UNIPROT', 0.02),
+          row('R-MMU-3', 'UNIPROT', 0.03),
+          row('R-HSA-1', 'TOTAL-importable', 0.01),
+          row('R-MMU-3', 'TOTAL-importable', 0.05)
+        )
+      )
+    );
+    const fdr = byKey(rows);
+    // Human's TOTAL over two: R-HSA-1 min(0.01 * 2, 0.04) = 0.02, R-HSA-2 0.04
+    // (pooled with mouse's over three: 0.03 and 0.05).
+    expect(fdr.get('R-HSA-1 TOTAL')).toBeCloseTo(0.02, 15);
+    expect(fdr.get('R-HSA-2 TOTAL')).toBeCloseTo(0.04, 15);
+    // Each alone in its list in the other two kinds: its FDR is its p-value.
+    expect(fdr.get('R-MMU-3 TOTAL')).toBeCloseTo(0.05, 15);
+    expect(fdr.get('R-HSA-1 UNIPROT')).toBeCloseTo(0.02, 15);
+    expect(fdr.get('R-MMU-3 UNIPROT')).toBeCloseTo(0.03, 15);
+    expect(fdr.get('R-HSA-1 TOTAL-importable')).toBeCloseTo(0.01, 15);
+    expect(fdr.get('R-MMU-3 TOTAL-importable')).toBeCloseTo(0.05, 15);
+  });
+
+  // Mutant: hierarchyOf's check removed, an unreadable stId given an empty code.
+  it('refuses a row whose hierarchy cannot be told from its stable id', () => {
+    for (const stId of ['A', 'R-HSA', 'R-hsa-1', 'R-HSAX-1', 'R-HSA-1.2', 'R-HSA-']) {
+      expect(() => readRows(tsv(row(stId, 'TOTAL', 0.01))), stId).toThrow(
+        /rows line 2: stId .* is not a pathway's stable id/
+      );
+      expect(() => hierarchyOf(stId), stId).toThrow(/is not a pathway's stable id/);
+    }
+    expect(hierarchyOf('R-MMU-1234567')).toBe('MMU');
+  });
+});
+
+describe('a ratio of 1', () => {
+  // Java's calculatePValue returns 0 for a ratio of 1, kept by the fixed Java
+  // (T015) and #1552's core; the tail itself is 1. Mutant: pValueOf without
+  // its rule, giving 1.
+  it('is a p-value of 0, whatever n and k, and enters its list as 0', () => {
+    const rows = golden(
+      readRows(
+        tsv(
+          ['c', 'R-MMU-10', 'TOTAL', 5, '0x1.0p0', 3],
+          ['c', 'R-MMU-11', 'TOTAL', 1, hexOf(0.04), 1],
+          ['c', 'R-MMU-12', 'TOTAL', 5, '0x1.0p0', 5]
+        )
+      )
+    );
+    expect(rows.map((r) => Number(r.pValue))).toEqual([0, 0.04, 0]);
+    expect(rows[0]?.pValue).toBe('0.0000000000000000000000000E+0');
+    const fdr = byKey(rows);
+    expect(fdr.get('R-MMU-10 TOTAL')).toBe(0);
+    expect(fdr.get('R-MMU-11 TOTAL')).toBeCloseTo(0.04, 15);
+    // The largest double below 1 is a tail like any other.
+    const [near] = golden(readRows(tsv(['c', 'R-MMU-10', 'TOTAL', 1, hexOf(1 - 2 ** -53), 1])));
+    expect(Number(near?.pValue)).toBe(1 - 2 ** -53);
   });
 });
 
@@ -428,16 +504,46 @@ describe.skipIf(!haveR && !needR)('the R check', () => {
       golden(
         readRows(
           tsv(
-            row('A', 'TOTAL', 0.01),
-            row('B', 'TOTAL', 0.04),
-            row('C', 'TOTAL', 0.05),
-            row('A', 'UNIPROT', 0.01),
-            row('C', 'UNIPROT', 0.2)
+            row('R-HSA-1', 'TOTAL', 0.01),
+            row('R-HSA-2', 'TOTAL', 0.04),
+            row('R-HSA-3', 'TOTAL', 0.05),
+            row('R-HSA-1', 'UNIPROT', 0.01),
+            row('R-HSA-3', 'UNIPROT', 0.2)
           )
         )
       )
     );
     const checked = checkWithR(lists);
+    expect(checked.passed, checked.report).toBe(true);
+  }, 60_000);
+
+  // Mutant: the species code left out of the R grouping (as it was until
+  // #1552's review found golden's own grouping wrong): R pools the two species.
+  // And a ratio of 1, golden's 0: mutant, R's pbinom alone, giving 1.
+  it("keeps two species' hierarchies of one list apart, and takes a ratio of 1 as 0", () => {
+    const row = (stId: string, p: number | string) => [
+      'c',
+      stId,
+      'TOTAL',
+      1,
+      typeof p === 'string' ? p : hexOf(p),
+      1,
+    ];
+    const text = goldenTsv(
+      golden(
+        readRows(
+          tsv(
+            row('R-HSA-1', 0.01),
+            row('R-HSA-2', 0.04),
+            row('R-MMU-3', 0.05),
+            row('R-MMU-4', 0.02),
+            row('R-MMU-5', '0x1.0p0')
+          )
+        )
+      )
+    );
+    const checked = checkWithR(text);
+    expect(checked.report).toMatch(/rows 5;/);
     expect(checked.passed, checked.report).toBe(true);
   }, 60_000);
 

@@ -162,11 +162,29 @@ working files are not in this repository. Host names and paths are left out on p
   with the same summation as the baseline. Each term comes from the one before:
   `t(j+1) = t(j) · (n−j)/(j+1) · p/(1−p)`. The ratio is taken from its exact double
   value.
-- **FDR.** BH per resource group, one entry per pathway, in exact arithmetic, then
-  rounded. analysis-core keeps three BH lists (per resource, combined, and combined over
-  importable pathways only; `HierarchiesData`), so golden has all three. The
-  importable-only rows judge the `importableOnly` follow-ups, whose `TOTAL` is that list
-  (R2, "Golden and follow-ups").
+- **FDR.** BH per resource group and species' hierarchy, one entry per pathway, in exact
+  arithmetic, then rounded. analysis-core keeps three BH lists (per resource, combined,
+  and combined over importable pathways only; `HierarchiesData`), so golden has all
+  three. The importable-only rows judge the `importableOnly` follow-ups, whose `TOTAL` is
+  that list (R2, "Golden and follow-ups").
+  - **Per species' hierarchy** (corrected 30 Dec 2026, #PRNUM): `setResultStatistics`
+    builds all three lists once per species' hierarchy (`HierarchiesData.java` lines
+    66–139 at `74e3ffe`, unchanged by analysis-core #15). Golden pooled every species of a
+    case and resource until then, which #1552's review found. A pathway's hierarchy is
+    its stable id's species code (`R-MMU-…`): the dump's `stats.tsv` has no species
+    column, and none is needed. A pathway's place comes from its species' top-level
+    pathways and their `hasEvent` children (`HierarchyBuilder`), so it lies in another
+    species' hierarchy only if a pathway has a child of another species. Release 99's
+    `ReactomePathwaysRelation.txt` has no such edge among its 23,870, and
+    `ReactomePathways.txt`'s 23,760 pathways (the flat file's count, T027) pair each of
+    16 species codes with one species and each species with one code. The flat exporter
+    refuses a pathway whose routes lie in two species' hierarchies, and wrote release
+    99's file. T027's 79 "in another species' hierarchy" are entities (a viral protein
+    in a human pathway), not pathways. golden.ts refuses a row whose stId is not
+    `R-XXX-<digits>`.
+  - **A ratio of 1** is a p-value of 0, as `MathUtilities.calculatePValue` gives it and
+    the fixed Java keeps (R4, "The tail"). Golden gave the tail, 1, until the same
+    correction. No row of 99.tsv has a ratio of 1.
 - **The R cross-check.** `golden.ts --check-with-r` runs R in a container with no
   network. The R code is a string inside the TypeScript, so there is no `.R` file under
   `tools/`. It fails when any row differs by more than 1e-12 relative. It runs once per
@@ -255,6 +273,15 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
   not significant in Java and significant in golden.
 - **k and ratio:** equal to golden everywhere; `llp` against the rule on 4 pathways
   (defect (d)).
+- **Against golden as it then was** (30 Dec 2026, #PRNUM): these counts were measured
+  against golden whose BH lists pooled each case's species (R3, "Per species'
+  hierarchy"). Three cases mix species: `yeast-synthetic`,
+  `demo-no-projection-interactors` and `human-synthetic-no-projection-interactors`
+  (7,461 golden rows). Rebuilt per species' hierarchy, 7,369 of their FDRs changed, by up
+  to 104% relative; their p-values, k and ratios did not, nor did any row of the other 37
+  cases. No golden FDR moved across 0.05, so the crossings above stand as counted. The
+  FDRs differing are approximate for those three cases: the run's reports are gone, so
+  they cannot be recounted against the corrected golden.
 
 **Chosen.**
 

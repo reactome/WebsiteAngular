@@ -21,9 +21,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { goldenCases } from './compare.ts';
+import { FLOOR, goldenCases } from './compare.ts';
 import { dumpCaseOf } from './dump-cases.ts';
-import { goldenTsv, readRows } from './golden.ts';
+import { goldenTsv, hierarchyOf, readRows } from './golden.ts';
 import { identifiersOf, setName, specOf, synthetic } from './generate.ts';
 import {
   type Case,
@@ -474,5 +474,38 @@ describe('the golden files', () => {
     });
     expect(goldenTsv(rows)).toBe(text);
     expect(readRows(text)).toHaveLength(lines.length);
+  });
+
+  // Each FDR is BH over its own list, one per case, resource and species'
+  // hierarchy (the stable id's species), as Java builds them
+  // (HierarchiesData.setResultStatistics): worked here in doubles from the
+  // file's own p-values, as R's p.adjust works them, within the R check's
+  // 1e-12. Seen failing on 99.tsv as T008 committed it, whose lists pooled
+  // every species (#1552's review): 7,369 rows of its three cases that mix
+  // species.
+  it.each(files)('%s gives each list of one species’ hierarchy its own BH', (file) => {
+    const lists = new Map<string, { pValue: number; fdr: number; row: string }[]>();
+    for (const line of readFileSync(path.join(dir, file), 'utf8').trimEnd().split('\n').slice(1)) {
+      const [c = '', stId = '', resource = '', , , , pValue = '', fdr = ''] = line.split('\t');
+      const key = `${c} ${resource} ${hierarchyOf(stId)}`;
+      const list = lists.get(key) ?? [];
+      lists.set(key, list);
+      list.push({ pValue: Number(pValue), fdr: Number(fdr), row: `${c} ${stId} ${resource}` });
+    }
+    const differ: string[] = [];
+    for (const list of lists.values()) {
+      const m = list.length;
+      const ascending = [...list].sort((a, b) => a.pValue - b.pValue);
+      let running = 1;
+      for (let i = m - 1; i >= 0; i--) {
+        const entry = ascending[i];
+        if (!entry) continue;
+        running = Math.min(running, (entry.pValue * m) / (i + 1));
+        const scale = Math.max(Math.abs(running), Math.abs(entry.fdr));
+        if (scale >= FLOOR && Math.abs(running - entry.fdr) / scale > 1e-12) differ.push(entry.row);
+      }
+    }
+    expect(differ.slice(0, 5), `${differ.length} rows`).toEqual([]);
+    expect(lists.size).toBeGreaterThan(0);
   });
 });
