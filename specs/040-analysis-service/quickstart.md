@@ -17,8 +17,9 @@ docker run --rm --network none -v <analysis.bin>:/data/analysis.bin:ro -v "$PWD/
 mv out/dump/routes.tsv out/routes.tsv
 
 # Golden for a release, cross-checked with R (no network), from the dump's rows
-# (research R3): golden.ts --from reads stats.tsv's columns by name
-node tools/analysis-gateway/replay/golden.ts --from out/dump/stats.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
+# (research R3): golden.ts --from reads stats.tsv's columns by name, and --routes holds
+# each pathway to its own species' hierarchy
+node tools/analysis-gateway/replay/golden.ts --from out/dump/stats.tsv --routes out/routes.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
 
 # Today's Java against itself on the same data: passes, with tie order, llp and the corpus's
 # expect values (the fixed Java's) reported as information, the fixed rules' cases left out

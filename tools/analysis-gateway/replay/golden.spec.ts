@@ -6,12 +6,13 @@
 // against compare.ts's readGolden, which reads it. Each was seen failing on the
 // mutation named beside it (the pull request has the runs).
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { againstGolden, FLOOR, readGolden } from './compare.ts';
 import {
+  checkHierarchies,
   checkWithR,
   golden,
   goldenTsv,
@@ -232,7 +233,7 @@ describe('Benjamini-Hochberg', () => {
   });
 });
 
-describe('a ratio of 1', () => {
+describe("Java's edge rules", () => {
   // Java's calculatePValue returns 0 for a ratio of 1, kept by the fixed Java
   // (T015) and #1552's core; the tail itself is 1. Mutant: pValueOf without
   // its rule, giving 1.
@@ -255,6 +256,103 @@ describe('a ratio of 1', () => {
     const [near] = golden(readRows(tsv(['c', 'R-MMU-10', 'TOTAL', 1, hexOf(1 - 2 ** -53), 1])));
     expect(Number(near?.pValue)).toBe(1 - 2 ** -53);
   });
+
+  // calculatePValue's `if (success == 0) success = 1`, kept by T015 and the
+  // core (statistics.ts). Mutant: pValueOf passing k = 0 to the tail, giving 1.
+  it('takes k = 0 as k = 1: P(X >= 1), and 0 with no trials', () => {
+    const rows = golden(
+      readRows(
+        tsv(
+          ['c', 'R-HSA-1', 'TOTAL', 5, hexOf(0.25), 0],
+          ['c', 'R-HSA-2', 'TOTAL', 5, hexOf(0.25), 1],
+          ['c', 'R-HSA-3', 'TOTAL', 0, hexOf(0.25), 0]
+        )
+      )
+    );
+    // 1 - 0.75^5 = 781/1024, exactly.
+    expect(rows[0]?.pValue).toBe(scientific({ units: 7626953125n, scale: 10 }));
+    expect(rows[0]?.pValue).toBe(rows[1]?.pValue);
+    expect(rows[2]?.pValue).toBe('0.0000000000000000000000000E+0');
+  });
+});
+
+describe("the hierarchy rule against the dump's routes", () => {
+  const ROUTES = 'stId\troute\tllp';
+  const routes = (...lines: [string, string][]) =>
+    [ROUTES, ...lines.map(([stId, route]) => `${stId}\t${route}\tfalse`)].join('\n') + '\n';
+  const rows = readRows(
+    tsv(['c', 'R-HSA-2', 'TOTAL', 1, hexOf(0.1), 1], ['c', 'R-MMU-3', 'TOTAL', 1, hexOf(0.1), 1])
+  );
+  const sound = routes(
+    ['R-HSA-1', 'R-HSA-1'],
+    ['R-HSA-2', 'R-HSA-1/R-HSA-2'],
+    ['R-HSA-2', 'R-HSA-5/R-HSA-2'],
+    ['R-MMU-3', 'R-MMU-3']
+  );
+
+  it('passes rows whose every route starts in their own species', () => {
+    expect(() => checkHierarchies(rows, sound)).not.toThrow();
+  });
+
+  // Mutant: the top-level pathway's code not compared, so nothing is refused.
+  it("refuses a pathway with a route from another species' top-level pathway", () => {
+    const crossed = routes(
+      ['R-HSA-2', 'R-HSA-1/R-HSA-2'],
+      ['R-HSA-2', 'R-MMU-9/R-HSA-2'],
+      ['R-MMU-3', 'R-MMU-3']
+    );
+    expect(() => checkHierarchies(rows, crossed)).toThrow(
+      /1 pathways break golden's hierarchy rule: R-HSA-2 lies under R-MMU-9/
+    );
+  });
+
+  // Mutant: a pathway with no route let through.
+  it('refuses a row whose pathway has no route, and a route that is not its own', () => {
+    expect(() => checkHierarchies(rows, routes(['R-HSA-2', 'R-HSA-1/R-HSA-2']))).toThrow(
+      /R-MMU-3 has no route/
+    );
+    expect(() => checkHierarchies(rows, routes(['R-HSA-2', 'R-HSA-1/R-HSA-4']))).toThrow(
+      /route R-HSA-1\/R-HSA-4 does not end at R-HSA-2/
+    );
+    expect(() => checkHierarchies(rows, routes(['R-HSA-2', 'top/R-HSA-2']))).toThrow(
+      /routes line 2: stId "top" is not a pathway's stable id/
+    );
+  });
+
+  // Mutant: the command line reading --routes and not checking it.
+  it('is what golden.ts --routes does, writing nothing when it fails', () => {
+    const script = path.join(import.meta.dirname, 'golden.ts');
+    const dir = mkdtempSync(path.join(tmpdir(), 'golden-routes-'));
+    try {
+      const from = path.join(dir, 'rows.tsv');
+      const routesFile = path.join(dir, 'routes.tsv');
+      const out = path.join(dir, 'golden.tsv');
+      writeFileSync(
+        from,
+        tsv(
+          ['c', 'R-HSA-2', 'TOTAL', 1, hexOf(0.1), 1],
+          ['c', 'R-MMU-3', 'TOTAL', 1, hexOf(0.1), 1]
+        )
+      );
+      const run = (...args: string[]) =>
+        spawnSync(process.execPath, [script, '--from', from, '--out', out, ...args], {
+          encoding: 'utf8',
+          timeout: 30_000,
+        });
+      writeFileSync(routesFile, routes(['R-HSA-2', 'R-MMU-9/R-HSA-2'], ['R-MMU-3', 'R-MMU-3']));
+      const refused = run('--routes', routesFile);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toMatch(/R-HSA-2 lies under R-MMU-9/);
+      expect(existsSync(out)).toBe(false);
+      writeFileSync(routesFile, sound);
+      const written = run('--routes', routesFile);
+      expect(written.status, written.stderr).toBe(0);
+      expect(readGolden(readFileSync(out, 'utf8')).size).toBe(2);
+      expect(run('--routes').status).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('refused input', () => {
@@ -537,15 +635,34 @@ describe.skipIf(!haveR && !needR)('the R check', () => {
             row('R-HSA-2', 0.04),
             row('R-MMU-3', 0.05),
             row('R-MMU-4', 0.02),
-            row('R-MMU-5', '0x1.0p0')
+            row('R-MMU-5', '0x1.0p0'),
+            // k = 0, taken as 1 (Java's rule): mutant, R's pbinom of k - 1 = -1, giving 1.
+            ['c', 'R-MMU-6', 'TOTAL', 5, hexOf(0.25), 0]
           )
         )
       )
     );
     const checked = checkWithR(text);
-    expect(checked.report).toMatch(/rows 5;/);
+    expect(checked.report).toMatch(/rows 6;/);
     expect(checked.passed, checked.report).toBe(true);
   }, 60_000);
+
+  // data-model.md, "Rules": the R check passes before a golden file is
+  // committed. Run here on every committed file, so Tests' R job checks each
+  // one on every pull request (the review of #1553: it had checked only the
+  // fixture). Mutant: one FDR of 99.tsv moved by 1e-11 in a copy.
+  const goldenDir = path.join(import.meta.dirname, 'corpus/golden');
+  const committed = readdirSync(goldenDir).filter((file) => file.endsWith('.tsv'));
+  it('has committed golden files to check', () => expect(committed.length).toBeGreaterThan(0));
+  it.each(committed)(
+    'passes the committed corpus/golden/%s',
+    (file) => {
+      const checked = checkWithR(readFileSync(path.join(goldenDir, file), 'utf8'));
+      expect(checked.report).toMatch(/rows over 1e-12 or unreadable: 0/);
+      expect(checked.passed, checked.report).toBe(true);
+    },
+    600_000
+  );
 
   it('is an error, not a difference, when R fails', () => {
     expect(() => checkWithR('')).toThrow(/did not run/);

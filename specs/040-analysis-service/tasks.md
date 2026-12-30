@@ -344,6 +344,14 @@ another and against golden.
     cases that mix species, none across 0.05 (research R3, R4). `corpus.spec.ts` works
     each list's BH from the file's own p-values (seen failing on the old file, 7,369
     rows).
+  - 30 Dec 2026, #1553's review, each seen failing first on a mutant from a kept copy:
+    golden.spec's R block runs the R check on every committed golden file, so Tests' R
+    job checks 99.tsv on every pull request (it had checked only the fixture; 99.tsv
+    passes, pbinom within 8.5e-14, p.adjust within 3.6e-16, in about 2 s; the old file
+    fails it on 7,369 rows); `golden.ts --routes` refuses a pathway with a route from
+    another species' top-level pathway, or with none (T009a); and k = 0 is taken as
+    k = 1, as Java's, in golden and in the R check (99.tsv has no such row, and is
+    unchanged).
 - [x] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's
@@ -428,7 +436,8 @@ another and against golden.
     R-MMU-450282 on A alone (the flag changing between runs). The expect values left
     (information): `token-wrong-input`'s wrong-resource follow-up, 200 for 400 (FR-024).
   - Golden: `corpus/golden/99.tsv`, from the dump's rows for the corpus's 40 cases with
-    statistics (110,059 rows in 145 lists), checked with R: pbinom within 8.5e-14,
+    statistics (110,059 rows in 145 lists; 163 per species' hierarchy since #1553),
+    checked with R: pbinom within 8.5e-14,
     p.adjust within 3.6e-16, no row over 1e-12. Its BH lists then pooled each case's
     species, and the R check grouped them alike; rebuilt per species' hierarchy on 30 Dec
     2026 (#1553, T007's record): the counts below were measured against the pooled file
@@ -551,6 +560,10 @@ another and against golden.
       Java refuses an import whose version is not its own.
   - Decided when it is made, as #1532's review left it: golden's size (99's is 14.7 MB;
     gzip it, or trim its digits).
+  - Built with `--routes` and the same dump's `routes.tsv` (#1553's review), so golden
+    checks the rule its BH lists rest on: a pathway's hierarchy is its stable id's
+    species (research R3, "Per species' hierarchy"). A pathway with a route from another
+    species' top-level pathway, or with none, is refused, and nothing is written.
   - **For the owner** (the periodic review of 25 Dec 2026): which analysis-core commit
     makes the dump. Research R3 says the fixed Java's golden uses T018's commit; the
     exporter is pinned to today's Java's commits (`deploy/java/PINS.md`, and
@@ -1288,7 +1301,8 @@ answering 501 first.
     follows Java. **Fixed in #1553** (30 Dec 2026): golden groups by case, resource and
     species' hierarchy, and `99.tsv` is rebuilt (T007's record). (2) golden.ts gave a
     ratio of 1 a p-value of 1; Java's kept edge rule (T015) gives 0. No golden row has
-    one today, but the exporter's fixture does (R-MMU-10). Fixed in the same pull request.
+    one today, but the exporter's fixture does (R-MMU-10). Fixed in the same pull request,
+    with Java's other edge rule, k = 0 taken as 1.
   - **Performance**, no release file being on hand: a synthetic file of release 99's shape
     (23,760 pathways, 122,812 entities, 15,000 reactions), one thread, median of 7: 330
     identifiers 13 ms, 2,200 identifiers 61 ms, 6,374 identifiers 152 ms. Release 99's own

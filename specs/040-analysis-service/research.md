@@ -181,14 +181,19 @@ working files are not in this repository. Host names and paths are left out on p
     refuses a pathway whose routes lie in two species' hierarchies, and wrote release
     99's file. T027's 79 "in another species' hierarchy" are entities (a viral protein
     in a human pathway), not pathways. golden.ts refuses a row whose stId is not
-    `R-XXX-<digits>`.
-  - **A ratio of 1** is a p-value of 0, as `MathUtilities.calculatePValue` gives it and
-    the fixed Java keeps (R4, "The tail"). Golden gave the tail, 1, until the same
-    correction. No row of 99.tsv has a ratio of 1.
+    `R-XXX-<digits>`. A later release is held to the rule when golden is built with
+    `--routes` (the dump's `routes.tsv`): every route of every row's pathway must start
+    at a top-level pathway of the pathway's own species code, and every row's pathway
+    must have a route, or nothing is written (#1553's review; T009a builds `100.tsv` so).
+  - **Java's edge rules** (`MathUtilities.calculatePValue`, kept by the fixed Java; R4,
+    "The tail"): a ratio of 1 is a p-value of 0, and k = 0 is taken as k = 1. Golden gave
+    the tail (1 for both) until the same correction. No row of 99.tsv has either.
 - **The R cross-check.** `golden.ts --check-with-r` runs R in a container with no
   network. The R code is a string inside the TypeScript, so there is no `.R` file under
   `tools/`. It fails when any row differs by more than 1e-12 relative. It runs once per
-  regeneration (a release's new data), not on every replay.
+  regeneration (a release's new data), not on every replay, and on every committed
+  golden file in Tests' R job (`golden.spec.ts`, since #1553's review: 99.tsv's 110,059
+  rows take about 2 s).
 - **Where n, p and k come from** (amended 25 Dec 2026, T007): from the release's `dump`
   (R7, `deploy/analysis-export`), analysis-core at the pinned commit (today `74e3ffe`;
   the fixed Java's golden uses T018's commit) run offline, with no network, against the
