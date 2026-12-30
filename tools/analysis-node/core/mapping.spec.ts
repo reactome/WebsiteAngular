@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readData, type AnalysisData } from './data.ts';
+import { dataFile, fixtureSource, type Model } from '../spec-support.ts';
+import { readData } from './data.ts';
 import {
   findKey,
   isoformKeys,
@@ -22,149 +22,6 @@ import {
  * measured on JDK 11 with analysis-core's own classes (MapSet,
  * MappedIdentifier, MainIdentifier, EntityNode) filled as written in each case.
  */
-const FIXTURE = join(__dirname, '../../../deploy/analysis-export/src/test/resources/fixture.flat');
-
-interface Model {
-  resources: [name: string, kind: number][];
-  species: number[];
-  pathways: number[];
-  entities: {
-    species: number;
-    resource: number;
-    mainId: string;
-    projection?: [number, number][];
-  }[];
-  keys: Record<string, [resource: number, entity: number][]>;
-  interactorKeys: Record<string, [resource: number, interactor: number][]>;
-  interactors: { accession: string; pathways: { pathway: number; with: [number, string][] }[] }[];
-}
-
-/** A data file of version 1 holding `model`, laid out as the exporter lays one out. */
-function dataFile(model: Model): AnalysisData {
-  const strings: string[] = [];
-  const index = new Map<string, number>();
-  const string = (text: string) => {
-    if (!index.has(text)) index.set(text, strings.push(text) - 1);
-    return index.get(text) ?? 0;
-  };
-  const columns: Record<string, number[]> = {};
-  const list = (name: string, rows: number[][]) => {
-    columns[`${name}.offsets`] = [0];
-    columns[`${name}.values`] = [];
-    for (const row of rows) {
-      columns[`${name}.values`]?.push(...row);
-      columns[`${name}.offsets`]?.push(columns[`${name}.values`]?.length ?? 0);
-    }
-  };
-  const keys = (name: string, record: Record<string, [number, number][]>) => {
-    const sorted = Object.keys(record).sort((a, b) =>
-      Buffer.compare(Buffer.from(a), Buffer.from(b))
-    );
-    const bytes = sorted.map((key) => [...Buffer.from(key)]);
-    columns[`${name}.keys`] = bytes.flat();
-    columns[`${name}.keyOffsets`] = [0];
-    for (const key of bytes)
-      columns[`${name}.keyOffsets`]?.push(
-        (columns[`${name}.keyOffsets`]?.at(-1) ?? 0) + key.length
-      );
-    list(
-      `${name}.entities`,
-      sorted.map((key) => (record[key] ?? []).flat())
-    );
-  };
-  const slots = 2 + model.resources.filter(([, kind]) => kind !== 0).length;
-  const n = model.pathways.length;
-  Object.assign(columns, {
-    'resources.name': model.resources.map(([name]) => string(name)),
-    'resources.kind': model.resources.map(([, kind]) => kind),
-    'species.dbId': model.species,
-    'species.name': model.species.map((id) => string(`species ${id}`)),
-    'species.taxId': model.species.map((id) => string(`tax ${id}`)),
-    'pathways.species': model.pathways.map(() => 0),
-    'pathways.dbId': model.pathways,
-    'pathways.stId': model.pathways.map((id) => string(`R-HSA-${id}`)),
-    'pathways.name': model.pathways.map((id) => string(`pathway ${id}`)),
-    'pathways.flags': model.pathways.map(() => 0),
-    'pathways.present': new Array<number>(n * slots).fill(0),
-    'pathways.totals': new Array<number>(n * slots * 4).fill(0),
-    'pathways.ratios': new Array<number>(n * slots * 3).fill(0),
-    'reactions.dbId': [],
-    'reactions.stId': [],
-    'entities.species': model.entities.map((e) => e.species),
-    'entities.resource': model.entities.map((e) => e.resource),
-    'entities.mainId': model.entities.map((e) => string(e.mainId)),
-  });
-  list(
-    'pathways.ancestors',
-    model.pathways.map(() => [])
-  );
-  list(
-    'entities.projection',
-    model.entities.map((e) => (e.projection ?? []).flat())
-  );
-  list(
-    'entities.pathways',
-    model.entities.map(() => [])
-  );
-  list('entities.reactions', []);
-  keys('identifiers', model.keys);
-  keys('interactors', model.interactorKeys);
-  columns['interactors.accession'] = model.interactors.map((i) => string(i.accession));
-  const rows = model.interactors.flatMap((i) => i.pathways);
-  list(
-    'interactors.pathways',
-    model.interactors.map((i) => i.pathways.map((p) => p.pathway))
-  );
-  list(
-    'interactors.with',
-    rows.map((p) => p.with.flatMap(([resource, id]) => [resource, string(id)]))
-  );
-  list(
-    'interactors.reactions',
-    rows.map(() => [])
-  );
-  const text = strings.map((s) => [...Buffer.from(s)]);
-  columns['strings.values'] = text.flat();
-  columns['strings.offsets'] = [0];
-  for (const s of text)
-    columns['strings.offsets'].push((columns['strings.offsets'].at(-1) ?? 0) + s.length);
-
-  // The exporter's section table, from its fixture: names, types and order.
-  const fixture = readFileSync(FIXTURE);
-  const table = (
-    JSON.parse(fixture.subarray(16, 16 + fixture.readUInt32LE(12)).toString()) as {
-      sections: { name: string; type: 'u8' | 'i32' | 'u32' | 'f64' }[];
-    }
-  ).sections;
-  const typed = { u8: Uint8Array, i32: Int32Array, u32: Uint32Array, f64: Float64Array };
-  const sections: { name: string; type: string; offset: number; length: number }[] = [];
-  const parts: Buffer[] = [];
-  let offset = 0;
-  for (const { name, type } of table) {
-    const values = columns[name];
-    if (!values) throw new Error(`no ${name}`);
-    const bytes = Buffer.from(new typed[type](values).buffer);
-    const start = Math.ceil(offset / 8) * 8;
-    parts.push(Buffer.alloc(start - offset), bytes);
-    sections.push({ name, type, offset: start, length: values.length });
-    offset = start + bytes.length;
-  }
-  const body = Buffer.concat(parts);
-  const sha256 = createHash('sha256').update(body).digest('hex');
-  let header = JSON.stringify({
-    release: 99,
-    analysisCore: 'test',
-    written: 'test',
-    sha256,
-    sections,
-  });
-  header += ' '.repeat((8 - ((16 + header.length) % 8)) % 8);
-  const prefix = Buffer.alloc(16);
-  prefix.write('RANLYS01');
-  prefix.writeUInt32LE(1, 8);
-  prefix.writeUInt32LE(header.length, 12);
-  return readData({ bytes: Buffer.concat([prefix, Buffer.from(header), body]), sha256 }, 99);
-}
 
 // Resources: the main ones, an auxiliary one (NCBI_PROTEIN), then others a key names.
 const [UNIPROT, ENSEMBL, CHEBI, NCBI_PROTEIN, HGNC, INTACT] = [0, 1, 2, 3, 4, 5];
@@ -416,17 +273,7 @@ describe('the order on the exporter’s fixture, at the table’s boundaries', (
   const cases = JSON.parse(
     readFileSync(join(__dirname, '../fixtures/mapping-order-jdk11.json'), 'utf8')
   ) as { identifiers: string[]; order: string[] }[];
-  const file = new Uint8Array(readFileSync(FIXTURE));
-  const length = new DataView(file.buffer).getUint32(12, true);
-  const fixture = readData(
-    {
-      bytes: file,
-      sha256: createHash('sha256')
-        .update(file.subarray(16 + length))
-        .digest('hex'),
-    },
-    99
-  );
+  const fixture = readData(fixtureSource(), 99);
 
   it.each(cases.map((c) => [c.identifiers.length, c] as const))(
     'gives %i identifiers in Java’s order',

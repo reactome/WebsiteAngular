@@ -32,6 +32,9 @@ const SHARED: Record<string, string[]> = {
   body: ['answers', 'spring'],
 };
 
+/** What the specs share (a data file built from a model), which no module of the service imports. */
+const SPEC_SUPPORT = 'spec-support';
+
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
 /** Everything else is a leaf -- settings, endpoint, the data file, core/ -- and any module added without a place. */
@@ -56,7 +59,8 @@ function violations(modules: Record<string, string>): string[] {
       }
       const other = path.posix.relative(HERE, resolved).replace(/\.[cm]?[jt]s$/, '');
       const say = (why: string) => found.push(`${name} imports ${other}: ${why}`);
-      if (isFamily(name)) {
+      if (other === SPEC_SUPPORT) say('only a spec imports spec-support');
+      else if (isFamily(name)) {
         if (isFamily(other)) say('a family imports no other family');
         else if (!isShared(other) && !isLeaf(other)) say('a family imports only shared modules');
       } else if (isShared(name)) {
@@ -179,7 +183,14 @@ const copied = Object.fromEntries(
 describe('the analysis service boundaries', () => {
   it('hold in the service as it is', () => {
     expect(Object.keys(real)).toEqual(
-      expect.arrayContaining(['server', 'registry', 'database-endpoints', 'core/data'])
+      expect.arrayContaining([
+        'server',
+        'registry',
+        'database-endpoints',
+        'core/data',
+        'pool',
+        'worker',
+      ])
     );
     expect(violations(real)).toEqual([]);
   });
@@ -241,6 +252,19 @@ describe('the analysis service boundaries', () => {
     ]);
   });
 
+  // Seen failing (T032): pool.ts importing spec-support, passed as a leaf's import.
+  it('leave spec-support to the specs', () => {
+    expect(
+      violations({
+        pool: "import { fixtureSource } from './spec-support.ts';",
+        'core/analysis': "import type { Model } from '../spec-support.ts';",
+      })
+    ).toEqual([
+      'pool imports spec-support: only a spec imports spec-support',
+      'core/analysis imports spec-support: only a spec imports spec-support',
+    ]);
+  });
+
   it('refuse the server importing a family, and the registry anything but families', () => {
     expect(
       violations({
@@ -278,7 +302,7 @@ describe('the analysis service boundaries', () => {
   });
 
   it('load in the image: every package installed there, every file read copied there', () => {
-    expect(installed(DOCKERFILE)).toEqual(['express']);
+    expect(installed(DOCKERFILE)).toEqual(['express', '@stdlib/math-base-special-betainc']);
     expect(Object.keys(copied)).toEqual(
       expect.arrayContaining(['../java-compat/java-strings', '../java-compat/java-decoding'])
     );

@@ -277,5 +277,27 @@ module.exports = tseslint.config(
         },
       ],
     },
+  },
+  {
+    // The analysis core runs in browsers as in Node (spec 040 T032, FR-029):
+    // Node's globals, the list tools/browser-safe.ts refuses, are errors in it
+    // (core/boundaries.spec.ts holds the two lists equal). Its specs are Node's.
+    files: ['tools/analysis-node/core/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...[
+          'Buffer',
+          'process',
+          'require',
+          'global',
+          '__dirname',
+          '__filename',
+          'setImmediate',
+          'clearImmediate',
+        ].map((name) => ({ name, message: 'The analysis core runs in browsers: no Node global.' })),
+      ],
+    },
   }
 );

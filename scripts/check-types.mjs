@@ -28,8 +28,14 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-// The site, and the server-side services (spec 013).
-const projects = ['tsconfig.app.json', 'tools/tsconfig.json'];
+// The site, the server-side services (spec 013), and the analysis core with a
+// browser's library and no Node types (spec 040 T032), so that a Node global
+// or type used in it does not compile.
+const projects = [
+  'tsconfig.app.json',
+  'tools/tsconfig.json',
+  'tools/analysis-node/core/tsconfig.json',
+];
 let failed = false;
 for (const project of projects) {
   const result = spawnSync('npx', ['tsc', '--noEmit', '-p', project], { encoding: 'utf8' });

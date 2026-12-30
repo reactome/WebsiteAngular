@@ -18,7 +18,7 @@
 import ts from 'typescript';
 
 /** Node's globals, which a browser has not got. */
-const NODE_GLOBALS = new Set([
+export const NODE_GLOBALS = new Set([
   'Buffer',
   'process',
   'require',

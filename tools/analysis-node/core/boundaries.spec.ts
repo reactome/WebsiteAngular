@@ -1,23 +1,31 @@
 // @vitest-environment node
 //
-// What the analysis core's modules may use (spec 040 T027, FR-029, research
-// R6): they run in a browser as in Node, so they use no Node global and import
-// no built-in module. A core module imports only other core modules, types
-// from projects/contract (`import type`), and java-compat's browser-safe
-// modules: those that use no Node and import no package, themselves or through
-// any module they import (judged here, not taken from java-compat's list).
-// T032 adds the named browser-safe packages, the core's own tsconfig, lint's
-// globals and the bundle run in a browser's globals; this spec is the start of
-// that check. Specs are Node's, and not read.
+// What the analysis core's modules may use (spec 040 T027 and T032, FR-029,
+// research R6): they run in a browser as in Node, so they use no Node global
+// and import no built-in module. A core module imports only other core
+// modules, types from projects/contract (`import type`), java-compat's
+// browser-safe modules (those that use no Node and import no package,
+// themselves or through any module they import: judged here, not taken from
+// java-compat's list), and the named browser-safe packages. The other checks
+// of T032: the core's own tsconfig (no Node types), lint's globals (held here
+// to the walk's list), and browser.spec.ts's run of the bundle in a browser's
+// globals. Specs are Node's, and not read.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { scanModule } from '../../browser-safe.ts';
+import { NODE_GLOBALS, scanModule } from '../../browser-safe.ts';
 
 const ROOT = path.join(__dirname, '../../..');
 const CORE = 'tools/analysis-node/core';
 const JAVA_COMPAT = 'tools/java-compat';
 const CONTRACT = 'projects/contract';
+/**
+ * The packages a core module may import, each judged browser-safe: bundled for
+ * the browser and run in a browser's globals (browser.spec.ts), and audited
+ * when added (research R5).
+ */
+const BROWSER_SAFE_PACKAGES = ['@stdlib/math-base-special-betainc'];
 
 /** Modules under a directory, by path from the repository's root, specs and declarations left out. */
 function modules(dir: string): Record<string, string> {
@@ -75,7 +83,10 @@ function violations(
     problems.forEach(say);
     for (const { text, typeOnly } of specifiers) {
       if (!text.startsWith('.')) {
-        say(`imports ${text}: the core imports no package or built-in`);
+        if (!BROWSER_SAFE_PACKAGES.includes(text))
+          say(
+            `imports ${text}: the core imports no built-in, and no package but the browser-safe ones`
+          );
         continue;
       }
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), text));
@@ -96,8 +107,17 @@ const at = (name: string) => `${CORE}/${name}.ts`;
 describe('the analysis core', () => {
   it('holds its rules as it is', () => {
     const real = modules(CORE);
-    expect(Object.keys(real)).toEqual(expect.arrayContaining([at('data'), at('source')]));
+    expect(Object.keys(real)).toEqual(
+      expect.arrayContaining([at('data'), at('source'), at('statistics'), at('analysis')])
+    );
     expect(violations(real)).toEqual([]);
+    // The one package it takes, as statistics.ts takes it.
+    expect(scanModule('statistics', real[at('statistics')] ?? '', false).specifiers).toContainEqual(
+      {
+        text: '@stdlib/math-base-special-betainc',
+        typeOnly: false,
+      }
+    );
     // What the core may take from java-compat: its parser's helpers (T025), not its decoding.
     expect(browserSafeJavaCompat.has(`${JAVA_COMPAT}/java-strings.ts`)).toBe(true);
     expect(browserSafeJavaCompat.has(`${JAVA_COMPAT}/java-decoding.ts`)).toBe(false);
@@ -126,9 +146,9 @@ describe('the analysis core', () => {
       'data.ts: uses Buffer, which a browser has not got',
       'data.ts: uses process, which a browser has not got',
       'data.ts: imports a path not written out',
-      'data.ts: imports node:fs: the core imports no package or built-in',
-      'data.ts: imports fs: the core imports no package or built-in',
-      'data.ts: imports some-package: the core imports no package or built-in',
+      'data.ts: imports node:fs: the core imports no built-in, and no package but the browser-safe ones',
+      'data.ts: imports fs: the core imports no built-in, and no package but the browser-safe ones',
+      'data.ts: imports some-package: the core imports no built-in, and no package but the browser-safe ones',
       "data.ts: imports ../data-file.ts: the core imports core modules, the contract's types and java-compat's browser-safe modules",
       "data.ts: imports ../../java-compat/java-decoding.ts: the core imports core modules, the contract's types and java-compat's browser-safe modules",
       'data.ts: imports ../../../projects/contract/analysis.ts: the contract is imported with import type',
@@ -183,9 +203,61 @@ describe('the analysis core', () => {
       'data.ts: uses globalThis.globalThis',
       'data.ts: uses globalThis.global',
       'data.ts: reads import.meta not written out',
-      'data.ts: imports node:fs: the core imports no package or built-in',
+      'data.ts: imports node:fs: the core imports no built-in, and no package but the browser-safe ones',
       'data.ts: imports ../../../projects/contract/analysis.ts: the contract is imported with import type',
     ]);
+  });
+
+  // Seen failing (T032): a package not named, a path into the named one, and
+  // each way of loading a module at run time, each caught.
+  it('takes only the named browser-safe packages, by name, and no module loaded at run time', () => {
+    expect(
+      violations({
+        [at('statistics')]: [
+          "import betainc from '@stdlib/math-base-special-betainc';",
+          "import type { Options } from '@stdlib/math-base-special-betainc';",
+          "import gamma from '@stdlib/math-base-special-gamma';",
+          "import main from '@stdlib/math-base-special-betainc/lib/main.js';",
+          "const a = require('@stdlib/math-base-special-betainc');",
+          "import { createRequire } from 'node:module';",
+          "import b = require('@stdlib/math-base-special-gamma');",
+          'const c = require(name);',
+          "const d = await import('@stdlib/math-base-special-gamma');",
+        ].join('\n'),
+      })
+    ).toEqual([
+      'statistics.ts: uses require, which a browser has not got',
+      'statistics.ts: imports a path not written out',
+      'statistics.ts: uses require, which a browser has not got',
+      'statistics.ts: imports @stdlib/math-base-special-gamma: the core imports no built-in, and no package but the browser-safe ones',
+      'statistics.ts: imports @stdlib/math-base-special-betainc/lib/main.js: the core imports no built-in, and no package but the browser-safe ones',
+      'statistics.ts: imports node:module: the core imports no built-in, and no package but the browser-safe ones',
+      'statistics.ts: imports @stdlib/math-base-special-gamma: the core imports no built-in, and no package but the browser-safe ones',
+      'statistics.ts: imports @stdlib/math-base-special-gamma: the core imports no built-in, and no package but the browser-safe ones',
+    ]);
+  });
+
+  // Seen failing (T032): the lint block's files moved off core/, and a name
+  // dropped from its list.
+  it('is linted for Node’s globals, the walk’s list, in its modules and not its specs', async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const restricted = async (file: string): Promise<unknown[] | undefined> => {
+      const config: unknown = await eslint.calculateConfigForFile(path.join(ROOT, CORE, file));
+      if (typeof config !== 'object' || config === null || !('rules' in config)) return undefined;
+      const { rules } = config;
+      if (typeof rules !== 'object' || rules === null) return undefined;
+      const rule: unknown = Object.entries(rules).find(
+        ([name]) => name === 'no-restricted-globals'
+      )?.[1];
+      return Array.isArray(rule) ? (rule as unknown[]) : undefined;
+    };
+    const [severity, ...entries] = (await restricted('analysis.ts')) ?? [];
+    expect(severity).toBe(2);
+    const names = entries.map((entry) =>
+      typeof entry === 'object' && entry !== null && 'name' in entry ? entry.name : entry
+    );
+    expect(names.sort()).toEqual([...NODE_GLOBALS].sort());
+    expect(await restricted('analysis.spec.ts')).toBeUndefined();
   });
 
   // Seen failing (the review of #1540): each line below refused when the walk's
