@@ -28,7 +28,7 @@
   from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
   T053a on 26 Dec 2026, by the periodic review of that day; T029a and T029b on 30 Dec
   2026, by #1547's review; T032a on 30 Dec 2026, by #1550; T030a on 30 Dec 2026, by the
-  periodic review of that day.
+  periodic review of that day (#1551).
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
