@@ -129,6 +129,23 @@ describe('plainText, a text/plain body in the charset Spring finds', () => {
     // Java's getCharset finds none under `Charset`: UTF-8.
     expect(plainText(body, 'text/plain;Charset=ISO-8859-1')).toBe('Ré');
   });
+  it('reads the last `charset` even where a later `Charset` replaces it in the parameters', () => {
+    // StringHttpMessageConverter's reading of each, Spring 5.3.24 on JDK 11
+    // (spec 040 T030a): MimeType resolves the charset from the parameters as
+    // first read, before LinkedCaseInsensitiveMap keeps only `Charset`.
+    const cases: [string, string][] = [
+      ['text/plain;charset=ISO-8859-1;Charset=UTF-8', 'RÃ©'],
+      ['text/plain;charset=UTF-8;Charset=x;charset=ISO-8859-1', 'RÃ©'],
+      ['text/plain;Charset=UTF-8;charset=ISO-8859-1', 'RÃ©'],
+      ['text/plain;charset=UTF-8;Charset=ISO-8859-1', 'Ré'],
+      ['text/plain;charset=ISO-8859-1;charset=UTF-8', 'Ré'],
+      ['text/plain;CHARSET=ISO-8859-1;charset="UTF-8"', 'Ré'],
+    ];
+    for (const [type, text] of cases) expect([type, plainText(body, type)]).toEqual([type, text]);
+    expect(unreadableCharset('text/plain;charset=ISO-8859-1;Charset=UTF-8')).toBe(
+      'This service cannot read a body in ISO-8859-1'
+    );
+  });
 });
 
 describe('javaParseDouble', () => {
