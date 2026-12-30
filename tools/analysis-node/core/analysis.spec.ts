@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { FLOOR } from '../../analysis-gateway/replay/compare.ts';
+import { golden } from '../../analysis-gateway/replay/golden.ts';
+import { hexDouble } from '../../analysis-gateway/replay/replay.ts';
 import { dataFile, fixtureSource, random, type Model } from '../spec-support.ts';
 import { SLOT, analyse, type AnalysisResult } from './analysis.ts';
 import { readData, type AnalysisData } from './data.ts';
@@ -363,5 +366,70 @@ describe('an analysis of random data files', () => {
       expect([...pairs].sort(), where).toEqual([...expected.reactionPairs].sort());
       expect(result.found.length / 3, where).toBe(expected.found.size);
     }
+  });
+});
+
+describe('an analysis against golden', () => {
+  // golden.ts (the replay's reference, 80-digit arithmetic) and the core each
+  // keep Java's rules (a ratio of 1 is 0, BH per species' hierarchy, each
+  // pathway once) in code of their own. Here the core's n, p and k go through
+  // golden as the dump's rows would, each pathway under a stable id of its
+  // hierarchy's species, and golden's p-values and FDRs must be the core's.
+  // Seen failing: the core's BH lists over every species; golden's lists
+  // keyed by case and resource alone; golden's ratio of 1 given the tail.
+  const RESOURCE_NAMES = ['TOTAL', 'TOTAL-importable', ...RESOURCES.slice(0, MAIN).map(([n]) => n)];
+  const CODES = ['HSA', 'MMU'];
+  const relative = (a: number, b: number) => {
+    const m = Math.max(Math.abs(a), Math.abs(b));
+    return m < FLOOR ? 0 : Math.abs(a - b) / m;
+  };
+
+  it.each([1, 2, 3, 4])('gives golden’s p-values and FDRs, seed %i', (seed) => {
+    const model = randomModel(seed);
+    const data = dataFile(model);
+    const { slots } = data;
+    const next = random(seed * 131);
+    const keyNames = Object.keys(model.keys);
+    let lists = 0;
+    for (let run = 0; run < 6; run += 1) {
+      const identifiers = [
+        ...new Set(
+          Array.from(
+            { length: 1 + Math.floor(next() * 25) },
+            () => keyNames[Math.floor(next() * keyNames.length)] ?? ''
+          )
+        ),
+      ];
+      const result = analyse(data, { identifiers, species: run % 2 ? undefined : 0 });
+      const rows: Parameters<typeof golden>[0] = [];
+      const mine: [p: number, fdr: number][] = [];
+      result.pathways.forEach((pathway, index) => {
+        const own = data.sections['pathways.species'][pathway] ?? 0;
+        const dbId = data.sections['pathways.dbId'][pathway] ?? 0;
+        for (let slot = 0; slot < slots; slot += 1) {
+          const at = index * slots + slot;
+          if (Number.isNaN(result.pValue[at])) continue;
+          const ratio = model.pathwayModels?.[pathway]?.counters?.[slot]?.[0] ?? 0;
+          rows.push({
+            case: `run ${run}`,
+            stId: `R-${CODES[own]}-${dbId}`,
+            resource: RESOURCE_NAMES[slot] ?? '',
+            n: result.sampleSize[slot] ?? 0,
+            pHex: hexDouble(ratio),
+            k: result.entitiesFound[at] ?? 0,
+          });
+          mine.push([result.pValue[at] ?? Number.NaN, result.fdr[at] ?? Number.NaN]);
+        }
+      });
+      lists += new Set(rows.map((r) => `${r.resource} ${r.stId.slice(2, 5)}`)).size;
+      golden(rows).forEach((row, i) => {
+        const [p, fdr] = mine[i] ?? [];
+        const where = `run ${run}: ${row.stId} ${row.resource}`;
+        expect(relative(p ?? Number.NaN, Number(row.pValue)), where).toBeLessThanOrEqual(1e-10);
+        expect(relative(fdr ?? Number.NaN, Number(row.fdr)), where).toBeLessThanOrEqual(1e-10);
+      });
+    }
+    // Both species' hierarchies were hit, so the lists were told apart.
+    expect(lists).toBeGreaterThan(RESOURCE_NAMES.length);
   });
 });

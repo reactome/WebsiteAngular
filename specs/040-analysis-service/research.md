@@ -297,7 +297,8 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
   4. (d);
   5. (e);
   6. the tail;
-  7. a release, off the critical path (below).
+  7. the expression averages (T015a, R12: added by the owner's decision of 30 Dec 2026);
+  8. a release, off the critical path (below).
 - **Parked on 23 Dec 2026.** Entity rows and the pattern (T016), no hierarchy copy (T017),
   and reading the flat data file (T024) are parked: taken up only if the fixed Java ships,
   after Release100 (T049). The table above shows what they gain, and the JVM trial showed

@@ -563,7 +563,9 @@ another and against golden.
       import inputs (`inputs/import/`) moved from `summary.version` 99 to 100, since
       Java refuses an import whose version is not its own.
   - Decided when it is made, as #1532's review left it: golden's size (99's is 14.7 MB;
-    gzip it, or trim its digits).
+    gzip it, or trim its digits). Gzipped, `golden.spec.ts`'s check of every committed
+    golden file must read it too: it takes only names ending `.tsv`, so a `100.tsv.gz`
+    would pass unchecked beside `99.tsv` (the periodic review of 31 Dec 2026).
   - Built with `--routes` and the same dump's `routes.tsv` (#1553's review), so golden
     checks the rule its BH lists rest on: a pathway's hierarchy is its stable id's
     species (research R3, "Per species' hierarchy"). A pathway with a route from another
@@ -580,7 +582,8 @@ shown passing.
 
 ## Phase 4: User Story 2 - A fixed Java AnalysisService (P2)
 
-**Goal**: Java with the five defects fixed and a direct tail, in today's design and at
+**Goal**: Java with the five defects fixed, the expression averages too (T015a, the
+owner's decision of 30 Dec 2026), and a direct tail, in today's design and at
 today's speed. It is the fallback, the correctness target the Node service must match,
 and what biomodels-mapper runs. Its performance work (T016, T017, T024) is parked.
 
@@ -640,7 +643,8 @@ built at the branch's commit.
     identifier then outweigh one row of another), was not chosen.
   - The test: a JUnit fixture with three submitted rows mapped to one main identifier and
     one to another, its average one value per main identifier and the same before and
-    after the result is written and read back. Seen failing on `74e3ffe`. Until this
+    after the result is written and read back. To be seen failing on `74e3ffe`: not
+    yet written or run (the periodic review of 31 Dec 2026). Until this
     lands, the replay shows the four expression examples differing between a fresh side
     and a stored one (T005b).
 - [ ] T016 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
@@ -1007,9 +1011,9 @@ answering 501 first.
       java-compat changes are copied from `v100` byte for byte, and the specs go into files
       `main` already has, so the next merge between the branches meets the same lines on
       both sides. It changes content-node's answers on `main`, which this file's rule keeps
-      for `v100`, so it waits on the owner's yes. Without it, the first two reach `main`
-      with the `v100` merge, and the third (case 7 of T032a's list below) stays as it is:
-      no other task fixes it.
+      for `v100`, so it waited on the owner's yes, given on 30 Dec 2026. Without it, the
+      first two would have reached `main` with the `v100` merge, and the third (case 7 of
+      T032a's list below) would have stayed as it was: no other task fixed it.
   - `tools/java-compat/java-strings.ts`: `javaParseDouble`'s hexadecimal branch
     (`hexDouble`, #1549's review). content-node reads an Accept's or a Content-Type's
     quality with it (`body.ts`'s `mediaType`, `spring.ts`'s `parseQuality`), and on `main`
@@ -1687,7 +1691,8 @@ decision with its date and reasons.
 
 ## Dependencies
 
-- **Phase 1.** T001 before any measurement (T008, T022, T045, T047). T002 before T022
+- **Phase 1.** T001 before any measurement of research R9's criteria (T022, T045,
+  T047). T008 ran before T001, measuring correctness alone (T001's record). T002 before T022
   and T029's compose services run on beta. T002a before any `v100` image is deployed.
 - **Story 1.**
   - T003 and T004 first; then T005, T005a, T006, T007; then T008 and T009.
@@ -1713,6 +1718,8 @@ decision with its date and reasons.
     Java to compare against.
   - T030a on `main` any time, once the owner says yes; it does not wait for the `v100`
     merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
+    Done (#1555).
+  - T030b on `main`, before or with T032a's move, which takes `multipart.ts`.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record); T053a at
     that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
@@ -1727,7 +1734,7 @@ decision with its date and reasons.
 
 The repositories are separate, so one pull request can be open in each at once:
 
-- an analysis-core pull request (T010–T015; T016, T017 and T024 are parked);
+- an analysis-core pull request (T010–T015 and T015a; T016, T017 and T024 are parked);
 - an analysis-service, biomodels-mapper or release-biomodels pull request (T018a,
   T019–T021, T028; T051a–T051c after Release100);
 - one in this repository (Story 1, then Story 3).
@@ -1739,7 +1746,7 @@ T003 and opened after it merges.
 
 1. **The harness first** (T003–T009, by 15 Jan 2027). It is needed by everything, and by
    #1492 now. T005a's image comes early, so each Java fix can be measured.
-2. **The fixed Java alongside** (T010–T015 and T018–T023, merged by 29 Jan 2027). Its
+2. **The fixed Java alongside** (T010–T015a and T018–T023, merged by 29 Jan 2027). Its
    correctness fixes only: the performance work (T016, T017, T024) is parked: taken up
    only if the fixed Java ships, after Release100 (T049). It is built from pinned commits,
    so no published release is on the critical path. This is the release-safe path, and
