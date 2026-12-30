@@ -5,7 +5,7 @@
  * version, address and integrity the root lockfile holds, so that the image's
  * `npm ci` installs exactly the versions the repository tests, no range
  * resolved when the image is built. Where the root lockfile holds no address
- * or integrity (48 entries of express's closure today), npm fetches that
+ * or integrity (48 entries of the image's closure today), npm fetches that
  * version from the registry unchecked, as the root's own `npm ci` does.
  * image-lock.spec.ts holds the committed files to what this writes from the
  * root's, so a dependency bump at the root that leaves them stale fails.

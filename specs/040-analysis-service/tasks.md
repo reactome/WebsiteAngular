@@ -1320,8 +1320,9 @@ answering 501 first.
     and the Dockerfile runs `npm ci --omit=dev --ignore-scripts`; `image-lock.spec.ts` holds
     both files to what it writes from the root's, byte for byte, so a bump at the root that
     leaves them stale fails. Each entry carries the root's version, address and integrity;
-    48 of express's carry no integrity, as the root lockfile holds none for them (1,451 of
-    its 2,496 entries have none), and all 212 of stdlib's do. `.gitignore` names the file
+    48 carry no integrity, as the root lockfile holds none for them (1,451 of its 2,495
+    entries have none; 44 of the 48 in express's closure, and `resolve`, `is-core-module`,
+    `path-parse` and `supports-preserve-symlinks-flag` reached only through stdlib), and all 212 of stdlib's do. `.gitignore` names the file
     as an exception to its `package-lock.json` rule.
   - **For the owner.** (1) golden.ts grouped BH by case and resource, over every species,
     where Java (today's and the fixed) runs one list per species' hierarchy

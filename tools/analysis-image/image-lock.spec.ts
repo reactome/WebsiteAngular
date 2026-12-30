@@ -37,12 +37,14 @@ describe('the analysis-node image’s lockfile', () => {
   // bump not regenerated leaves it; and a root lockfile with `resolve` and
   // `is-core-module` moved by `npm update` (the periodic review of 31 Dec 2026).
   it('is what image-lock.ts writes from the root’s, byte for byte', () => {
-    expect(read('deploy/analysis-node/package.json'), `package.json ${REGENERATE}`).toBe(
-      json(imagePackage(rootPackage, rootLock))
-    );
-    expect(read('deploy/analysis-node/package-lock.json'), `package-lock.json ${REGENERATE}`).toBe(
-      json(imageLock(rootPackage, rootLock))
-    );
+    expect(
+      read('deploy/analysis-node/package.json'),
+      `deploy/analysis-node/package.json ${REGENERATE}`
+    ).toBe(json(imagePackage(rootPackage, rootLock)));
+    expect(
+      read('deploy/analysis-node/package-lock.json'),
+      `deploy/analysis-node/package-lock.json ${REGENERATE}`
+    ).toBe(json(imageLock(rootPackage, rootLock)));
   });
 
   it('holds each package at the root lockfile’s version, address and integrity', () => {
@@ -61,7 +63,7 @@ describe('the analysis-node image’s lockfile', () => {
       expect(entry, at).not.toHaveProperty('dev');
     }
     // The audit's closure (research R5): stdlib's 212, each with its integrity
-    // (the root lockfile has none for some older entries: 48 in express's
+    // (the root lockfile has none for some older entries: 48 in the image's
     // closure, never express's own). A stdlib bump that changes the closure
     // fails here even once regenerated: the new closure is audited first.
     const stdlib = Object.entries(packages).filter(([at]) =>

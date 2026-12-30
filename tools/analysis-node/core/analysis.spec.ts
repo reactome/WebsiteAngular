@@ -390,7 +390,8 @@ describe('an analysis against golden', () => {
     const { slots } = data;
     const next = random(seed * 131);
     const keyNames = Object.keys(model.keys);
-    let lists = 0;
+    // Runs whose lists of two or more pathways lie in both hierarchies.
+    let bothHierarchies = 0;
     for (let run = 0; run < 6; run += 1) {
       const identifiers = [
         ...new Set(
@@ -421,7 +422,15 @@ describe('an analysis against golden', () => {
           mine.push([result.pValue[at] ?? Number.NaN, result.fdr[at] ?? Number.NaN]);
         }
       });
-      lists += new Set(rows.map((r) => `${r.resource} ${r.stId.slice(2, 5)}`)).size;
+      const sizes = new Map<string, number>();
+      for (const r of rows) {
+        const key = `${r.resource} ${r.stId.slice(2, 5)}`;
+        sizes.set(key, (sizes.get(key) ?? 0) + 1);
+      }
+      const codes = new Set(
+        [...sizes].filter(([, size]) => size >= 2).map(([key]) => key.split(' ')[1])
+      );
+      if (codes.size === 2) bothHierarchies += 1;
       golden(rows).forEach((row, i) => {
         const [p, fdr] = mine[i] ?? [];
         const where = `run ${run}: ${row.stId} ${row.resource}`;
@@ -429,7 +438,9 @@ describe('an analysis against golden', () => {
         expect(relative(fdr ?? Number.NaN, Number(row.fdr)), where).toBeLessThanOrEqual(1e-10);
       });
     }
-    // Both species' hierarchies were hit, so the lists were told apart.
-    expect(lists).toBeGreaterThan(RESOURCE_NAMES.length);
+    // Half the runs or more had lists of two or more pathways in both species'
+    // hierarchies, so pooling them would change an FDR. Seen failing: the data
+    // files built with one species only.
+    expect(bothHierarchies).toBeGreaterThanOrEqual(3);
   });
 });
