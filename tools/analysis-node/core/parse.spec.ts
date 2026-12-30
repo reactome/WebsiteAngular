@@ -18,7 +18,6 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   expressionColumnNames,
-  MESSAGES,
   parseSubmission,
   sampleName,
   SubmissionError,
@@ -254,10 +253,42 @@ describe('the parser against Java’s recorded answers', () => {
   });
 });
 
+/**
+ * Response's patterns as Java writes them, copied from analysis-core 74e3ffe's
+ * parser/response/Response.java, lines 32-39 (MESSAGE_NO_HEADER to
+ * MESSAGE_START_WITH_HASH), and not taken from parse.ts.
+ */
+const JAVA = {
+  noHeader: 'Missing header. Using a default one.',
+  emptyFile: 'There is no file to be analysed.',
+  inlineProblem: 'Line {0} has been removed. Invalid value found on Column {1}.',
+  emptyLine: 'Line {0} is empty and has been ignored.',
+  potentialHeader:
+    'The first line seems to be a header. Make sure it is being initialised by # or //.',
+  columnMismatch: 'Line {0} does not have {1} column(s). {2} Column(s) found.',
+  startWithHash: 'A single line input cannot start with hash or comment.',
+};
+/** A Java pattern with its arguments, as MessageFormat writes small integers. */
+const java = (pattern: string, ...args: number[]) =>
+  pattern.replace(/\{(\d)\}/g, (_, i: string) => String(args[Number(i)]));
+
+describe('the messages, each as Java words it', () => {
+  it('formats one example of each of Response’s patterns', () => {
+    const warningsOf = (input: string) => parseSubmission(input).warnings;
+    expect(warningsOf('P1 1\nP2 2')).toEqual([JAVA.noHeader]);
+    expect(refusal(' ')).toEqual([JAVA.emptyFile]);
+    expect(warningsOf('#h\tv\nP1\tx\nP2\t1')).toEqual([java(JAVA.inlineProblem, 2, 2)]);
+    expect(warningsOf('#h\nP1\n\nP2')).toEqual([java(JAVA.emptyLine, 3)]);
+    expect(warningsOf('a b c\nP1 1 2')).toEqual([JAVA.potentialHeader]);
+    expect(refusal('#h\tv\nP1')).toEqual([java(JAVA.columnMismatch, 2, 2, 1)]);
+    expect(refusal('#P1')).toEqual([JAVA.startWithHash]);
+  });
+});
+
 describe('the parser, rule by rule, as analysis-core reads a submission', () => {
   it('refuses an empty or blank text (parseData, lines 64-67)', () => {
-    expect(refusal('')).toEqual([MESSAGES.emptyFile]);
-    expect(refusal(' \r\n\t\n\u000b\u0001')).toEqual([MESSAGES.emptyFile]);
+    expect(refusal('')).toEqual([JAVA.emptyFile]);
+    expect(refusal(' \r\n\t\n\u000b\u0001')).toEqual([JAVA.emptyFile]);
     // A no-break space is not blank to Java's trim: an identifier of its own.
     expect(ids(parseSubmission('\u00a0'))).toEqual(['\u00a0']);
   });
@@ -276,8 +307,8 @@ describe('the parser, rule by rule, as analysis-core reads a submission', () => 
     });
 
     it('is refused starting with # or //, untrimmed', () => {
-      expect(refusal('#P1 P2')).toEqual([MESSAGES.startWithHash]);
-      expect(refusal('\n//P1 P2\n')).toEqual([MESSAGES.startWithHash]);
+      expect(refusal('#P1 P2')).toEqual([JAVA.startWithHash]);
+      expect(refusal('\n//P1 P2\n')).toEqual([JAVA.startWithHash]);
       expect(ids(parseSubmission(' #P1 P2'))).toEqual(['#P1', 'P2']);
     });
 
@@ -293,7 +324,7 @@ describe('the parser, rule by rule, as analysis-core reads a submission', () => 
 
     it('takes a lone CR as a separator, not a line break', () => {
       expect(ids(parseSubmission('P1\rP2\r'))).toEqual(['P1', 'P2']);
-      expect(refusal('#h\rP1\rP2')).toEqual([MESSAGES.startWithHash]);
+      expect(refusal('#h\rP1\rP2')).toEqual([JAVA.startWithHash]);
     });
   });
 
@@ -345,25 +376,27 @@ describe('the parser, rule by rule, as analysis-core reads a submission', () => 
           { id: 'P1', exp: [1, 2] },
           { id: 'P2', exp: [3, 4] },
         ],
-        warnings: [MESSAGES.noHeader],
+        warnings: [JAVA.noHeader],
       });
       expect(parseSubmission('P1\nP2').columnNames).toEqual(['']);
     });
 
     it('takes three or more non-numbers for a header, its names trimmed but not escaped', () => {
+      // Java's trim, which takes a control character off a name's end.
+      expect(parseSubmission('a\u0001 b c\nA 1 2').columnNames).toEqual(['a', 'b', 'c']);
       expect(parseSubmission('Café x y\nP1 1 2\nP2 3 4')).toEqual({
         columnNames: ['Café', 'x', 'y'],
         identifiers: [
           { id: 'P1', exp: [1, 2] },
           { id: 'P2', exp: [3, 4] },
         ],
-        warnings: [MESSAGES.potentialHeader],
+        warnings: [JAVA.potentialHeader],
       });
       // Two are not enough: the line is data, its non-number a removed line.
       expect(parseSubmission('id x 1\nP1 1 2')).toEqual({
         columnNames: ['', 'col1', 'col2'],
         identifiers: [{ id: 'P1', exp: [1, 2] }],
-        warnings: [MESSAGES.noHeader, 'Line 1 has been removed. Invalid value found on Column 2.'],
+        warnings: [JAVA.noHeader, 'Line 1 has been removed. Invalid value found on Column 2.'],
       });
     });
 
@@ -378,7 +411,7 @@ describe('the parser, rule by rule, as analysis-core reads a submission', () => 
       expect(parseSubmission('\ufeff#h\tv\nP1\t1')).toEqual({
         columnNames: ['', 'col1'],
         identifiers: [{ id: 'P1', exp: [1] }],
-        warnings: [MESSAGES.noHeader, 'Line 1 has been removed. Invalid value found on Column 2.'],
+        warnings: [JAVA.noHeader, 'Line 1 has been removed. Invalid value found on Column 2.'],
       });
     });
   });

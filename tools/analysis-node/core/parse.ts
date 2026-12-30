@@ -64,7 +64,7 @@ export interface Submission {
 }
 
 /** `Response`'s messages (`Response.java`, lines 31-40), the ones the parser uses. */
-export const MESSAGES = {
+const MESSAGES = {
   noHeader: 'Missing header. Using a default one.',
   emptyFile: 'There is no file to be analysed.',
   inlineProblem: 'Line {0} has been removed. Invalid value found on Column {1}.',

@@ -196,8 +196,34 @@ export function javaParseDouble(text: string): number | undefined {
   if (infinity) return negative * Infinity;
   if (decimal !== undefined) return negative * Number(decimal);
   if (whole === '' && fraction === '') return undefined;
-  const significand = Number.parseInt(`${whole}${fraction}` || '0', 16) / 16 ** fraction.length;
-  return negative * significand * 2 ** Number(exponent);
+  return (
+    negative * hexDouble(BigInt(`0x${whole}${fraction}`), Number(exponent) - 4 * fraction.length)
+  );
+}
+
+/**
+ * significand × 2^exponent rounded once to the nearest double, ties to even,
+ * as FloatingDecimal.parseHexString does: subnormals down to 2^-1074, and
+ * Infinity past the largest double. Exact in BigInt, so no step on the way
+ * overflows or underflows.
+ */
+function hexDouble(significand: bigint, exponent: number): number {
+  if (significand === 0n) return 0;
+  const bits = significand.toString(2).length;
+  const top = bits - 1 + exponent; // the leading bit's power of two
+  if (top > 1024) return Infinity;
+  if (top < -1076) return 0;
+  // The last bit kept: 52 below the leading one, or 2^-1074 for a subnormal.
+  const last = Math.max(top - 52, -1074);
+  const drop = last - exponent;
+  let kept = drop > 0 ? significand >> BigInt(drop) : significand << BigInt(-drop);
+  if (drop > 0) {
+    const rest = significand - (kept << BigInt(drop));
+    const half = 1n << BigInt(drop - 1);
+    if (rest > half || (rest === half && (kept & 1n) === 1n)) kept += 1n;
+  }
+  // At most 2^53 times a power of two: one exact multiplication, or Infinity.
+  return Number(kept) * 2 ** last;
 }
 
 type MessageArgument = number | string | string[] | null;

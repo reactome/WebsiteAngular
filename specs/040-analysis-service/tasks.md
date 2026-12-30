@@ -954,6 +954,19 @@ answering 501 first.
     or control characters, CR-only and CRLF texts, a byte order mark, and grouping past
     line 999. For T033: the parser reads a string; Java decodes a text/plain body with Spring
     Boot's UTF-8 but a form's file with `IOUtils.toString`, the JVM's default charset.
+    MessageFormat groups by the Java server's default locale; the port writes English's
+    grouping (T025's `messageFormat`), which T045 confirms against the deployed service.
+  - The review of #1549 (30 Dec 2026) ran analysis-core's own `InputFormat` and `Response`
+    on JDK 11: they agreed with the port on 55 built and 3,000 random inputs, and
+    `escapeJava` on all 65,536 BMP units. Fixed in it: `javaParseDouble` (from T025, read by
+    content-node's `spring.ts` and `body.ts` too) computed a hexadecimal value in doubles,
+    overflowing or underflowing on the way (`0x0.0001p1030` Infinity, `0x100000p-1090` 0, a
+    300-digit fraction NaN); it now builds the value in BigInt and rounds once, ties to even,
+    with subnormals and overflow as Java's, held to JDK 11's bit patterns for 19 texts. The
+    predicted header's trim now has a case (`a\u0001 b c`); the spec's messages are Java's
+    patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
+    each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
+    the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
 - [ ] T031 [US3] Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
