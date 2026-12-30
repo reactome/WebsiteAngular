@@ -15,8 +15,8 @@
 import express from 'express';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { analysisError, springError, tooLarge, unexpected, UPLOAD_LIMIT } from './answers.ts';
-import { isUpload, readForm } from './body.ts';
+import { analysisError, springError, tooLarge, unexpected } from './answers.ts';
+import { BodyTooLarge, isUpload, rawBody, readForm } from './body.ts';
 import { FORMAT_VERSION } from './core/data.ts';
 import { loadData } from './data-state.ts';
 import type { DataState } from './data-state.ts';
@@ -120,7 +120,7 @@ export function app(state: () => DataState) {
   server.set('strict routing', true);
   const spellings = (path: string) => (path.endsWith('/') ? [path] : [path, `${path}/`]);
 
-  server.get('/health', (_request, response) => {
+  server.get(spellings('/health'), (_request, response) => {
     const said = health(state());
     response.status(said.ready ? 200 : 503).json(said);
   });
@@ -137,13 +137,10 @@ export function app(state: () => DataState) {
     next();
   });
 
-  // A POST's body as bytes, whatever its type, compressed or not, up to the
-  // upload limit (body.ts reads it as Java does).
-  const body = express.raw({ type: () => true, inflate: false, limit: UPLOAD_LIMIT });
   for (const endpoint of endpoints) {
     const handle = (request: express.Request, response: express.Response) =>
       answer(endpoint, request, response, state());
-    if (endpoint.method === 'post') server.post(spellings(endpoint.path), body, handle);
+    if (endpoint.method === 'post') server.post(spellings(endpoint.path), rawBody, handle);
     else server.get(spellings(endpoint.path), handle);
   }
   for (const path of new Set(endpoints.map((e) => e.path))) {
@@ -170,30 +167,14 @@ export function app(state: () => DataState) {
       next: (failure: unknown) => void
     ) => {
       if (response.headersSent) return next(failure);
-      // The body's reading: past the upload limit, commons-fileupload's 413;
-      // otherwise a body Express cannot read (one compressed), the caller's.
-      if (isBodyFailure(failure))
-        return write(
-          response,
-          failure.type === 'entity.too.large' ? tooLarge() : springError(request, 400)
-        );
+      // A body past the upload limit: commons-fileupload's 413.
+      if (failure instanceof BodyTooLarge) return write(response, tooLarge());
       console.error(`${request.path}: ${failure instanceof Error ? failure.message : 'failed'}`);
       write(response, unexpected());
     }
   );
   return server;
 }
-
-/** A failure body-parser gives for a body it will not read: a 4xx status and its type. */
-const isBodyFailure = (failure: unknown): failure is { status: number; type: string } =>
-  typeof failure === 'object' &&
-  failure !== null &&
-  'status' in failure &&
-  typeof failure.status === 'number' &&
-  failure.status >= 400 &&
-  failure.status < 500 &&
-  'type' in failure &&
-  typeof failure.type === 'string';
 
 /** Whether Node was started with this file (as content-node's server tells), not a spec's import. */
 function startedDirectly() {

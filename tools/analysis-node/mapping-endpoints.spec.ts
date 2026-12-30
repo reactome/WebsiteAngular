@@ -208,3 +208,74 @@ describe('a caller’s wrong input', () => {
     expect([get.status, get.headers.get('allow')]).toEqual([405, 'POST,OPTIONS']);
   });
 });
+
+describe('what the review of #1550 found', () => {
+  const multipart = (parts: string, boundary = 'b') =>
+    post('/mapping/form', `${parts}--${boundary}--\r\n`, {
+      'content-type': `multipart/form-data; boundary=${boundary};`,
+    });
+  const part = (name: string, value: string, file = false) =>
+    `--b\r\nContent-Disposition: form-data; name="${name}"${file ? '; filename="f.txt"' : ''}\r\n\r\n${value}\r\n`;
+
+  it('reads an upload of 40,000 fields of one name in linear time', async () => {
+    const started = Date.now();
+    const answer = await multipart(part('x', 'v').repeat(40_000) + part('file', 'P00001', true));
+    expect(answer.status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('keeps an upload’s first file of a field, and finds a boundary before a trailing `;`', async () => {
+    const answer = await multipart(part('file', 'P00001', true) + part('file', 'P00002', true));
+    expect(JSON.parse(answer.body)).toEqual([entity('P00001', 'UNIPROT:P00001')]);
+  });
+
+  it('passes over a Content-Type parameter with no `=`, as MimeTypeUtils does', async () => {
+    for (const type of ['text/plain;', 'text/plain; foo'])
+      expect((await post('/mapping/', 'P00001', { 'content-type': type })).status).toBe(200);
+  });
+
+  it('reads the JDK’s other names for its charsets, and refuses another before the body and the Accept', async () => {
+    for (const charset of ['l1', 'cp819', 'ISO8859-1', 'ANSI_X3.4-1968', 'UTF8'])
+      expect(
+        JSON.parse(
+          (await post('/mapping/', 'P00001', { 'content-type': `text/plain;charset=${charset}` }))
+            .body
+        )
+      ).toEqual([entity('P00001', 'UNIPROT:P00001')]);
+    for (const headers of [
+      { 'content-type': 'text/plain;charset=bogus' },
+      { 'content-type': 'text/plain;charset=bogus', accept: 'image/png' },
+    ])
+      expect((await post('/mapping/', '', headers)).status).toBe(415);
+  });
+
+  it('reads a body with a Content-Encoding as sent, as Tomcat does', async () => {
+    const answer = await post('/mapping/', 'P00001', { ...TEXT, 'content-encoding': 'gzip' });
+    expect(JSON.parse(answer.body)).toEqual([entity('P00001', 'UNIPROT:P00001')]);
+  });
+
+  it('parses before it judges a blank flag, as Java unboxes it only in getMapping', async () => {
+    const answer = await post('/mapping/?interactors=%20', '#P00001');
+    expect(answer.body).toBe(
+      envelope(400, 'Bad Request', ['A single line input cannot start with hash or comment.'])
+    );
+    // Two empty values: Spring takes the first, with no default, so null.
+    expect((await post('/mapping/?interactors=&interactors=', 'P00001')).status).toBe(400);
+  });
+
+  it('answers sixteen identifiers of one hash, a tree bin in Java', async () => {
+    const ids = ['Aa', 'BB'].flatMap((a) =>
+      ['Aa', 'BB'].flatMap((b) =>
+        ['Aa', 'BB'].flatMap((c) => ['Aa', 'BB'].map((d) => a + b + c + d))
+      )
+    );
+    const answer = await post('/mapping/', ids.join('\n'));
+    expect(answer.status).toBe(200);
+    expect((JSON.parse(answer.body) as unknown[]).length).toBe(16);
+  });
+
+  it('writes a control character as Jackson does, upper-case', async () => {
+    const answer = await post('/mapping/', 'AB\u001fCD');
+    expect(answer.body).toBe('[{"identifier":"AB\\u001FCD","mapsTo":[]}]');
+  });
+});

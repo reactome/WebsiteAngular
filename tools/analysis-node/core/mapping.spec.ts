@@ -405,3 +405,33 @@ describe('the order', () => {
     expect(ids(['TIE'])).toEqual([['TIE', ['UNIPROT:P00100', 'UNIPROT:P00012']]]);
   });
 });
+
+describe('the order on the exporter’s fixture, at the table’s boundaries', () => {
+  // Java's answers (AnalysisHelper.getMapping, IdentifiersMapping's rtn.add
+  // calls) for identifiers of the fixture's: GENE1 and P00001 map, the rest
+  // do not. When the identifier that passes the threshold (the 13th, 25th,
+  // 97th) is the last and maps, its second computeIfAbsent doubles the table.
+  // Sixteen and thirty-two strings of one hash ({Aa,BB}^4, ^5) make tree bins.
+  // Measured on JDK 11 with analysis-core's MapSet.
+  const cases = JSON.parse(
+    readFileSync(join(__dirname, '../fixtures/mapping-order-jdk11.json'), 'utf8')
+  ) as { identifiers: string[]; order: string[] }[];
+  const file = new Uint8Array(readFileSync(FIXTURE));
+  const length = new DataView(file.buffer).getUint32(12, true);
+  const fixture = readData(
+    {
+      bytes: file,
+      sha256: createHash('sha256')
+        .update(file.subarray(16 + length))
+        .digest('hex'),
+    },
+    99
+  );
+
+  it.each(cases.map((c) => [c.identifiers.length, c] as const))(
+    'gives %i identifiers in Java’s order',
+    (_n, { identifiers, order }) => {
+      expect(mapIdentifiers(fixture, identifiers, plain).map((e) => e.identifier)).toEqual(order);
+    }
+  );
+});

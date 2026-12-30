@@ -10,13 +10,14 @@
  * 1. the body: a text/plain one missing is Spring's 400; for an upload, a
  *    `file` part missing is Spring's 400 (MissingServletRequestPartException);
  * 2. `interactors`, then `importableOnly`: a value Spring cannot read as a
- *    Boolean is its 400. One that trims to nothing (`interactors=%20`) is
- *    `null`, which Java unboxes into a NullPointerException, its 500; here it
- *    is the same 400, a caller's wrong input (documentation/declared-differences.md);
+ *    Boolean is its 400;
  * 3. `AnalysisHelper.getUserData`: an empty file is 415 (UnsupportedMediaType,
  *    no message), then the parser's errors, 400 (T030);
  * 4. `getMapping`, projected to human (`SpeciesNodeFactory.getHumanNode`,
- *    48887) for the `projection` routes (core/mapping.ts).
+ *    48887) for the `projection` routes (core/mapping.ts). A flag that trims
+ *    to nothing (`interactors=%20`) was converted to `null`, which Java
+ *    unboxes here into a NullPointerException, its 500; here it is Spring's
+ *    400, a caller's wrong input (documentation/declared-differences.md).
  *
  * Java asks Apache Tika whether an uploaded file is text and refuses one it
  * is not (415): not ported here (tasks.md's T031 record).
@@ -45,27 +46,33 @@ function queryValues(request: Request, name: string): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+/** The two flags as Spring converted them: a Boolean each, `null` for one that trimmed to nothing. */
+interface Flags {
+  interactors: boolean | null;
+  importableOnly: boolean | null;
+}
+
 /**
  * `interactors` and `importableOnly`, from the query and, for an upload, its
  * fields (DefaultMultipartHttpServletRequest: the fields' values first), or
  * Spring's 400 for one it cannot read.
  */
-function flags(request: Request, fields?: ReadonlyMap<string, readonly string[]>) {
+function flags(request: Request, fields?: ReadonlyMap<string, readonly string[]>): Flags | Answer {
   const read = (name: string) =>
     booleanParameter([...(fields?.get(name) ?? []), ...queryValues(request, name)]);
   const interactors = read('interactors');
   const importableOnly = read('importableOnly');
-  if (typeof interactors !== 'boolean' || typeof importableOnly !== 'boolean')
-    return springError(request, 400);
+  if (interactors === undefined || importableOnly === undefined) return springError(request, 400);
   return { interactors, importableOnly };
 }
 
 /** `getUserData`, then `getMapping`: the answer for a submission's text. */
 function mapping(
+  request: Request,
   data: AnalysisData,
   text: string,
   projection: boolean,
-  options: { interactors: boolean; importableOnly: boolean }
+  { interactors, importableOnly }: Flags
 ): Answer {
   let identifiers: string[];
   try {
@@ -74,6 +81,9 @@ function mapping(
     if (failure instanceof SubmissionError) return analysisError(400, [...failure.messages]);
     throw failure;
   }
+  // getMapping's boolean parameters: Java unboxes a null into its 500 (declared: 400).
+  if (interactors === null || importableOnly === null) return springError(request, 400);
+  const options = { interactors, importableOnly };
   // Projected in a release without human, an entity with a species maps to nothing.
   const species = projection ? (speciesRow(data, HUMAN) ?? NO_SPECIES) : undefined;
   return json(
@@ -88,7 +98,7 @@ const fromText =
     const text = textBody(request);
     if (typeof text !== 'string') return text;
     const options = flags(request);
-    return 'status' in options ? options : mapping(data, text, projection, options);
+    return 'status' in options ? options : mapping(request, data, text, projection, options);
   };
 
 /** An uploaded file's mapping (13, 14). */
@@ -102,7 +112,7 @@ const fromUpload =
     const options = flags(request, form.fields);
     if ('status' in options) return options;
     if (file.length === 0) return analysisError(415, []);
-    return mapping(data, fileText(file), projection, options);
+    return mapping(request, data, fileText(file), projection, options);
   };
 
 export const mappingEndpoints: Endpoint[] = [

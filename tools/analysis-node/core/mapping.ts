@@ -300,12 +300,15 @@ const mappedKey = ({ resource, identifier, interactsWith }: MappedIdentifier): s
     '\u0000'
   );
 
-/** What one identifier maps to, in the order Java's `HashSet<MappedIdentifier>` gives. */
+/**
+ * What one identifier maps to, in the order Java's `HashSet<MappedIdentifier>`
+ * gives, and whether `getMapping` added anything for it (`rtn.add`).
+ */
 function mapOne(
   data: AnalysisData,
   identifier: string,
   options: MappingOptions
-): MappedIdentifier[] {
+): { mapsTo: MappedIdentifier[]; added: boolean } {
   const found: MappedIdentifier[] = [];
   const key = findKey(data, 'identifiers', identifier);
   if (key !== undefined)
@@ -334,14 +337,22 @@ function mapOne(
           interactsWith: interactsWith(data, interactor),
         });
     }
-  return javaSet(found.map((m) => [mappedKey(m), mappedHash(m), m] as const));
+  return {
+    mapsTo: javaSet(found.map((m) => [mappedKey(m), mappedHash(m), m] as const)),
+    added: found.length > 0,
+  };
 }
 
 /**
  * `AnalysisHelper.getMapping` and `IdentifiersMapping.run`: each submitted
  * identifier (already de-duplicated, as the parser gives them) and what it
  * maps to, in the order Java answers: the identifiers through a `HashSet`,
- * then the `HashMap` `MapSet` builds from it with `computeIfAbsent`.
+ * then the `HashMap` `MapSet` builds as `getMapping` calls it. Every
+ * `rtn.add` is a `computeIfAbsent`, which grows a table already past three
+ * quarters full before it looks the key up: so an identifier that maps to
+ * something calls it again after its own insertion, and when that insertion
+ * passed the threshold (the 13th, 25th, 49th… identifier, the last), the
+ * table doubles there, as Java's does.
  */
 export function mapIdentifiers(
   data: AnalysisData,
@@ -349,7 +360,11 @@ export function mapIdentifiers(
   options: MappingOptions
 ): AnalysisMappedEntity[] {
   const submitted = javaSet(identifiers.map((id) => [id, stringHash(id), id] as const));
-  return javaMapSetKeys(submitted.map((id) => [id, stringHash(id), id] as const)).map(
-    (identifier) => ({ identifier, mapsTo: mapOne(data, identifier, options) })
-  );
+  const rtn = new JavaHashMap<string, AnalysisMappedIdentifier[]>();
+  for (const identifier of submitted) {
+    const { mapsTo, added } = mapOne(data, identifier, options);
+    rtn.computeIfAbsent(identifier, () => mapsTo);
+    if (added) rtn.computeIfAbsent(identifier, () => mapsTo);
+  }
+  return [...rtn.entries()].map(([identifier, mapsTo]) => ({ identifier, mapsTo }));
 }

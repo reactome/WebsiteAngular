@@ -1052,20 +1052,57 @@ answering 501 first.
     the trailing slash matched both ways; a blank flag read as false. The orders the specs
     expect are Java's, measured on JDK 11 with analysis-core's own `MapSet`,
     `MappedIdentifier`, `MainIdentifier` and `EntityNode`.
-  - **For T045** (not recorded from Java, no request made): an upload Tika would not call
-    text (Java's 415; here the file is parsed); a malformed upload beyond the refusals
-    above (content-node's `multipart.ts` reads them: `,` among the Content-Type's
+  - **The review of #1550** (30 Dec 2026), against Spring 5.3.24, commons-fileupload 1.4
+    and JDK 11, fixed in it:
+    - An upload of many fields of one name was read in quadratic time (80,000 took 122 s,
+      `/health` waiting behind it), and every upload was read twice: the fields now grow
+      in place and the form is read once per request. Commons-fileupload 1.4 bounds
+      neither the parts nor their count (its `fileCountMax` came in 1.5), so neither does
+      this.
+    - The outer order for 13, 25, 49, 97… identifiers: every `rtn.add` in `getMapping`
+      is a `computeIfAbsent`, which doubles a table already past three quarters full, so
+      when the identifier that passes the threshold is the last and maps to something,
+      Java's table grows there. `mapIdentifiers` calls it again for each identifier that
+      maps; held to JDK 11 for 13, 25 and 97 identifiers on the fixture
+      (`fixtures/mapping-order-jdk11.json`; no set of 49 with the mapped identifier last
+      was found among the 5,000 tried).
+    - Sixteen identifiers of one hash (`{Aa,BB}^4`) were a 500: java-compat's
+      `JavaHashMap.computeIfAbsent` refused a tree bin. It now finds or adds the key there
+      as JDK 11 does (`getTreeNode`, then `putTreeVal`, the existing port), held to JDK 11
+      for 18 and 34 identifiers, 16 and 32 of them in one bin.
+    - A Content-Type parameter with no `=` (`text/plain;`) is passed over, as MimeTypeUtils
+      does, so `multipart/form-data; boundary=XX;` finds `XX`; a charset not read here is
+      Spring's 415 when the mapping is matched, before the body and the Accept; the JDK's
+      other names for the three charsets (`l1`, `cp819`, `ISO8859-1`, `ANSI_X3.4-1968`,
+      `UTF8` and the rest, from JDK 11's `Charset.aliases`) are read. A body with a
+      Content-Encoding is read as sent, as Tomcat reads it (it was Express's 400). A blank
+      flag is judged after the parser, where Java unboxes it. `/health/` answers again.
+    - Specs for what survived: the first file of a field kept, `interactors=&interactors=`
+      (two empty values, no default), and the upper-case `\u001F`.
+    - Seen failing, each from a kept copy: the fields copied per value (the 40,000-field
+      upload past its 5 s); the second `computeIfAbsent` dropped (13, 13, 25 and 97); the
+      tree bin refused (18, 34, and the sixteen over HTTP); a parameter with no `=`
+      refused; the charset not judged at the match; the JDK's aliases dropped; the body
+      read by `express.raw` (the encoding, and the 413); a blank flag judged before the
+      parser; the last file kept; the empty value's default without the single-value
+      check; the lower-case escape; `/health` strict.
+    - Not fixed, for the record: `String.toUpperCase` in Node's Unicode differs from JDK
+      11's (Unicode 10) on 184 code points added since, so a key with one of them can be
+      looked up differently. The release-99 comparison above was made before these fixes;
+      none of its inputs reached a boundary of the outer order or a tree bin (its outer
+      order was Java's in all 80).
+  - **For T045** (not recorded from Java, no request made): a malformed upload beyond the
+    refusals above (content-node's `multipart.ts` reads them: `,` among the Content-Type's
     parameters, folded headers, RFC 2047 names, nested parts) and an upload to a path no
     operation matches (Java resolves it before the 404); a file in a charset other than
     UTF-8 (`IOUtils.toString` reads the JVM's default); the 413 for an upload past 50 MB;
-    Spring's 415 and 400 bodies on the AnalysisService (taken as its 406's and 404's);
-    an upload's fields as the flags' values; eight or more identifiers in one bucket of a
-    table of 64 or more (a tree bin, which `JavaHashMap.computeIfAbsent` refuses: a 500).
-  - **For the owner:** the upload reading and Tika's judgement exist in content-node
-    (`multipart.ts`, `tika-sniff.ts`, spec 033) and are wanted by T033's `/identifiers/form`
-    too; moving them into `tools/java-compat` would let both services share one port in
-    place of `body.ts`'s main path. And the brief's "isoform expansion, P04637-2 to
-    P04637" is not what Java does (above).
+    Spring's 415 and 400 bodies on the AnalysisService (taken as its 406's and 404's); an
+    upload's fields as the flags' values.
+  - **Owed by T032a:** Apache Tika's judgement of an uploaded file. Java refuses a file it
+    does not call text (415); here such a file is parsed and mapped (200). T032a moves
+    content-node's reader and Tika port into java-compat and makes `body.ts` use them.
+  - **For the owner:** the brief's "isoform expansion, P04637-2 to P04637" is not what Java
+    does (above).
 - [ ] T032 [US3] The analysis core, its statistics and the worker pool:
       `core/statistics.ts` (stdlib `betainc` upper tail; BH with one entry per pathway in
       all three lists, in the fixed Java's steps), `core/analysis.ts` (one analysis over
@@ -1096,6 +1133,18 @@ answering 501 first.
     `Buffer` use and a computed `import()`, each caught.
   - The stdlib dependency is audited and its package count recorded in the pull request
     (research R5).
+- [ ] T032a [US3] **(main)** One upload reader for both services: content-node's
+      `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
+      from their sources) and `tika-sniff.ts` (Tika 2.0.0's DefaultDetector, with its
+      `tika-magic.json`), and what they import from content-node's `body.ts` and
+      `java-text.ts`, move into `tools/java-compat/`, a move `scripts/check-move.mjs`
+      confirms (nothing changed, missing, added or rebound), with java-compat's boundaries
+      spec naming the Node modules among them. Then, on `v100`, analysis-node's `body.ts`
+      reads uploads through them in place of its own main-path reader (T031), and a
+      `mapping/form` file Tika does not call text is Java's 415. Done before T033's
+      `/identifiers/form`. Why: T031's thin copy of the reader is what the review of #1550
+      found quadratic and blind to commons-fileupload's parameter parsing, and it skips
+      Tika, so a binary upload is mapped (200) where Java answers 415.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1426,7 +1475,8 @@ decision with its date and reasons.
     need T003–T006.
 - **Story 3.**
   - T025 and T026 on `main` first, which reach `v100` by merge.
-  - Then T027 (and T028 in parallel), T029, T030, T031, T032, T033.
+  - Then T027 (and T028 in parallel), T029, T030, T031, T032, T032a (its move on
+    `main` first, reaching `v100` by merge), T033.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
     Java to compare against.

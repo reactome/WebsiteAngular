@@ -2,13 +2,15 @@
  * A POST's body as the Java AnalysisService reads it (spec 040 T031): a
  * text/plain body through Spring's StringHttpMessageConverter, an upload
  * through CommonsMultipartResolver (commons-fileupload). The bytes are what
- * the server read (server.ts, at most the upload limit).
+ * the server read (`rawBody`, at most the upload limit), as sent: Tomcat
+ * does not undo a Content-Encoding, so neither does this.
  *
  * - **Text.** Empty, it is Spring's 400 (a required body missing). Its
  *   charset is the Content-Type's, else UTF-8 (Spring Boot forces the
- *   request's encoding), read as the JDK reads it; a charset other than
- *   UTF-8, ISO-8859-1 or US-ASCII is refused 415, where Java reads every
- *   charset the JDK has (contracts/operations.md, Notes).
+ *   request's encoding), read as the JDK reads it. A charset other than
+ *   UTF-8, ISO-8859-1 or US-ASCII (by any of the JDK's names for them) is
+ *   refused 415 before the body is read (`spring.ts`'s `consumable`), where
+ *   Java reads every charset the JDK has (contracts/operations.md, Notes).
  * - **An upload.** The parts are found as commons-fileupload 1.4's
  *   MultipartStream finds them on a well-formed body: the boundary from the
  *   Content-Type, each `--boundary` then CRLF or LF, the part's headers up to
@@ -24,10 +26,45 @@
  * A file is read as the JVM's default charset reads it (`IOUtils.toString`),
  * taken as UTF-8.
  */
+import type { NextFunction, Request as ExpressRequest, Response } from 'express';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
-import { analysisError, springError } from './answers.ts';
+import { analysisError, springError, UPLOAD_LIMIT } from './answers.ts';
 import type { Answer, Request } from './endpoint.ts';
-import { contentType } from './spring.ts';
+import { charsetOf, contentType, type JavaCharset } from './spring.ts';
+
+/** A body past the upload limit: the server answers commons-fileupload's 413 for it. */
+export class BodyTooLarge extends Error {
+  constructor() {
+    super(`a request body past ${UPLOAD_LIMIT} bytes`);
+    this.name = 'BodyTooLarge';
+  }
+}
+
+/**
+ * Express middleware: the body's bytes as sent, whatever its type or
+ * encoding, as `request.body`; past the upload limit, `BodyTooLarge`.
+ */
+export function rawBody(request: ExpressRequest, _response: Response, next: NextFunction) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let refused = false;
+  request.on('data', (chunk: Buffer) => {
+    if (refused) return;
+    size += chunk.length;
+    if (size > UPLOAD_LIMIT) {
+      refused = true;
+      next(new BodyTooLarge());
+    } else chunks.push(chunk);
+  });
+  request.on('end', () => {
+    if (refused) return;
+    request.body = Buffer.concat(chunks);
+    next();
+  });
+  request.on('error', (failure) => {
+    if (!refused) next(failure);
+  });
+}
 
 /** The bytes the server read, or none. */
 function bytesOf(request: Request): Buffer {
@@ -35,28 +72,23 @@ function bytesOf(request: Request): Buffer {
   return Buffer.isBuffer(body) ? body : Buffer.alloc(0);
 }
 
-/** ISO-8859-1, a byte a character; US-ASCII, a byte past 127 the JDK's U+FFFD. */
-const latin1 = (bytes: Buffer) => bytes.toString('latin1');
-const ascii = (bytes: Buffer) => latin1(bytes).replace(/[\u0080-\u00ff]/g, '\ufffd');
-
-/** The JDK's names of the charsets read here, in lower case, and how each is read. */
-const CHARSETS: Record<string, (bytes: Buffer) => string> = {
-  'utf-8': javaUtf8,
-  utf8: javaUtf8,
-  'iso-8859-1': latin1,
-  iso8859_1: latin1,
-  latin1,
-  'us-ascii': ascii,
-  ascii,
+/** How each charset read here is read: ISO-8859-1 a byte a character, US-ASCII a byte past 127 the JDK's U+FFFD. */
+const READERS: Record<JavaCharset, (bytes: Buffer) => string> = {
+  'UTF-8': javaUtf8,
+  'ISO-8859-1': (bytes) => bytes.toString('latin1'),
+  'US-ASCII': (bytes) => bytes.toString('latin1').replace(/[\u0080-\u00ff]/g, '\ufffd'),
 };
 
-/** A text/plain body as `@RequestBody String` gets it, or Spring's answer where it gets none. */
+/**
+ * A text/plain body as `@RequestBody String` gets it, or Spring's 400 where
+ * there is none. Its Content-Type was matched first (`consumable`), so its
+ * charset is one read here.
+ */
 export function textBody(request: Request): string | Answer {
   const bytes = bytesOf(request);
   if (bytes.length === 0) return springError(request, 400);
-  const charset = contentType(request.get?.('content-type'))?.parameters.get('charset');
-  const read = CHARSETS[(charset ?? 'utf-8').toLowerCase()];
-  return read ? read(bytes) : springError(request, 415);
+  const read = contentType(request.get?.('content-type'));
+  return READERS[(read && charsetOf(read)) ?? 'UTF-8'](bytes);
 }
 
 /** An upload's parts: its first file of each field, and its fields' values. */
@@ -105,6 +137,9 @@ function disposition(header: string | undefined, parameter: string): string | nu
   return null;
 }
 
+/** Each request's upload, read once: by the server before any check, then by the handler. */
+const forms = new WeakMap<Request, Form | Answer>();
+
 /**
  * An upload's parts, or the service's answer where commons-fileupload
  * refuses the body (the 400 HandlerExceptionResolverImpl writes for Spring's
@@ -112,6 +147,12 @@ function disposition(header: string | undefined, parameter: string): string | nu
  * as DispatcherServlet resolves an upload before it finds the handler.
  */
 export function readForm(request: Request): Form | Answer {
+  const read = forms.get(request) ?? parseForm(request);
+  forms.set(request, read);
+  return read;
+}
+
+function parseForm(request: Request): Form | Answer {
   const body = bytesOf(request);
   const boundary = contentType(request.get?.('content-type'))?.parameters.get('boundary');
   if (!boundary)
@@ -155,7 +196,11 @@ export function readForm(request: Request): Form | Answer {
     if (field !== null) {
       if (disposition(read.get('content-disposition'), 'filename') !== null) {
         if (!files.has(field)) files.set(field, content);
-      } else fields.set(field, [...(fields.get(field) ?? []), javaUtf8(content)]);
+      } else {
+        const values = fields.get(field) ?? [];
+        values.push(javaUtf8(content));
+        fields.set(field, values);
+      }
     }
     head = close;
   }

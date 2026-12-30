@@ -57,8 +57,9 @@ export interface ContentType {
 /**
  * The Content-Type, as MimeTypeUtils parses it for a mapping's `consumes`:
  * none is `application/octet-stream`; undefined where Spring's parse fails
- * (InvalidMediaTypeException), which it answers as 415. A parameter's value
- * loses one pair of quotes.
+ * (InvalidMediaTypeException), which it answers as 415. A parameter with no
+ * `=` is passed over, as MimeTypeUtils passes it (`text/plain;` is
+ * `text/plain`); a value loses one pair of quotes.
  */
 export function contentType(header: string | undefined): ContentType | undefined {
   const [range = '', ...parameters] = (header ?? 'application/octet-stream').split(';');
@@ -67,7 +68,7 @@ export function contentType(header: string | undefined): ContentType | undefined
   const read = new Map<string, string>();
   for (const parameter of parameters) {
     const at = parameter.indexOf('=');
-    if (at < 1) return undefined;
+    if (at < 0) continue;
     const value = parameter.slice(at + 1).trim();
     read.set(
       parameter.slice(0, at).trim().toLowerCase(),
@@ -77,15 +78,49 @@ export function contentType(header: string | undefined): ContentType | undefined
   return { type: match[1].toLowerCase(), subtype: match[2].toLowerCase(), parameters: read };
 }
 
+/** The charsets this service reads, by every name and alias JDK 11 gives them (`Charset.aliases`). */
+const CHARSET_NAMES: Record<string, JavaCharset> = Object.fromEntries(
+  (
+    [
+      ['UTF-8', 'UTF-8,UTF8,unicode-1-1-utf-8'],
+      [
+        'ISO-8859-1',
+        'ISO-8859-1,819,8859_1,IBM-819,IBM819,ISO8859-1,ISO8859_1,ISO_8859-1,ISO_8859-1:1987,' +
+          'ISO_8859_1,cp819,csISOLatin1,iso-ir-100,l1,latin1',
+      ],
+      [
+        'US-ASCII',
+        'US-ASCII,646,ANSI_X3.4-1968,ANSI_X3.4-1986,ASCII,IBM367,ISO646-US,ISO_646.irv:1991,' +
+          'ascii7,cp367,csASCII,default,iso-ir-6,iso_646.irv:1983,us',
+      ],
+    ] as const
+  ).flatMap(([charset, names]) => names.split(',').map((name) => [name.toLowerCase(), charset]))
+);
+export type JavaCharset = 'UTF-8' | 'ISO-8859-1' | 'US-ASCII';
+
+/**
+ * The charset a Content-Type names, UTF-8 where it names none (Spring Boot
+ * forces the request's encoding); undefined for one this service does not
+ * read (Charset.forName's names are not case-sensitive).
+ */
+export function charsetOf(read: ContentType): JavaCharset | undefined {
+  const name = read.parameters.get('charset');
+  return name === undefined ? 'UTF-8' : CHARSET_NAMES[name.toLowerCase()];
+}
+
 /**
  * Whether a mapping that consumes `consumed` takes a request of this
  * Content-Type (ConsumesRequestCondition: the consumed type includes the
  * request's, so a wildcard in the request's does not match); otherwise
- * Spring's 415, which it decides before the Accept's 406.
+ * Spring's 415, which it decides before the Accept's 406 and before the body
+ * is read. A charset Spring cannot parse fails that match; so, here, does one
+ * the JDK reads but this service does not (a declared difference).
  */
 export function consumable(header: string | undefined, consumed: Range): boolean {
   const read = contentType(header);
-  return read?.type === consumed[0] && read.subtype === consumed[1];
+  return (
+    read?.type === consumed[0] && read.subtype === consumed[1] && charsetOf(read) !== undefined
+  );
 }
 
 /** Spring's StringToBooleanConverter's words, after String.trim and toLowerCase. */

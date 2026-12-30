@@ -64,6 +64,8 @@ describe('/health', () => {
     const said = JSON.parse(body) as Record<string, unknown>;
     expect(said).toMatchObject({ ready: true, release: 99, formatVersion: 1 });
     expect(said['checksum']).toMatch(/^[0-9a-f]{64}$/);
+    // With a trailing slash too, though routing is strict (the review of #1550).
+    expect((await get('/health/')).body).toBe(body);
     expect(state.kind === 'ready' && said['checksum'] === state.data.header.sha256).toBe(true);
   });
 

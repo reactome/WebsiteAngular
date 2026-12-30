@@ -108,8 +108,8 @@ export class JavaHashMap<K = string, V = unknown> {
    * HashMap.computeIfAbsent, as JDK 11 does it -- not put's order: the table
    * grows first if it is already past three quarters full, and a new key goes
    * to the head of its bucket, not the tail. `make` runs only for a key not
-   * there. A tree bin is refused, as delete refuses one: never reached by the
-   * maps it serves.
+   * there. In a tree bin (getTreeNode, then putTreeVal) the key is found or
+   * added as put adds it there, linked in after its parent.
    */
   computeIfAbsent(key: K, make: (key: K) => V): V {
     if (this.size > this.#table.length * 0.75) this.#resize();
@@ -117,7 +117,14 @@ export class JavaHashMap<K = string, V = unknown> {
     const table = this.#table;
     const index = (table.length - 1) & hash;
     const first = table[index] ?? null;
-    if (first?.tree) throw new Error('JavaHashMap.computeIfAbsent on a tree bin is not ported');
+    if (first?.tree) {
+      const found = this.#find(key);
+      if (found) return found.value as V;
+      const value = make(key);
+      this.#putTreeValue(table, hash, key, value);
+      this.size += 1;
+      return value;
+    }
     let count = 0;
     for (let node = first; node; node = node.next) {
       if (node.hash === hash && node.key === key) return node.value as V;

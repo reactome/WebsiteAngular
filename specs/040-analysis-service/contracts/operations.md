@@ -107,11 +107,13 @@ as the fixed Java, except for the declared differences. "Task" names the
     message), the parser's errors (400, T030), an upload past 50 MB (413).
   - Declared (`documentation/declared-differences.md`, "AnalysisService: the Node
     service"): a flag that trims to nothing is 400, where Java unboxes its null into a
-    500; a text body past 50 MB is 413; a text body in a charset other than UTF-8,
-    ISO-8859-1 or US-ASCII is 415.
-  - Not ported yet (T031's record): Apache Tika's judgement of an uploaded file (Java
-    refuses one that is not text, 415), and content-node's fuller reading of malformed
-    uploads (`multipart.ts`).
+    500; a text body past 50 MB is 413; a Content-Type naming a charset other than
+    UTF-8, ISO-8859-1 or US-ASCII (by any of the JDK's names for them) is 415, judged as
+    Spring matches the mapping, before the body and the Accept. - A body is read as sent, whatever its Content-Encoding, as Tomcat reads it; an upload
+    is read once, and, as commons-fileupload 1.4, with no bound on its parts.
+  - Not ported yet, owed by T032a: Apache Tika's judgement of an uploaded file (Java
+    refuses one that is not text, 415; here it is mapped), and content-node's fuller
+    reading of malformed uploads (`multipart.ts`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at
