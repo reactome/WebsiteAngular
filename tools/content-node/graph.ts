@@ -45,13 +45,15 @@ function fromFile(): Record<string, string> {
 /**
  * TCP_NODELAY on every connection this process opens, the graph's included.
  *
- * neo4j-driver sets keep-alive on its socket and nothing else, so Nagle's
- * algorithm stays on. A request bigger than one segment -- about 1.4KB of
- * Cypher and parameters, which several endpoints' queries are -- then holds
- * its last segment back until the server acknowledges the first, and the
- * server delays that acknowledgement: 43ms on every such query against 2ms,
+ * neo4j-driver before 6.3 set keep-alive on its socket and nothing else, so
+ * Nagle's algorithm stayed on. A request bigger than one segment -- about
+ * 1.4KB of Cypher and parameters, which several endpoints' queries are -- then
+ * held its last segment back until the server acknowledged the first, and the
+ * server delayed that acknowledgement: 43ms on every such query against 2ms,
  * measured on beta's graph container (15 Oct 2026). Java's driver turns Nagle
- * off; the driver gives no option to, so the socket's connect does. The
+ * off; the driver gave no option to, so the socket's connect does. Since 6.3
+ * the driver sets TCP_NODELAY on its sockets itself (neo4j-javascript-driver
+ * #1462), so this is now a second guard for the graph's connections. The
  * process's other outgoing connections (fetch, through undici) set it already.
  */
 /** Socket#connect, marked once replaced so it is replaced once. */
