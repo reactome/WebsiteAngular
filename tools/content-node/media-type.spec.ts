@@ -82,6 +82,18 @@ describe('mediaType and consumesProblem, a Content-Type as Spring reads it', () 
       expect(consumesProblem(type, FORM), type).toBe(undefined);
   });
 
+  it('takes a hexadecimal quality Java reads in range, however its value is reached', () => {
+    // Spring 5.3.24 on JDK 11 reads each as a quality of 0.0, 1.0 and 7.9E-323
+    // (the periodic review of 30 Dec 2026); javaParseDouble on main reached
+    // NaN for the first two, 0 × 2^1024 and a 300-digit fraction (spec 040 T030a).
+    for (const type of [
+      'text/plain;q=0x0p1024',
+      `text/plain;q=0x1.${'0'.repeat(300)}p0`,
+      'text/plain;q=0x100000p-1090',
+    ])
+      expect(consumesProblem(type, FORM), type).toBe(undefined);
+  });
+
   it('names a type it does not take as MediaType.toString writes it', () => {
     const cases: [string | undefined, string][] = [
       [undefined, ''],

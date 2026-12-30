@@ -199,6 +199,8 @@ tools/analysis-node/                    # Story 3, on v100
 │   ├── browser.spec.ts                 # esbuild bundle of every core module, run in a node:vm context with web globals only
 │   └── *.spec.ts
 ├── server.ts, registry.ts, settings.ts # as content-node
+├── endpoint.ts, data-state.ts          # leaves: the endpoints' shape; loading, ready or not and why (T029)
+├── spring.ts, answers.ts, body.ts      # shared, layered (boundaries.spec.ts): Spring's readings, Java's answers, a POST's body
 ├── data-file.ts                        # the source from a file: hashed with node:crypto while read, then one SharedArrayBuffer
 ├── pool.ts, worker.ts                  # fixed worker pool, each worker running core/analysis.ts
 ├── results.ts                          # stored results, tokens (analysis-core's Tokenizer)
