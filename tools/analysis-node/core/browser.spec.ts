@@ -19,6 +19,13 @@ import { parseSubmission } from './parse.ts';
  * leaves it). Its answer is the one the core gives in Node.
  */
 const CORE = import.meta.dirname;
+/**
+ * stdlib's @license comments, the Boost notices among them, kept at the end of
+ * each output (research R5: 8 of its packages are Apache-2.0 AND BSL-1.0).
+ * These bundles are the spec's alone; a bundle of the core shipped to browsers
+ * keeps them too.
+ */
+const LEGAL = 'eof';
 const MODULES = readdirSync(CORE)
   .filter((file) => file.endsWith('.ts') && !/\.(spec|d)\.ts$/.test(file))
   .map((file) => path.join(CORE, file));
@@ -51,6 +58,7 @@ describe('the analysis core in a browser', () => {
       outdir: 'out',
       metafile: true,
       logLevel: 'silent',
+      legalComments: LEGAL,
     });
     expect(bundled.errors).toEqual([]);
     expect(bundled.outputFiles).toHaveLength(MODULES.length);
@@ -61,6 +69,12 @@ describe('the analysis core in a browser', () => {
     const inputs = Object.keys(bundled.metafile.inputs);
     expect(inputs.some((input) => input.includes('@stdlib/math-base-special-betainc/'))).toBe(true);
     expect(inputs.filter((input) => input.startsWith('node:'))).toEqual([]);
+    // stdlib's licences go with it: Apache-2.0, and the Boost notice of the
+    // maths taken from Boost, which only machine-executable object code may
+    // leave out (seen failing with legalComments 'none').
+    const statistics = bundled.outputFiles.find((file) => file.path.endsWith('statistics.js'));
+    expect(statistics?.text).toContain('Boost Software License, Version 1.0');
+    expect(statistics?.text).toContain('Licensed under the Apache License, Version 2.0');
   });
 
   // Seen failing: a core module's `Buffer.from` on the analysis's path, and
@@ -76,6 +90,7 @@ describe('the analysis core in a browser', () => {
         format: 'iife',
         write: false,
         logLevel: 'silent',
+        legalComments: LEGAL,
       });
       const code = bundled.outputFiles[0]?.text ?? '';
       const source = fixtureSource();

@@ -47,6 +47,9 @@ function violations(modules: Record<string, string>): string[] {
   for (const [name, source] of Object.entries(modules)) {
     const { specifiers, problems } = scanModule(name, source, true);
     for (const problem of problems) found.push(`${name} ${problem}`);
+    // The pool's hook for its spec, which stops a worker: named in pool.ts and specs alone.
+    if (name !== 'pool' && /\bpoolWorkers\b/.test(source))
+      found.push(`${name} names poolWorkers: only the specs stop the pool's workers`);
     for (const { text, typeOnly } of specifiers) {
       // A package is the image's to install, not this check's.
       if (!text.startsWith('.')) continue;
@@ -76,10 +79,20 @@ function violations(modules: Record<string, string>): string[] {
   return found;
 }
 
-/** The packages the image installs: its Dockerfile's install list. */
-function installed(dockerfile: string): string[] {
-  const list = /for \(const name of \[([^\]]*)\]\)/.exec(dockerfile)?.[1] ?? '';
-  return [...list.matchAll(/'([^']+)'/g)].map(([, name = '']) => name);
+/**
+ * The packages the image installs: its own package.json's, which its Dockerfile
+ * installs with `npm ci` (tools/analysis-image/image-lock.spec.ts holds the
+ * file to the root lockfile).
+ */
+function installed(): string[] {
+  const image: unknown = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, '../../deploy/analysis-node/package.json'), 'utf8')
+  );
+  const dependencies =
+    typeof image === 'object' && image !== null && 'dependencies' in image
+      ? image.dependencies
+      : undefined;
+  return typeof dependencies === 'object' && dependencies !== null ? Object.keys(dependencies) : [];
 }
 
 /** The package a specifier names: `@scope/name/sub` is `@scope/name`, `name/sub` is `name`. */
@@ -252,6 +265,16 @@ describe('the analysis service boundaries', () => {
     ]);
   });
 
+  // Seen failing (#1552's review): server.ts naming poolWorkers, passed.
+  it('leave the pool’s hook for its spec to the specs', () => {
+    expect(
+      violations({
+        server: "import { poolWorkers } from './pool.ts';",
+        pool: 'export const poolWorkers = () => [];',
+      })
+    ).toEqual(["server names poolWorkers: only the specs stop the pool's workers"]);
+  });
+
   // Seen failing (T032): pool.ts importing spec-support, passed as a leaf's import.
   it('leave spec-support to the specs', () => {
     expect(
@@ -302,11 +325,15 @@ describe('the analysis service boundaries', () => {
   });
 
   it('load in the image: every package installed there, every file read copied there', () => {
-    expect(installed(DOCKERFILE)).toEqual(['express', '@stdlib/math-base-special-betainc']);
+    expect(installed()).toEqual(['express', '@stdlib/math-base-special-betainc']);
+    expect(DOCKERFILE).toContain(
+      'COPY deploy/analysis-node/package.json deploy/analysis-node/package-lock.json ./'
+    );
+    expect(DOCKERFILE).toContain('RUN npm ci --omit=dev --ignore-scripts');
     expect(Object.keys(copied)).toEqual(
       expect.arrayContaining(['../java-compat/java-strings', '../java-compat/java-decoding'])
     );
-    expect(imageEscapes({ ...real, ...copied }, installed(DOCKERFILE))).toEqual([]);
+    expect(imageEscapes({ ...real, ...copied }, installed())).toEqual([]);
   });
 
   it('hold a copied module to the image as the service’s own', () => {

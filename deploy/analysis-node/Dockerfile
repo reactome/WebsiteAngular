@@ -5,31 +5,15 @@ FROM node:24
 
 WORKDIR /analysis-node
 
-# Only what the service imports, at the version the root lockfile resolved and
-# the repository tests (as deploy/content-node/Dockerfile installs its own):
-# each must be a dependency of the root package.json. Its own dependencies
-# still resolve at build time, within its ranges. stdlib's betainc is the
-# core's p-value (spec 040 T032, research R5); nothing installed runs a script.
-COPY package.json ./root-package.json
-COPY package-lock.json ./root-lock.json
-RUN node -e " \
-      const root = require('./root-package.json'); \
-      const lock = require('./root-lock.json'); \
-      const dependencies = {}; \
-      for (const name of ['express', '@stdlib/math-base-special-betainc']) { \
-        if (!(root.dependencies ?? {})[name]) \
-          throw new Error(name + ' is not a dependency of the root package'); \
-        const locked = (lock.packages ?? {})['node_modules/' + name]; \
-        if (!locked?.version) throw new Error(name + ' is not in the root lockfile'); \
-        dependencies[name] = locked.version; \
-      } \
-      require('node:fs').writeFileSync('package.json', JSON.stringify({ \
-        name: 'reactome-analysis-node', private: true, dependencies \
-      }, null, 2)); \
-    " \
-    && npm install --omit=dev --ignore-scripts --no-audit --no-fund \
-    && npm cache clean --force \
-    && rm root-package.json root-lock.json
+# Only what the service imports, from the image's own lockfile: express and
+# the core's p-value (stdlib's betainc, spec 040 T032, research R5), and every
+# package they need, each at the version, address and integrity the root
+# lockfile holds. tools/analysis-image/image-lock.ts writes both files from
+# the root's, and its spec fails when they fall behind it. Nothing installed
+# runs a script.
+COPY deploy/analysis-node/package.json deploy/analysis-node/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force
 
 # The service and its core (tools/analysis-node/boundaries.spec.ts holds that
 # nothing it imports lies outside what is copied here).

@@ -27,6 +27,8 @@ const SERVICES = [
   // The Node AnalysisService (spec 040 T027 on), and its browser-safe core.
   'analysis-node',
   'analysis-node/core',
+  // The analysis-node image's package files, made from the root lockfile (T032).
+  'analysis-image',
   'api-types',
   'analysis-types',
   'java-parity',

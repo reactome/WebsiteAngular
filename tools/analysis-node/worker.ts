@@ -33,15 +33,26 @@ export type WorkerMessage =
   | { readonly kind: 'done'; readonly id: number; readonly result: AnalysisResult }
   | { readonly kind: 'failed'; readonly id: number; readonly message: string };
 
-/** Every buffer a result's typed arrays lie on, to be transferred. */
-const buffers = (result: AnalysisResult) =>
-  Object.values(result).map((array: ArrayBufferView) => array.buffer as ArrayBuffer);
+/** Where a worker posts: its parent port, or in a spec a MessageChannel's. */
+interface Port {
+  postMessage(message: WorkerMessage, transfer: ArrayBuffer[]): void;
+}
+
+/**
+ * A finished analysis posted to the pool, every buffer its typed arrays lie on
+ * transferred, not copied: the worker's own arrays are left detached.
+ */
+export function answer(port: Port, id: number, result: AnalysisResult): void {
+  const buffers = Object.values(result).map(
+    (array: ArrayBufferView) => array.buffer as ArrayBuffer
+  );
+  port.postMessage({ kind: 'done', id, result }, buffers);
+}
 
 const port = parentPort;
 if (!isMainThread && port) {
   const { source, release } = workerData as WorkerSetup;
-  const post = (message: WorkerMessage, transfer: ArrayBuffer[] = []) =>
-    port.postMessage(message, transfer);
+  const post = (message: WorkerMessage) => port.postMessage(message);
   try {
     const data = readData(source, release);
     port.on('message', ({ id, request }: WorkerTask) => {
@@ -52,7 +63,7 @@ if (!isMainThread && port) {
         post({ kind: 'failed', id, message: String(failure) });
         return;
       }
-      post({ kind: 'done', id, result }, buffers(result));
+      answer(port, id, result);
     });
     post({ kind: 'ready' });
   } catch (failure) {

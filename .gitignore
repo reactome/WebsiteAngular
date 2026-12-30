@@ -67,6 +67,8 @@ projects/website-angular/public/site-search-index.json
 
 # Ignore npm lock file
 package-lock.json
+# but the analysis-node image's, made from the root's (tools/analysis-image/image-lock.ts)
+!deploy/analysis-node/package-lock.json
 
 # Ignore Yarn lock file
 yarn.lock
