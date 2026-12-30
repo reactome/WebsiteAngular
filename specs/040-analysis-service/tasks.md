@@ -336,7 +336,7 @@ another and against golden.
     and reads the repositories from its labels (`check.spec.ts`); a URL case's input
     is read as the fixture server serves it, never a site example; with `--golden`
     and `--dump`, golden must hold the dump's rows for every case of the run it holds.
-  - 30 Dec 2026 (#PRNUM, a fix found by #1552's review, not a task): golden's BH lists
+  - 30 Dec 2026 (#1553, a fix found by #1552's review, not a task): golden's BH lists
     are one per case, resource and species' hierarchy, as Java's, the hierarchy the
     stable id's species code; a ratio of 1 is a p-value of 0, as Java's; the R check
     groups and tests alike. `corpus/golden/99.tsv` rebuilt from its own rows (`golden.ts
@@ -431,7 +431,7 @@ another and against golden.
     statistics (110,059 rows in 145 lists), checked with R: pbinom within 8.5e-14,
     p.adjust within 3.6e-16, no row over 1e-12. Its BH lists then pooled each case's
     species, and the R check grouped them alike; rebuilt per species' hierarchy on 30 Dec
-    2026 (#PRNUM, T007's record): the counts below were measured against the pooled file
+    2026 (#1553, T007's record): the counts below were measured against the pooled file
     (research R4).
   - Today's Java against golden, `--golden --routes --dump`, the same cases left out: exit
     1 (the families with no statistics exit 2 alone, golden judging nothing in them).
@@ -1285,7 +1285,7 @@ answering 501 first.
     mix species (`yeast-synthetic`, `demo-no-projection-interactors` and
     `human-synthetic-no-projection-interactors`), and 7,369 of their 7,461 golden rows have
     another FDR under per-species BH, up to 104% relative, none crossing 0.05. This core
-    follows Java. **Fixed in #PRNUM** (30 Dec 2026): golden groups by case, resource and
+    follows Java. **Fixed in #1553** (30 Dec 2026): golden groups by case, resource and
     species' hierarchy, and `99.tsv` is rebuilt (T007's record). (2) golden.ts gave a
     ratio of 1 a p-value of 1; Java's kept edge rule (T015) gives 0. No golden row has
     one today, but the exporter's fixture does (R-MMU-10). Fixed in the same pull request.

@@ -167,7 +167,7 @@ working files are not in this repository. Host names and paths are left out on p
   and combined over importable pathways only; `HierarchiesData`), so golden has all
   three. The importable-only rows judge the `importableOnly` follow-ups, whose `TOTAL` is
   that list (R2, "Golden and follow-ups").
-  - **Per species' hierarchy** (corrected 30 Dec 2026, #PRNUM): `setResultStatistics`
+  - **Per species' hierarchy** (corrected 30 Dec 2026, #1553): `setResultStatistics`
     builds all three lists once per species' hierarchy (`HierarchiesData.java` lines
     66–139 at `74e3ffe`, unchanged by analysis-core #15). Golden pooled every species of a
     case and resource until then, which #1552's review found. A pathway's hierarchy is
@@ -273,7 +273,7 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
   not significant in Java and significant in golden.
 - **k and ratio:** equal to golden everywhere; `llp` against the rule on 4 pathways
   (defect (d)).
-- **Against golden as it then was** (30 Dec 2026, #PRNUM): these counts were measured
+- **Against golden as it then was** (30 Dec 2026, #1553): these counts were measured
   against golden whose BH lists pooled each case's species (R3, "Per species'
   hierarchy"). Three cases mix species: `yeast-synthetic`,
   `demo-no-projection-interactors` and `human-synthetic-no-projection-interactors`
