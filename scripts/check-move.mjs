@@ -24,12 +24,24 @@
  * Two more are reported without failing, each on a line of its own so a
  * reviewer reads it:
  *  - repathed: a rebound whose two declarations, token by token, differ only
- *    in string literals that end in the same path (`x.json` and
- *    `../java-compat/x.json`) and in comments -- a tool's path to a data
- *    file that moved with the code, or a comment naming the module's new
- *    home. Every other literal is compared exactly, and so is a comment that
- *    is a directive (`@ts-ignore`, `eslint-disable`, `prettier-ignore`,
- *    `istanbul`, `c8`). Any other difference stays a rebound;
+ *    in string literals that name the same file and in comments -- a tool's
+ *    path to a data file that moved with the code, or a comment naming the
+ *    module's new home. Two literals name the same file when each is a
+ *    relative path to a file (no spaces, `:` or `//`, not starting with `/`,
+ *    a last segment with an extension) and, each read from its declaration's
+ *    module's directory, they reach the same path, or the file at the old
+ *    one at the base is at the new one now, under the same name, as a plain
+ *    file (not a link), byte for byte, with nothing left at the old one;
+ *    neither may reach outside the repository. So `x.json` and
+ *    `../java-compat/x.json` are one file only if x.json moved there. A path
+ *    read from elsewhere than its module's directory (the working directory,
+ *    say) is judged as if read from it, so such a path edited fails, which
+ *    errs safe. A moved declaration is compared as text only, so a relative
+ *    path inside it that now reaches another file (its data left behind) is
+ *    not caught here. Every other literal is compared exactly, and so is a
+ *    comment that is a directive (`@ts-ignore`, `eslint-disable`,
+ *    `prettier-ignore`, `istanbul`, `c8`). Any other difference stays a
+ *    rebound;
  *  - exported, unexported: a declaration whose `export` changed, moved or
  *    not -- a private helper exported for the module it moved away from;
  *
@@ -54,7 +66,7 @@
  * imports what it needs; what each imported name resolves to is checked).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
@@ -167,16 +179,54 @@ function canonical(sf, node, asTokens = false) {
 }
 
 /**
- * Two literals' values that name the same file, one perhaps from further off:
- * equal once a leading `./` is set aside, or one ending in `/` and the other.
+ * A literal's value that is a relative path to a file: no spaces, no `:` or
+ * `//` (a URL), not starting with `/`, and a last segment with an extension.
+ * `x/EUC-KR` ends in `/EUC-KR` without being a path to it.
  */
-function samePath(one, other) {
-  const [a, b] = [one, other].map((value) => value.replace(/^\.\//, ''));
-  return a === b || (a !== '' && b !== '' && (a.endsWith(`/${b}`) || b.endsWith(`/${a}`)));
+const FILE_PATH = /^(?!\/)(?!.*\/\/)[^\s:]*[^\s:/]\.[A-Za-z][A-Za-z0-9]*$/;
+
+/** A file's bytes at the base, or undefined where the base has none there. */
+function atBaseBytes(file) {
+  try {
+    return execFileSync('git', ['show', `${base}:${file}`], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return undefined;
+  }
 }
 
-/** Whether two token lists (canonical's) differ at most in paths and in comments. */
-function repathedTokens(was, is) {
+/**
+ * Whether two literals' values, one in a declaration of module `from` at the
+ * base and one in module `to` now, name the same file: the same text, or two
+ * relative paths to files that reach the same path from their modules'
+ * directories, or reach a file that moved from the one to the other unchanged.
+ */
+function sameFile(was, is, from, to) {
+  if (was === is) return true;
+  if (!FILE_PATH.test(was) || !FILE_PATH.test(is)) return false;
+  const reach = (module, value) =>
+    path.posix.normalize(path.posix.join(path.posix.dirname(inRepository(module)), value));
+  const before = reach(from, was);
+  const after = reach(to, is);
+  // Both inside the repository: `../../../x.json` reaches no file of it.
+  if ([before, after].some((file) => file === '..' || file.startsWith('../'))) return false;
+  if (before === after) return true;
+  // Moved: the same name, a plain file now (no link), nothing left at the old
+  // path (not even a dangling link), and the base's bytes. Two files alike
+  // taken for one, or a file renamed as it moves, is refused.
+  if (path.posix.basename(before) !== path.posix.basename(after)) return false;
+  if (lstatSync(before, { throwIfNoEntry: false }) !== undefined) return false;
+  if (!lstatSync(after, { throwIfNoEntry: false })?.isFile()) return false;
+  return atBaseBytes(before)?.equals(readFileSync(after)) ?? false;
+}
+
+/**
+ * Whether two token lists (canonical's), of declarations in module `from` at
+ * the base and `to` now, differ at most in paths to the same file and in
+ * comments.
+ */
+function repathedTokens(was, is, from, to) {
   const kept = (list) =>
     list.filter((part) => part.kind !== 'comment' || DIRECTIVE.test(part.text));
   const x = kept(was);
@@ -186,17 +236,22 @@ function repathedTokens(was, is) {
     x.every((part, at) => {
       const other = y[at];
       if (part.kind !== other.kind) return false;
-      return part.kind === 'string' ? samePath(part.value, other.value) : part.text === other.text;
+      return part.kind === 'string'
+        ? sameFile(part.value, other.value, from, to)
+        : part.text === other.text;
     })
   );
 }
 
-/** Whether two declarations' lists of token lists are repathed, one statement by one. */
+/**
+ * Whether two declarations, each as its module and its token lists, are
+ * repathed, one statement by one.
+ */
 const repathedLists = (was, is) =>
   was !== undefined &&
   is !== undefined &&
-  was.length === is.length &&
-  was.every((tokens, at) => repathedTokens(tokens, is[at]));
+  was.tokens.length === is.tokens.length &&
+  was.tokens.every((tokens, at) => repathedTokens(tokens, is.tokens[at], was.file, is.file));
 
 /** The array literal an endpoint list is, through `satisfies`, `as` or parentheses. */
 function arrayOf(expression) {
@@ -466,26 +521,27 @@ function bindingOf(modules, file, name) {
 }
 
 /**
- * The token lists of the declaration a name is bound to at the top of a
- * module, declared there or imported from another of these modules; else
+ * The declaration a name is bound to at the top of a module, as the module
+ * it is in and its token lists: declared there or imported from another of these modules; else
  * undefined (an endpoint list, a package, a global), which is never repathed.
  */
 function tokensOf(modules, file, name) {
   const module = modules.get(file);
-  if (module?.declarations.has(name)) return module.tokens.get(name);
+  if (module?.declarations.has(name)) return { file, tokens: module.tokens.get(name) };
   if (module?.imports.has(name)) return importedTokens(modules, ...module.imports.get(name));
   return undefined;
 }
 
-/** As identity, the token lists of the declaration `name` exported by a module is. */
+/** As identity, the declaration `name` exported by a module is: its module and token lists. */
 function importedTokens(modules, spec, name, seen = new Set()) {
   if (!spec.startsWith('local:')) return undefined;
   const key = `${spec}#${name}`;
   if (seen.has(key)) return undefined;
   seen.add(key);
-  const module = modules.get(`${spec.slice(6)}.ts`);
+  const file = `${spec.slice(6)}.ts`;
+  const module = modules.get(file);
   if (!module) return undefined;
-  if (module.declarations.has(name)) return module.tokens.get(name);
+  if (module.declarations.has(name)) return { file, tokens: module.tokens.get(name) };
   const again = module.reexports.get(name) ?? module.imports.get(name);
   if (again) return importedTokens(modules, again[0], again[1], seen);
   for (const star of module.stars) {

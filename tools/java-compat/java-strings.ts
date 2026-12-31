@@ -269,7 +269,10 @@ export const JAVA_WHITESPACE_RANGES: [number, number][] = [
   [0x3000, 0x3000],
 ];
 
-/** Character.isWhitespace(char) for one UTF-16 code unit, as JAVA_WHITESPACE. */
+/**
+ * Character.isWhitespace(char) for one UTF-16 code unit, by the ranges
+ * content-node's JAVA_WHITESPACE is built from.
+ */
 export function isJavaWhitespace(code: number): boolean {
   return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
 }
