@@ -12,8 +12,11 @@
  *   counter starts again at 1 with each process, so a restart within the
  *   second, or a clock set back, could mint a name again and hand its holder
  *   another's result; here the counter is reserved on disk a block at a time
- *   (the folder's `counter`) and never goes back, so no name is minted twice
- *   in one folder. Any positive counter is a token every reader takes.
+ *   (the folder's `counter`, synced before any of the block is minted) and
+ *   never goes back, so no name is minted twice in one folder. Any positive
+ *   counter is a token every reader takes; none is minted past the largest
+ *   safe integer, and a counter file that is not a counter is a refusal to
+ *   open, never taken for none.
  * - **Reading one** follows Tokenizer.getName, then TokenUtils.getFromToken:
  *   URL-decoded until it no longer changes, then Base64-decoded; a token
  *   that cannot be decoded is 400 (research R4, T020's rule; today's Java
@@ -33,7 +36,8 @@
  *   written or read are removed until it no longer does; the one just written
  *   is never removed to make room, nor any other whose put has not yet
  *   answered, so writes at once may hold the folder past its bound until the
- *   next. The bound is applied when the store opens, too. Java's checker (reactome-utils 1.1.5,
+ *   last of them has answered, when what is past it is removed. The bound is
+ *   applied when the store opens, too. Java's checker (reactome-utils 1.1.5,
  *   LruFolderContentChecker, as analysis-service's WebConfig sets it: 2.5 GB,
  *   500 MB below it, every 10 s) removes, least recently accessed first, only
  *   files not accessed for a week, so a week's busy traffic grows its folder
@@ -45,7 +49,7 @@
  * the other's results nor share its counter's reservations.
  */
 import { createHash } from 'node:crypto';
-import { lstat, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { lstat, open, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { javaUrlDecode } from '../java-compat/java-decoding.ts';
 import { javaBase64Decode } from '../java-compat/java-strings.ts';
@@ -133,6 +137,44 @@ const TMP = /^\d{14}_\d+\.[0-9a-f]{32}\.tmp$/;
 /** The file holding the first counter not yet reserved, and the counters reserved at a time. */
 const COUNTER = 'counter';
 const BLOCK = 1000;
+
+/** Whether a failure is that there was nothing at the path. */
+const missing = (caught: unknown) =>
+  caught instanceof Error && 'code' in caught && caught.code === 'ENOENT';
+
+/** A counter as the folder writes one, decimal digits for a safe integer; undefined for anything else. */
+function counterFrom(text: string): number | undefined {
+  const value = /^[0-9]+$/.test(text) ? Number(text) : NaN;
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
+/**
+ * The first counter the folder's counter file has not reserved: 1 when there
+ * is none yet. A link is read through (the next reservation replaces it); a
+ * folder, a file that cannot be read, or one that holds no counter is the
+ * store's refusal to open, never taken for none.
+ */
+async function reservedIn(folder: string): Promise<number> {
+  const file = path.join(folder, COUNTER);
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() && !info.isSymbolicLink())
+      throw new Error(`The results folder's counter is not a file`);
+    const text = await readFile(file, 'utf8');
+    if (text === '') return 1;
+    const value = counterFrom(text);
+    if (value === undefined) throw new Error(`The results folder's counter holds no counter`);
+    return value;
+  } catch (caught) {
+    if (missing(caught)) return 1;
+    throw caught;
+  }
+}
+
+/** What a store may be opened with besides its folder and bound: the counters reserved at a time. */
+interface StoreOptions {
+  block?: number;
+}
 const fileOf = (name: string, key: string) => `${name}.${key}.res`;
 
 interface Held {
@@ -155,29 +197,35 @@ export class ResultStore {
   private counter = 1;
   private reservedTo = 1;
   private reserving: Promise<void> | undefined;
+  /** A removal to make room put off until the puts under way have answered. */
+  private tidying: Promise<void> | undefined;
 
   private readonly folder: string;
   private readonly maxBytes: number;
   private readonly now: () => Date;
+  private readonly block: number;
 
-  private constructor(folder: string, maxBytes: number, now: () => Date) {
+  private constructor(folder: string, maxBytes: number, now: () => Date, block: number) {
     this.folder = folder;
     this.maxBytes = maxBytes;
     this.now = now;
+    this.block = block;
   }
 
   /**
    * The store over `folder`, which must exist, holding at most `maxBytes`:
    * the results already there taken back, least recently used first by their
-   * modification time, and what an interrupted write left removed. Files
-   * the store does not name are left alone and not counted.
+   * modification time, and what an interrupted write left removed, as is the
+   * earlier of two files for one key. Files the store does not name, or
+   * whose counter is not a safe integer, are left alone and not counted.
    */
   static async open(
     folder: string,
     maxBytes: number,
-    now = () => new Date()
+    now = () => new Date(),
+    { block = BLOCK }: StoreOptions = {}
   ): Promise<ResultStore> {
-    const store = new ResultStore(folder, maxBytes, now);
+    const store = new ResultStore(folder, maxBytes, now, block);
     const found: { name: string; key: string; bytes: number; used: number }[] = [];
     let highest = 0;
     for (const file of await readdir(folder)) {
@@ -193,16 +241,20 @@ export class ResultStore {
         const info = await lstat(path.join(folder, file));
         if (!info.isFile()) continue;
         const name = match[1] as string;
-        highest = Math.max(highest, Number(name.split('_')[1]));
+        const counter = counterFrom(name.split('_')[1] ?? '');
+        if (counter === undefined) continue;
+        highest = Math.max(highest, counter);
         found.push({ name, key: match[2] as string, bytes: info.size, used: info.mtimeMs });
       } catch {
         continue;
       }
     }
     found.sort((a, b) => a.used - b.used);
-    for (const { name, key, bytes } of found) store.add(name, key, bytes);
-    const reserved = Number(await readFile(path.join(folder, COUNTER), 'utf8').catch(() => '0'));
-    store.counter = Math.max(highest + 1, Number.isSafeInteger(reserved) ? reserved : 0, 1);
+    for (const { name, key, bytes } of found) {
+      const replaced = store.add(name, key, bytes);
+      if (replaced) await rm(path.join(folder, replaced), { force: true });
+    }
+    store.counter = Math.max(highest + 1, await reservedIn(folder));
     store.reservedTo = store.counter;
     await store.makeRoom();
     return store;
@@ -213,13 +265,19 @@ export class ResultStore {
     return this.total;
   }
 
-  private add(name: string, key: string, bytes: number) {
+  /** Holds a result; answers the file of one it replaces for the same key, forgotten. */
+  private add(name: string, key: string, bytes: number): string | undefined {
     // A key held twice (two writers before a restart): the later is the one found.
     const before = this.byKey.get(key);
-    if (before !== undefined) this.forget(before);
+    let replaced: string | undefined;
+    if (before !== undefined) {
+      replaced = fileOf(before, key);
+      this.forget(before);
+    }
     this.held.set(name, { key, bytes });
     this.byKey.set(key, name);
     this.total += bytes;
+    return replaced;
   }
 
   private forget(name: string) {
@@ -252,7 +310,9 @@ export class ResultStore {
    * Keeps `bytes` under a new token for `key`, and answers the token; if a
    * result for `key` is held already (written meanwhile), its token instead,
    * and nothing is written. Then removes the least recently used results
-   * until the folder is within its bound, never this one.
+   * until the folder is within its bound, never this one nor another whose put
+   * has not answered; once the last of those has, what is still past the bound
+   * is removed after it answers (settled).
    */
   async put(key: string, bytes: Uint8Array): Promise<string> {
     const found = await this.find(key);
@@ -284,8 +344,22 @@ export class ResultStore {
       await this.makeRoom();
     } finally {
       this.fresh.delete(name);
+      if (this.fresh.size === 0 && this.total > this.maxBytes) this.tidy();
     }
     return tokenFor(name);
+  }
+
+  /** Removes what is past the bound once the put now answering has answered. */
+  private tidy() {
+    this.tidying ??= new Promise<void>((done) => setImmediate(done))
+      .then(() => this.makeRoom())
+      .catch(() => undefined)
+      .finally(() => (this.tidying = undefined));
+  }
+
+  /** Once any removal put off for puts under way has been made: for the spec. */
+  async settled(): Promise<void> {
+    await this.tidying;
   }
 
   /** A counter no name in this folder has had, reserving more on disk first when they run out. */
@@ -297,18 +371,35 @@ export class ResultStore {
     return this.counter++;
   }
 
+  /**
+   * Reserves the next block: the counter file written aside, synced, then
+   * renamed into place and the folder synced, before any of it is minted.
+   */
   private async reserve() {
-    const to = this.reservedTo + BLOCK;
+    const to = this.reservedTo + this.block;
+    if (!Number.isSafeInteger(to))
+      throw new Error('The results folder has no counter left to mint');
     const aside = path.join(this.folder, `${COUNTER}.tmp`);
-    await writeFile(aside, String(to));
+    const handle = await open(aside, 'w');
+    try {
+      await handle.writeFile(String(to));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(aside, path.join(this.folder, COUNTER));
+    // The rename made lasting too, where the system lets a folder be synced.
+    const dir = await open(this.folder, 'r').catch(() => undefined);
+    if (dir) {
+      await dir.sync().catch(() => undefined);
+      await dir.close();
+    }
     this.reservedTo = to;
   }
 
   /**
    * Removes the least recently used results, never one whose put has not
-   * answered, until the store is within its bound: chosen all at once, so
-   * that what is added while the files are removed is never among them.
+   * answered, until the store is within its bound.
    */
   private async makeRoom() {
     const gone: string[] = [];
@@ -335,8 +426,7 @@ export class ResultStore {
         await this.use(name);
         return new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
       } catch (caught) {
-        if (!(caught instanceof Error && 'code' in caught && caught.code === 'ENOENT'))
-          throw caught;
+        if (!missing(caught)) throw caught;
         // Removed meanwhile, or by hand: not held.
         this.forget(name);
       }

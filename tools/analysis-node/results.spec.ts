@@ -1,7 +1,9 @@
 // @vitest-environment node
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -342,6 +344,8 @@ describe('the results folder', () => {
     const store = await ResultStore.open(dir, 100);
     expect(await store.find(key)).toBe(tokenFor('20261231120000_2'));
     expect(store.size).toBe(20);
+    // The earlier file removed, not left on disk uncounted.
+    expect(results(dir)).toEqual([`20261231120000_2.${key}.res`]);
   });
 
   it('applies its bound when opened', async () => {
@@ -374,5 +378,103 @@ describe('the results folder', () => {
     at = new Date(2026, 11, 31, 12, 0, 0);
     minted.push(await back.put(resultKey('e', null, false), bytes(10)));
     expect(new Set(minted).size).toBe(minted.length);
+  });
+
+  it('falls back to its bound once writes at once have answered', async () => {
+    const dir = folder();
+    const store = await ResultStore.open(dir, 100);
+    await Promise.all(
+      Array.from({ length: 50 }, (_, i) => store.put(resultKey(String(i), null, false), bytes(30)))
+    );
+    await store.settled();
+    expect(onDisk(dir)).toBeLessThanOrEqual(100);
+    expect(store.size).toBe(onDisk(dir));
+  });
+});
+
+describe('the counter', () => {
+  /** The counter a token's name carries. */
+  const counterIn = (token: string) => Number(tokenName(token).split('_')[1]);
+  /** The first counter not yet reserved, as the folder's counter file holds it. */
+  const reserved = (dir: string) => Number(readFileSync(join(dir, 'counter'), 'utf8'));
+  const at = () => new Date(2026, 11, 31, 12, 0, 0);
+
+  it('is reserved on disk before a counter is minted, across blocks, puts at once among them', async () => {
+    const dir = folder();
+    const store = await ResultStore.open(dir, 1_000_000, at, { block: 2 });
+    const first = await store.put(resultKey('first', null, false), bytes(1));
+    expect(reserved(dir)).toBeGreaterThan(counterIn(first));
+    const tokens = await Promise.all(
+      Array.from({ length: 7 }, (_, i) => store.put(resultKey(String(i), null, false), bytes(1)))
+    );
+    const counters = [first, ...tokens].map(counterIn);
+    expect(new Set(counters).size).toBe(8);
+    expect(Math.max(...counters)).toBeLessThan(reserved(dir));
+  });
+
+  it('starts past the highest on disk when the counter file is gone', async () => {
+    const dir = folder();
+    const before = await ResultStore.open(dir, 1_000_000, at);
+    const a = await before.put(resultKey('a', null, false), bytes(1));
+    rmSync(join(dir, 'counter'));
+    const after = await ResultStore.open(dir, 1_000_000, at);
+    const b = await after.put(resultKey('b', null, false), bytes(1));
+    expect(b).not.toBe(a);
+    expect(await after.read(a)).toEqual(bytes(1));
+  });
+
+  it('hands out nothing from a block whose reservation was not written', async () => {
+    const dir = folder();
+    const store = await ResultStore.open(dir, 1_000_000, at);
+    // The reservation's file aside cannot be written: a folder is in its way.
+    mkdirSync(join(dir, 'counter.tmp'));
+    await expect(store.put(resultKey('a', null, false), bytes(1))).rejects.toThrow();
+    rmSync(join(dir, 'counter.tmp'), { recursive: true });
+    const b = await store.put(resultKey('b', null, false), bytes(1));
+    expect(reserved(dir)).toBeGreaterThan(counterIn(b));
+  });
+
+  it('passes over a file whose counter is not a safe integer', async () => {
+    for (const counter of ['9007199254740993', '99999999999999999999']) {
+      const dir = folder();
+      writeFileSync(join(dir, `20261231120000_${counter}.${'4'.repeat(32)}.res`), bytes(1));
+      const store = await ResultStore.open(dir, 1_000_000, at);
+      expect(store.size).toBe(0);
+      const tokens = await Promise.all(
+        ['a', 'b', 'c'].map((key) => store.put(resultKey(key, null, false), bytes(1)))
+      );
+      expect(new Set(tokens).size).toBe(3);
+    }
+  });
+
+  it('refuses to mint past the largest safe integer', async () => {
+    const dir = folder();
+    writeFileSync(join(dir, 'counter'), String(Number.MAX_SAFE_INTEGER - 1));
+    const store = await ResultStore.open(dir, 1_000_000, at);
+    await expect(store.put(resultKey('a', null, false), bytes(1))).rejects.toThrow(/counter/);
+  });
+
+  it('refuses to open on a counter file it cannot read, or one that is not a counter', async () => {
+    for (const content of ['abc', '12abc', '1e30', '9007199254740993']) {
+      const dir = folder();
+      writeFileSync(join(dir, 'counter'), content);
+      await expect(ResultStore.open(dir, 100, at)).rejects.toThrow(/counter/);
+    }
+    const dir = folder();
+    mkdirSync(join(dir, 'counter'));
+    await expect(ResultStore.open(dir, 100, at)).rejects.toThrow(/counter/);
+    // One it may not read (root reads it whatever its mode).
+    if (process.getuid?.() !== 0) {
+      const closed = folder();
+      writeFileSync(join(closed, 'counter'), '5000');
+      chmodSync(join(closed, 'counter'), 0);
+      await expect(ResultStore.open(closed, 100, at)).rejects.toThrow(/EACCES|permission/);
+    }
+    // A link is read through.
+    const linked = folder();
+    writeFileSync(join(linked, 'elsewhere'), '5000');
+    symlinkSync(join(linked, 'elsewhere'), join(linked, 'counter'));
+    const store = await ResultStore.open(linked, 100, at);
+    expect(counterIn(await store.put(resultKey('a', null, false), bytes(1)))).toBe(5000);
   });
 });

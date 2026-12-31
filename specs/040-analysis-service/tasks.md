@@ -1498,30 +1498,45 @@ answering 501 first.
     input written twice at once is written once. Tokenizer's counter starts again at 1
     with each process, so a restart within the second, or a clock set back, could mint an
     evicted name again and give its holder another's result: here the counter is reserved
-    on disk a thousand at a time (the folder's `counter` file) and starts past both that
-    and the highest on disk, so no name is minted twice in a folder. One process holds a
-    folder. After each write, the least recently written or read results go until the
-    folder is within its bound, chosen at once, never one whose put has not answered (so
-    one result larger than the bound is kept alone, and writes at once may hold the folder
-    past it until the next); the bound is applied when the store opens too. A result's
-    file time is the store's last use of it, by which a restart orders what it finds. On
-    opening, a link, a folder, or an entry that vanishes is passed over, not a failure.
+    on disk a thousand at a time (the folder's `counter` file, written aside, synced,
+    renamed, the folder synced) before any of the block is minted, and starts past both
+    that and the highest safe counter on disk, so no name is minted twice in a folder;
+    none is minted past the largest safe integer. A counter file that is missing (or
+    empty) is none yet; a folder in its place, one that cannot be read, or one that holds
+    no counter is a refusal to open; a link is read through. One process holds a folder.
+    After each write, the least recently written or read results go until the folder is
+    within its bound, never one whose put has not answered (so one result larger than the
+    bound is kept alone); writes at once may hold the folder past it until the last of
+    them has answered, when what is past it is removed; the bound is applied when the
+    store opens too. A result's file time is the store's last use of it, by which a
+    restart orders what it finds. On opening, a link, a folder, an entry that vanishes, or
+    a file whose counter is not a safe integer is passed over, not a failure, and the
+    earlier of two files for one key is removed.
     `results.spec.ts`: a token recorded from today's Java (`MjAyNjEwMTkxOTUyNTdfMzM%3D`,
     `20261019195257_33`, in `tools/analysis-types/recorded/expression.json`); the corpus's
     `token-old-not-held`, made by hand in Java's format; the replay's `recentToken`; and
     content-node's `analysis-token.ts` reading every minted token to its name. Seen failing,
-    each from a kept copy (23 mutants): the token the bare name (content-node cannot read
+    each from a kept copy (36 mutants): the token the bare name (content-node cannot read
     it); the key without the projection target, or without interactors; a new token for
     the same input; no bound; `<` for `<=` at the bound (a folder exactly at it); no move
     on use; `find` not counting as use; always 404; 8 days; days counted in UTC (a
     Europe/London case across the clocks' change); no guard on a write under way; no
     guard on results whose put has not answered (#1568's review: four puts at once lost
-    three of their results before answering); the counter from 1, or from the files alone
-    (a name minted again after a restart in the second and after the clock set back); a
-    write's `.tmp` left; the file time not the store's clock; `stat` for `lstat` (a link
-    followed); no `isFile` check; no catch per entry (a `.tmp` folder stops the store
-    opening); a file removed by hand not forgotten (its room still counted); two files for
-    one key both counted; the bound not applied on opening.
+    three of their results before answering); the counter from 1, from the files alone,
+    or from the counter file alone (a name minted again after a restart in the second,
+    after the clock set back, and with the counter file gone); `if` for `while` and `>`
+    for `>=` in taking a counter (a block crossed with puts at once, and a store's first
+    put, each minted before it was reserved); the block counted reserved before its file
+    was written; an unsafe counter on disk counted (#1568's second review: three keys
+    given one token, and a counter of 20 digits that looped for ever); no limit at the
+    largest safe integer; any read error, an unreadable file (`EACCES`), or one holding
+    no counter (`abc`, `12abc`, `1e30`) taken for none; a folder for the counter accepted,
+    or a link refused; a write's `.tmp` left; the file time not the store's clock; `stat`
+    for `lstat` (a link followed); no `isFile` check; no catch per entry (a `.tmp` folder
+    stops the store opening); a file removed by hand not forgotten (its room still
+    counted); two files for one key both counted, or the earlier left on disk; the bound
+    not applied on opening; nothing removed once writes at once have answered (50 puts of
+    30 bytes left 750 against a bound of 100). The counter file's syncs are not tested.
     **Owed**: one shared token reader in `tools/java-compat`, on `main` first, taking this
     module's rule (`tokenName`, `shouldBeAlive`), since neither image can import the other's
     module. content-node's `analysis-token.ts` differs from it today: it floors the
