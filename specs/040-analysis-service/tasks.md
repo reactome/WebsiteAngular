@@ -1615,10 +1615,15 @@ answering 501 first.
         importable slot; TOTAL fixed at slot 0; the interactors share dropped; the entities
         total tie dropped; no equivalences; `discard` leaving the file.
     - **The periodic review of 31 Dec 2026 (c, #1570):** a held file the folder would
-      not let it read (EACCES, EIO) was still a 500 that stuck, as the review's first
-      finding was for one that did not decode; `readHeld` now discards it and analyses the
-      input again, as Java's `analyse` does on any failure. Seen failing: a held file made
-      unreadable (`chmod 000`) answered 500.
+      not let it read was still a 500 that stuck, as the review's first finding was for
+      one that did not decode; `readHeld` now discards it and analyses the input again, as
+      Java's `analyse` does. Only these read failures count as such a file: `EACCES`,
+      `EPERM`, `EIO` and `EISDIR` (#1570's own review: discarding on any failure would
+      lose a good result to a failure of the moment, `EMFILE` under load, and hide the
+      service's own bugs). A decode failure is `NotStored`, thrown by `decodeStored`
+      alone. Any other failure is the service's 500, and the result stays held. Seen
+      failing: a held file made unreadable (`chmod 000`) answered 500; a read failing
+      with `EMFILE`, or with a `TypeError`, discarded the result (on #1570's first head).
     - **Owed**: T033b-2. Interactors counted in the analysis are T036's (with
       `interactors=true` the answer counts none found yet), expression values per pathway
       T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and
@@ -1689,7 +1694,7 @@ answering 501 first.
     have answered (`tidy`, from #1568's second review) found nothing fresh and removed the
     one result larger than the bound just after its put answered, so its token was 410 at
     once; the spec of that rule raced the removal and failed a pre-push run under load.
-    `makeRoom` now never removes the most recently used result. Seen failing: the spec
+    `makeRoom` now never removes the last result held. Seen failing: the spec
     waiting on `settled()` before it reads.
 - [ ] T033c [US3] **(main)** One token reader for both services, in `tools/java-compat`
       (the periodic review of 31 Dec 2026, c, #1570; T033a's "owed"): content-node's

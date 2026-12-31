@@ -48,6 +48,7 @@ import { booleanWithDefault, doubleWithDefault, hasText } from './spring.ts';
 import {
   decodeStored,
   encodeStored,
+  NotStored,
   storedResult,
   type StoredResult,
   type StoredSummary,
@@ -126,20 +127,31 @@ function serverName(request: Request): string | null {
 }
 
 /**
- * A held result read back, or undefined where it is gone, cannot be read or
- * decoded, or is another release's: as Java's analyse, which analyses again on
- * any failure to read the result back.
+ * The read failures that say the held file itself is unusable -- the folder
+ * will not let it be read, or it is no file -- not that the service is
+ * short of something for a moment (EMFILE, ENOMEM, EAGAIN, EINTR), which
+ * would lose a good result if it were discarded.
+ */
+const UNUSABLE = new Set(['EACCES', 'EPERM', 'EIO', 'EISDIR']);
+const unusable = (failure: unknown) =>
+  failure instanceof Error && 'code' in failure && UNUSABLE.has(String(failure.code));
+
+/**
+ * A held result read back, or undefined where it is gone, unusable (UNUSABLE),
+ * not a stored form of this format, or another release's: as Java's analyse,
+ * which analyses again when it cannot read the result back. Any other failure
+ * is the service's own, its 500, and the result stays held.
  */
 async function readHeld(analyses: Analyses, token: string, release: number) {
+  let stored: StoredResult | undefined;
   try {
-    const stored = decodeStored(await analyses.results.read(token));
-    if (stored.release === release) return stored;
+    stored = decodeStored(await analyses.results.read(token));
   } catch (failure) {
     // Removed meanwhile, or by hand: not held, so nothing to discard.
     if (failure instanceof TokenRefused) return undefined;
-    // Otherwise a file the folder will not let it read (EACCES, EIO), or not a
-    // stored result of this format.
+    if (!(failure instanceof NotStored) && !unusable(failure)) throw failure;
   }
+  if (stored?.release === release) return stored;
   // The store stops holding it, so the input is analysed again under a new token.
   await analyses.results.discard(token);
   return undefined;
@@ -151,6 +163,7 @@ async function readHeld(analyses: Analyses, token: string, release: number) {
  * by the bound since it was found) is analysed again, and so is one it cannot
  * read (a file the folder will not let it read, or another format) or of
  * another release than the data file's, which the store stops holding.
+ * Any other failure to read it is the service's 500, and it stays held.
  */
 async function held(
   analyses: Analyses,

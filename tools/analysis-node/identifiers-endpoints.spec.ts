@@ -185,6 +185,30 @@ describe('POST /identifiers/projection', () => {
     }
   );
 
+  // #1570's review: only a file that is itself unusable is discarded. A failure
+  // of the moment (EMFILE under load), or this service's own bug, is its 500,
+  // and the result stays held for whoever holds its token.
+  for (const [what, failure] of [
+    ['too many open files (EMFILE)', Object.assign(new Error('EMFILE'), { code: 'EMFILE' })],
+    ['its own bug (a TypeError)', new TypeError('not a function')],
+  ] as const)
+    it(`answers a held result's read failing for ${what} with its 500, and keeps it`, async () => {
+      const input = `P00002 Q00005 ${what.length}`;
+      const before = result((await post(input)).body).summary.token;
+      const file = fileOf(before);
+      const store = stores[0];
+      if (!store) throw new Error('no store');
+      const read = store.read;
+      store.read = () => Promise.reject(failure);
+      try {
+        expect((await post(input)).status).toBe(500);
+      } finally {
+        store.read = read;
+      }
+      expect(readFileSync(file).byteLength).toBeGreaterThan(0);
+      expect(result((await post(input)).body).summary.token).toBe(before);
+    });
+
   it('does not answer a result of another release', async () => {
     const before = result((await post('Q00005 GENE1')).body).summary.token;
     const file = fileOf(before);

@@ -408,10 +408,18 @@ const isStored = (value: unknown): value is StoredResult =>
   Array.isArray(value['pathways']) &&
   value['pathways'].every(isPathway);
 
-/** A stored form read back; one of another format, or not one at all, throws. */
+/** What decodeStored throws for bytes that are not a stored form of this format. */
+export class NotStored extends Error {}
+
+/** A stored form read back; one of another format, or not one at all, throws NotStored. */
 export function decodeStored(bytes: Uint8Array): StoredResult {
-  const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
-  if (!isStored(value)) throw new Error('not a stored result of this service');
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new NotStored('not JSON');
+  }
+  if (!isStored(value)) throw new NotStored('not a stored result of this service');
   // The doubles a counter or the expression summary may hold, by name where JSON has none.
   for (const pathway of value.pathways)
     for (const counter of pathway.counters)
