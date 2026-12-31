@@ -102,20 +102,27 @@ as the fixed Java, except for the declared differences. "Task" names the
     is taken (tasks.md, T031's record, B-L1).
   - Errors in Spring's order: a body past 50 MB (413, as the body is read, before
     anything else), an upload commons-fileupload refuses (400, Spring's
-    MultipartException message), a Content-Type the mapping does
-    not consume (Spring's 415, before the Accept's 406), a body or `file` part missing
-    and a flag Spring cannot read as a Boolean (Spring's 400), an empty file (415, no
-    message), the parser's errors (400, T030).
+    MultipartException message), a Content-Type the mapping does not consume or Spring
+    cannot parse (Spring's 415, before the Accept's 406), a body or `file` part missing
+    and a flag Spring cannot read as a Boolean (Spring's 400), a file Apache Tika does
+    not call text, an empty one among them (415, no message), the parser's errors (400,
+    T030).
+  - Read through `tools/java-compat` as content-node reads the ContentService's (T032a):
+    the Content-Type as `MediaType.parseMediaType` reads it, its charset the last
+    parameter spelt exactly `charset`; the flags from the query as Tomcat parses it and
+    through Spring's converter, then its editor; an upload as commons-fileupload 1.4 and
+    CommonsMultipartResolver read it (`multipart.ts`); the file through Tika 2.0.0's
+    DefaultDetector (`tika-sniff.ts`), taken where it names `text/plain`
+    (`AnalysisHelper.isAcceptedContentType`).
   - Declared (`documentation/declared-differences.md`, "AnalysisService: the Node
     service"): a flag that trims to nothing is 400, where Java unboxes its null into a
-    500; a body past 50 MB that is not an upload is 413, before Spring's 415 and 406; a Content-Type naming a charset other than
-    UTF-8, ISO-8859-1 or US-ASCII (by any of the JDK's names for them) is 415, judged as
-    Spring matches the mapping, before the body and the Accept.
+    500; a body past 50 MB that is not an upload is 413, before Spring's 415 and 406; a
+    body, or an upload's flag or encoded name, in a multi-byte charset whose bytes Node
+    cannot show it reads as Java does is Node's own 415, as content-node's; an upload
+    whose reading throws other than commons-fileupload's refusal is Spring's 400, where
+    Java answers its 500.
   - A body is read as sent, whatever its Content-Encoding, as Tomcat reads it; an upload
     is read once, and, as commons-fileupload 1.4, with no bound on its parts.
-  - Not ported yet, owed by T032a: Apache Tika's judgement of an uploaded file (Java
-    refuses one that is not text, 415; here it is mapped), and content-node's fuller
-    reading of malformed uploads (`multipart.ts`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

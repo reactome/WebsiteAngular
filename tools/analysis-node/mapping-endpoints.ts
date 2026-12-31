@@ -11,24 +11,26 @@
  *    `file` part missing is Spring's 400 (MissingServletRequestPartException);
  * 2. `interactors`, then `importableOnly`: a value Spring cannot read as a
  *    Boolean is its 400;
- * 3. `AnalysisHelper.getUserData`: an empty file is 415 (UnsupportedMediaType,
- *    no message), then the parser's errors, 400 (T030);
+ * 3. `AnalysisHelper.getUserData`: a file Tika does not call text, an empty
+ *    one among them, is 415 (UnsupportedMediaType, no message), then the
+ *    parser's errors, 400 (T030);
  * 4. `getMapping`, projected to human (`SpeciesNodeFactory.getHumanNode`,
  *    48887) for the `projection` routes (core/mapping.ts). A flag that trims
  *    to nothing (`interactors=%20`) was converted to `null`, which Java
  *    unboxes here into a NullPointerException, its 500; here it is Spring's
  *    400, a caller's wrong input (documentation/declared-differences.md).
  *
- * Java asks Apache Tika whether an uploaded file is text and refuses one it
- * is not (415): not ported here (tasks.md's T031 record).
+ * The flags are read from the query as Tomcat parses it (java-compat's
+ * servletParameters) and, for an upload, its fields first.
  */
 import { analysisError, json, springError } from './answers.ts';
-import { fileText, readForm, textBody } from './body.ts';
+import { acceptedFile, fileText, readForm, textBody, unreadableForm } from './body.ts';
 import { mapIdentifiers, speciesRow } from './core/mapping.ts';
 import { parseSubmission, SubmissionError } from './core/parse.ts';
 import type { AnalysisData } from './core/data.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
-import { booleanParameter } from './spring.ts';
+import { booleanWithDefault } from './spring.ts';
+import { servletParameters } from '../java-compat/servlet-parameters.ts';
 import type { AnalysisMappedEntity } from '../../projects/contract/analysis.ts';
 
 const JSON_TYPE = ['application', 'json'] as const;
@@ -38,13 +40,6 @@ const UPLOAD = ['multipart', 'form-data'] as const;
 const HUMAN = 48887;
 /** A species row no entity is in. */
 const NO_SPECIES = -2;
-
-/** A query parameter's values, as Express's query parser gives them. */
-function queryValues(request: Request, name: string): string[] {
-  const value: unknown = request.query?.[name];
-  if (typeof value === 'string') return [value];
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-}
 
 /** The two flags as Spring converted them: a Boolean each, `null` for one that trimmed to nothing. */
 interface Flags {
@@ -58,8 +53,10 @@ interface Flags {
  * Spring's 400 for one it cannot read.
  */
 function flags(request: Request, fields?: ReadonlyMap<string, readonly string[]>): Flags | Answer {
+  const url = String(request.originalUrl ?? '');
+  const query = servletParameters(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
   const read = (name: string) =>
-    booleanParameter([...(fields?.get(name) ?? []), ...queryValues(request, name)]);
+    booleanWithDefault([...(fields?.get(name) ?? []), ...(query.get(name) ?? [])]);
   const interactors = read('interactors');
   const importableOnly = read('importableOnly');
   if (interactors === undefined || importableOnly === undefined) return springError(request, 400);
@@ -107,11 +104,13 @@ const fromUpload =
   (request: Request, data: AnalysisData): Answer => {
     const form = readForm(request);
     if ('status' in form) return form;
-    const file = form.files.get('file');
-    if (file === undefined) return springError(request, 400);
+    // Java decodes every field, then asks for the file: its 400 before node's own 415.
+    if (form.file === null) return springError(request, 400);
+    if (form.unreadable !== undefined) return unreadableForm(form.unreadable);
+    const { file } = form;
     const options = flags(request, form.fields);
     if ('status' in options) return options;
-    if (file.length === 0) return analysisError(415, []);
+    if (!acceptedFile(file)) return analysisError(415, []);
     return mapping(request, data, fileText(file), projection, options);
   };
 

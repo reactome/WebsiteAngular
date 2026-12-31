@@ -1,36 +1,36 @@
 /**
- * A POST's body as the Java AnalysisService reads it (spec 040 T031): a
- * text/plain body through Spring's StringHttpMessageConverter, an upload
- * through CommonsMultipartResolver (commons-fileupload). The bytes are what
- * the server read (`rawBody`, at most the upload limit), as sent: Tomcat
- * does not undo a Content-Encoding, so neither does this.
+ * A POST's body as the Java AnalysisService reads it (spec 040 T031, T032a):
+ * a text/plain body through Spring's StringHttpMessageConverter, an upload
+ * through CommonsMultipartResolver (commons-fileupload 1.4), each read
+ * through java-compat as content-node reads them. The bytes are what the
+ * server read (`rawBody`, at most the upload limit), as sent: Tomcat does
+ * not undo a Content-Encoding, so neither does this.
  *
- * - **Text.** Empty, it is Spring's 400 (a required body missing). Its
- *   charset is the Content-Type's, else UTF-8 (Spring Boot forces the
- *   request's encoding), read as the JDK reads it. A charset other than
- *   UTF-8, ISO-8859-1 or US-ASCII (by any of the JDK's names for them) is
- *   refused 415 before the body is read (`spring.ts`'s `consumable`), where
- *   Java reads every charset the JDK has (contracts/operations.md, Notes).
- * - **An upload.** The parts are found as commons-fileupload 1.4's
- *   MultipartStream finds them on a well-formed body: the boundary from the
- *   Content-Type, each `--boundary` then CRLF or LF, the part's headers up to
- *   CRLFCRLF (within 10,240 bytes), its content up to CRLF `--boundary`. A
- *   part is a file when its Content-Disposition (`form-data`) names a
- *   `filename`, a field otherwise. What fails as Java fails, with Spring's
- *   MultipartException message in the service's 400: no boundary, a boundary
- *   too long, headers or content not ended. The rest of content-node's
- *   faithful reading of malformed bodies (multipart.ts: `,` among the
- *   Content-Type's parameters, folded headers, RFC 2047 names, nested
- *   multipart/mixed parts) is not repeated here: tasks.md's T031 record.
+ * - **Text** (spring-text.ts's plainText). Empty, it is Spring's 400 (a
+ *   required body missing). Its charset is the last Content-Type parameter
+ *   spelt exactly `charset`, else UTF-8 (Spring Boot forces the request's
+ *   encoding), read by the JDK's decoder. A charset Java does not know is
+ *   Spring's 415 when the mapping is matched (the server's consumesProblem);
+ *   a multi-byte one whose bytes this cannot show it reads as Java does is
+ *   node's own 415, as content-node's (documentation/declared-differences.md).
+ * - **An upload** (multipart.ts's readForm): commons-fileupload's walk and
+ *   Spring's fields, its refusals Spring's MultipartException in the
+ *   service's 400. The controller asks for the first `file` part and the
+ *   two flags' fields.
  *
  * A file is read as the JVM's default charset reads it (`IOUtils.toString`),
- * taken as UTF-8.
+ * taken as UTF-8, once Tika (tika-sniff.ts) has called it text.
  */
 import type { NextFunction, Request as ExpressRequest, Response } from 'express';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
+import {
+  multipartFailureMessage,
+  readForm as readMultipartForm,
+} from '../java-compat/multipart.ts';
+import { plainText, unreadableCharset } from '../java-compat/spring-text.ts';
+import { sniffedType } from '../java-compat/tika-sniff.ts';
 import { analysisError, springError, UPLOAD_LIMIT } from './answers.ts';
 import type { Answer, Request } from './endpoint.ts';
-import { charsetOf, contentType, type JavaCharset } from './spring.ts';
 
 /** A body past the upload limit: the server answers commons-fileupload's 413 for it. */
 export class BodyTooLarge extends Error {
@@ -72,140 +72,79 @@ function bytesOf(request: Request): Buffer {
   return Buffer.isBuffer(body) ? body : Buffer.alloc(0);
 }
 
-/** How each charset read here is read: ISO-8859-1 a byte a character, US-ASCII a byte past 127 the JDK's U+FFFD. */
-const READERS: Record<JavaCharset, (bytes: Buffer) => string> = {
-  'UTF-8': javaUtf8,
-  'ISO-8859-1': (bytes) => bytes.toString('latin1'),
-  'US-ASCII': (bytes) => bytes.toString('latin1').replace(/[\u0080-\u00ff]/g, '\ufffd'),
-};
-
 /**
  * A text/plain body as `@RequestBody String` gets it, or Spring's 400 where
- * there is none. Its Content-Type was matched first (`consumable`), so its
- * charset is one read here.
+ * there is none. Its Content-Type was matched first (consumesProblem), so
+ * Java knows its charset; node's own 415 where this cannot read it as Java
+ * does.
  */
 export function textBody(request: Request): string | Answer {
   const bytes = bytesOf(request);
   if (bytes.length === 0) return springError(request, 400);
-  const read = contentType(request.get?.('content-type'));
-  return READERS[(read && charsetOf(read)) ?? 'UTF-8'](bytes);
+  const header = request.get?.('content-type');
+  return plainText(bytes, header) ?? analysisError(415, [unreadableCharset(header)]);
 }
 
-/** An upload's parts: its first file of each field, and its fields' values. */
-export interface Form {
-  readonly files: ReadonlyMap<string, Buffer>;
-  readonly fields: ReadonlyMap<string, readonly string[]>;
-}
+/** The fields the controllers ask Spring for. */
+const FIELDS = ['interactors', 'importableOnly'];
 
-const UPLOAD_EXCEPTION = 'org.apache.commons.fileupload.FileUploadException';
-const COPY_EXCEPTION = 'org.apache.commons.fileupload.FileUploadBase$IOFileUploadException';
-const INVALID_TYPE = 'org.apache.commons.fileupload.FileUploadBase$InvalidContentTypeException';
-/** MultipartStream.HEADER_PART_SIZE_MAX, and its buffer, which a boundary and CRLF `--` must fit in. */
-const PART_HEADERS_MAX = 10_240;
-const BUFFER_SIZE = 4096;
-const CRLF = Buffer.from('\r\n');
-const HEADERS_END = Buffer.from('\r\n\r\n');
-
-/** Spring's MultipartException for commons-fileupload's `exception`, as the service answers it: 400. */
-const refused = (exception: string, message: string) =>
-  analysisError(400, [
-    `Failed to parse multipart servlet request; nested exception is ${exception}: ${message}`,
-  ]);
-
-/** A part's headers: each name's first value, names in lower case. */
-function headers(text: string): Map<string, string> {
-  const found = new Map<string, string>();
-  for (const line of text.split('\r\n')) {
-    const at = line.indexOf(':');
-    if (at < 0) continue;
-    const name = line.slice(0, at).trim().toLowerCase();
-    if (!found.has(name)) found.set(name, line.slice(at + 1).trim());
-  }
-  return found;
-}
-
-/** A form-data Content-Disposition's parameter (`name`, `filename`), one pair of quotes removed, or null. */
-function disposition(header: string | undefined, parameter: string): string | null {
-  if (!header?.toLowerCase().startsWith('form-data')) return null;
-  for (const part of header.split(';').slice(1)) {
-    const at = part.indexOf('=');
-    const name = (at < 0 ? part : part.slice(0, at)).trim().toLowerCase();
-    if (name !== parameter) continue;
-    const value = at < 0 ? '' : part.slice(at + 1).trim();
-    return /^".*"$/.test(value) && value.length > 1 ? value.slice(1, -1) : value;
-  }
-  return null;
-}
+/**
+ * An upload as the controller has it: its first `file` part (null if
+ * none) and the flags' fields; or, node's own, the charset of a field or
+ * an encoded name this cannot read as Java does, with the file as far as
+ * the walk found it (undefined where the boundary's encoded word stopped it).
+ */
+export type Form =
+  | {
+      readonly file: Buffer | null;
+      readonly fields: ReadonlyMap<string, readonly string[]>;
+      readonly unreadable?: undefined;
+    }
+  | { readonly file: Buffer | null | undefined; readonly unreadable: string };
 
 /** Each request's upload, read once: by the server before any check, then by the handler. */
 const forms = new WeakMap<Request, Form | Answer>();
 
 /**
- * An upload's parts, or the service's answer where commons-fileupload
- * refuses the body (the 400 HandlerExceptionResolverImpl writes for Spring's
- * MultipartException). The server reads it first, before any route's checks,
- * as DispatcherServlet resolves an upload before it finds the handler.
+ * An upload's parts, or the service's answer where the resolver refuses
+ * the body: commons-fileupload's refusal is Spring's MultipartException,
+ * the 400 HandlerExceptionResolverImpl writes; any other exception thrown
+ * out of the resolver (a field's Content-Type MediaType refuses, a nested
+ * part with no boundary) is its 500 in Java, here Spring's 400, a caller's
+ * wrong input (documentation/declared-differences.md). The server reads it
+ * first, before any route's checks, as DispatcherServlet resolves an upload
+ * before it finds the handler.
  */
 export function readForm(request: Request): Form | Answer {
-  const read = forms.get(request) ?? parseForm(request);
-  forms.set(request, read);
-  return read;
+  const known = forms.get(request);
+  if (known) return known;
+  const body = bytesOf(request);
+  const read = readMultipartForm(body, request.get?.('content-type') ?? '', FIELDS);
+  const found = 'form' in read ? read.form : undefined;
+  const file = found && (found.file ? body.subarray(found.file.start, found.file.end) : null);
+  const form: Form | Answer =
+    'failure' in read
+      ? analysisError(400, [multipartFailureMessage(read.failure)])
+      : 'thrown' in read
+        ? springError(request, 400)
+        : 'unreadable' in read
+          ? { file, unreadable: read.unreadable }
+          : { file: file ?? null, fields: read.form.fields };
+  forms.set(request, form);
+  return form;
 }
 
-function parseForm(request: Request): Form | Answer {
-  const body = bytesOf(request);
-  const boundary = contentType(request.get?.('content-type'))?.parameters.get('boundary');
-  if (!boundary)
-    return refused(
-      UPLOAD_EXCEPTION,
-      'the request was rejected because no multipart boundary was found'
-    );
-  const dashes = Buffer.from(`--${boundary}`, 'latin1');
-  if (dashes.length + 3 > BUFFER_SIZE)
-    return refused(INVALID_TYPE, 'The boundary specified in the Content-type header is too long');
-  const delimiter = Buffer.concat([CRLF, dashes]);
-  const files = new Map<string, Buffer>();
-  const fields = new Map<string, string[]>();
-  for (let head = 0; ;) {
-    const found = body.indexOf(dashes, head);
-    if (found === -1) break;
-    const at = found + dashes.length;
-    if (body[at] === 0x0a) head = at + 1;
-    else if (body[at] === 0x0d && body[at + 1] === 0x0a) head = at + 2;
-    else break;
-    const end = body.indexOf(HEADERS_END, head);
-    if (end === -1 || end + 4 - head > PART_HEADERS_MAX)
-      return refused(
-        UPLOAD_EXCEPTION,
-        body.length - head > PART_HEADERS_MAX
-          ? `Header section has more than ${PART_HEADERS_MAX} bytes (maybe it is not properly terminated)`
-          : 'Stream ended unexpectedly'
-      );
-    const read = headers(javaUtf8(body.subarray(head, end)));
-    head = end + 4;
-    const field = disposition(read.get('content-disposition'), 'name');
-    const close = body.indexOf(delimiter, head);
-    if (close === -1)
-      return field === null
-        ? refused(UPLOAD_EXCEPTION, 'Stream ended unexpectedly')
-        : refused(
-            COPY_EXCEPTION,
-            'Processing of multipart/form-data request failed. Stream ended unexpectedly'
-          );
-    const content = body.subarray(head, close);
-    if (field !== null) {
-      if (disposition(read.get('content-disposition'), 'filename') !== null) {
-        if (!files.has(field)) files.set(field, content);
-      } else {
-        const values = fields.get(field) ?? [];
-        values.push(javaUtf8(content));
-        fields.set(field, values);
-      }
-    }
-    head = close;
-  }
-  return { files, fields };
-}
+/** Node's own 415 for a form it cannot read as Java does, as content-node words it. */
+export const unreadableForm = (charset: string) =>
+  analysisError(415, [`This service cannot read a form field in ${charset}`]);
+
+/**
+ * Whether an uploaded file is one getUserData takes: Tika 2.0.0's
+ * DefaultDetector, with no file name, names a type containing `text/plain`
+ * (AnalysisHelper.isAcceptedContentType; an empty file is
+ * application/octet-stream). Otherwise Java's 415.
+ */
+export const acceptedFile = (file: Buffer) => sniffedType(file).includes('text/plain');
 
 /** Whether a request is an upload Spring resolves: a POST whose Content-Type starts `multipart/`. */
 export const isUpload = (request: Request) =>

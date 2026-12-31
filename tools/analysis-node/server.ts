@@ -23,7 +23,8 @@ import type { DataState } from './data-state.ts';
 import type { Answer, Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
 import { settings } from './settings.ts';
-import { acceptable, consumable } from './spring.ts';
+import { acceptable } from './spring.ts';
+import { consumesProblem } from '../java-compat/spring-text.ts';
 
 /** Why the service is not ready yet, in words. */
 const why = (state: Exclude<DataState, { kind: 'ready' }>) =>
@@ -86,7 +87,7 @@ async function answer(
     const form = readForm(request);
     if ('status' in form) return write(response, form);
   }
-  if (endpoint.consumes && !consumable(request.get('content-type'), endpoint.consumes))
+  if (endpoint.consumes && consumesProblem(request.get('content-type'), [[...endpoint.consumes]]))
     return write(response, springError(request, 415));
   if (!acceptable(request.get('accept'), endpoint.produces))
     return write(response, springError(request, 406));

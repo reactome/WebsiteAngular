@@ -8,6 +8,7 @@
  */
 import type { Answer, Request } from './endpoint.ts';
 import { acceptable } from './spring.ts';
+import { javaJson } from '../java-compat/java-json.ts';
 import type { AnalysisError, AnalysisSpringError } from '../../projects/contract/analysis.ts';
 
 /** The statuses this service answers with, and Spring's HttpStatus reason phrase for each. */
@@ -25,21 +26,6 @@ const REASONS = {
   504: 'Gateway Timeout',
 } as const;
 export type ErrorStatus = keyof typeof REASONS;
-
-/**
- * Text as Jackson writes it, which differs from JSON.stringify in one place:
- * a control character without a short escape is `\u001F`, upper-case, where
- * JSON.stringify writes `\u001f` (as content-node's answers.ts measured).
- * Only an escape is changed -- an odd run of backslashes before `u00` --
- * never a literal backslash followed by text.
- */
-function javaJson(value: unknown): string {
-  return JSON.stringify(value).replace(
-    /(\\+)u00([0-9a-f]{2})/g,
-    (match, slashes: string, hex: string) =>
-      slashes.length % 2 ? `${slashes}u00${hex.toUpperCase()}` : match
-  );
-}
 
 /** An object a controller returns under `produces = "application/json"`: Jackson's compact JSON. */
 export function json(value: unknown): Answer {
