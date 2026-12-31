@@ -41,13 +41,12 @@ import {
   queryValues,
   rawSegment,
   requiredString,
-  springIntegerWithDefault,
   springList,
   springScope,
 } from './spring.ts';
 import { javaError, notFound, unexpectedFailure } from './answers.ts';
 import { solr } from './solr.ts';
-import { springBoolean } from '../java-compat/spring-binding.ts';
+import { springBoolean, springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 import { javaJson } from '../java-compat/java-json.ts';
 
 /**

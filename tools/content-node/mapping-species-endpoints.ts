@@ -21,14 +21,8 @@ import {
   only,
   timedOut,
 } from './answers.ts';
-import {
-  pathId,
-  queryValues,
-  rawSegment,
-  springIntWithDefault,
-  springPathLong,
-  writerFor,
-} from './spring.ts';
+import { pathId, queryValues, rawSegment, springPathLong, writerFor } from './spring.ts';
+import { springIntWithDefault } from '../java-compat/spring-binding.ts';
 import type { Props } from './objects.ts';
 import type { Failure, Written } from './answers.ts';
 import { orthologyIds } from './body.ts';

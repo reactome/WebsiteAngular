@@ -15,7 +15,6 @@ import {
   interactorsJson,
   pagingUnboxFails,
 } from './interactors-endpoints.ts';
-import { springIntegerWithDefault } from './spring.ts';
 
 let base: string;
 let server: Server;
@@ -223,28 +222,6 @@ describe('the entities’ order, as String.CASE_INSENSITIVE_ORDER has it', () =>
   it("keeps ß, which has no one-character upper case, as Java's Character does", () => {
     // Java orders by the lower cases: 'ß' (U+00DF) after 's'.
     expect(order('ß', 'st')).toEqual(['st', 'ß']);
-  });
-});
-
-describe('springIntegerWithDefault, an Integer parameter with a default', () => {
-  it('takes the default only for none or one empty value', () => {
-    expect(springIntegerWithDefault([], -1)).toEqual({ value: -1 });
-    expect(springIntegerWithDefault([''], -1)).toEqual({ value: -1 });
-  });
-
-  it('reads blank as null, which the service then fails on', () => {
-    expect(springIntegerWithDefault([' '], -1)).toEqual({ value: null });
-    expect(springIntegerWithDefault(['', ''], -1)).toEqual({ value: null });
-  });
-
-  it('reads the first value, hex included, else names the text in a 400', () => {
-    expect(springIntegerWithDefault(['1', '2'], -1)).toEqual({ value: 1 });
-    expect(springIntegerWithDefault(['0x1'], -1)).toEqual({ value: 1 });
-    expect(springIntegerWithDefault(['abc'], -1)).toEqual({
-      error:
-        "Failed to convert value of type 'java.lang.String' to required type 'java.lang.Integer'; " +
-        'nested exception is java.lang.NumberFormatException: For input string: "abc"',
-    });
   });
 });
 

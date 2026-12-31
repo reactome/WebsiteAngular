@@ -51,20 +51,13 @@ import neo4j from 'neo4j-driver';
 import { inDepthQuery, mapResult, mapResults, writeDomain } from './domain.ts';
 import { javaDouble } from '../java-compat/java-double.ts';
 import type { MappedRow } from './domain.ts';
-import {
-  pathId,
-  queryValues,
-  rawSegment,
-  springIntWithDefault,
-  springList,
-  writerFor,
-} from './spring.ts';
+import { pathId, queryValues, rawSegment, springList, writerFor } from './spring.ts';
 import type { Props } from './objects.ts';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { schemaClassOf } from './schema.ts';
 import type { SimpleDatabaseObject } from '../../projects/contract/content.ts';
 import { javaJson } from '../java-compat/java-json.ts';
-import { springBoolean } from '../java-compat/spring-binding.ts';
+import { springBoolean, springIntWithDefault } from '../java-compat/spring-binding.ts';
 import type { Bound } from '../java-compat/spring-binding.ts';
 
 /** One step of locationsQuery: an event's fields, its labels, the edge's order. */

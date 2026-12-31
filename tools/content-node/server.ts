@@ -33,7 +33,7 @@ import { defaultLabel, emptyAnswer, label, redirectLabel, setLabel } from './cac
 import { solrConfigured } from './solr.ts';
 import { storeState } from './custom-interactors-store.ts';
 import { asciiDigits, javaNumeric, javaTrim } from '../java-compat/java-strings.ts';
-import { javaTrimAll, present } from './java-text.ts';
+import { javaTrimAll, present } from '../java-compat/java-numbers.ts';
 import { negotiate, pathId, rawSegment } from './spring.ts';
 import { deepShare, javaError, springNotFound, timedOut, unexpected } from './answers.ts';
 import type { Failure } from './answers.ts';

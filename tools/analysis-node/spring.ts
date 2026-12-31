@@ -70,8 +70,8 @@ const trimAll = (text: string) =>
 
 /**
  * A `Double` request parameter with a `defaultValue`, as Spring binds it, by
- * the steps content-node measured for an `Integer` (its spring.ts,
- * springIntegerWithDefault): none, or one empty value, is the default; an
+ * the steps content-node measured for an `Integer` (java-compat's
+ * spring-binding.ts, springIntegerWithDefault): none, or one empty value, is the default; an
  * empty first value converts to null; otherwise the first value through
  * StringToNumberConverterFactory (NumberUtils.parseNumber: every white space
  * taken out, then Double.valueOf), and failing that every value joined by

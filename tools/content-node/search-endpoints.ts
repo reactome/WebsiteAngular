@@ -37,15 +37,17 @@ import {
   rawSegment,
   requiredString,
   springEnum,
-  springInteger,
-  springIntegerWithDefault,
   springList,
   springPathLong,
   springScope,
 } from './spring.ts';
-import { present } from './java-text.ts';
+import { present } from '../java-compat/java-numbers.ts';
 import { javaJson } from '../java-compat/java-json.ts';
-import { springBoolean } from '../java-compat/spring-binding.ts';
+import {
+  springBoolean,
+  springInteger,
+  springIntegerWithDefault,
+} from '../java-compat/spring-binding.ts';
 
 /**
  * The collations of a Solr spellcheck answer, as SolrJ's
