@@ -167,6 +167,8 @@ describe('java-compat', () => {
     expect(NODE.has('java-strings')).toBe(false);
     expect(Object.keys(real)).toContain('java-json');
     expect(NODE.has('java-json')).toBe(false);
+    expect(Object.keys(real)).toContain('java-numbers');
+    expect(NODE.has('java-numbers')).toBe(false);
     for (const name of NODE) expect(Object.keys(real)).toContain(name);
     expect(violations(real)).toEqual([]);
   });
