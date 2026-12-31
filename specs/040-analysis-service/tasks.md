@@ -1505,7 +1505,7 @@ answering 501 first.
               Every recorded projection request (tools/analysis-types/recorded) carries
               `page` and `pageSize`, so comparing the operations against the recordings waits
               on this part. **Also owed here** (the periodic review of 31 Dec 2026, c,
-              #REVIEW_PR). (1) `spring.ts`'s private `trimAll` and `hasText` go, by
+              #1570). (1) `spring.ts`'s private `trimAll` and `hasText` go, by
               java-compat's `javaTrimAll` once T033d has moved it, and `doubleWithDefault`
               reads through it. (2) When two requests for one input are analysed at once,
               `ResultStore.put` gives the second the first's token (written meanwhile), but
@@ -1614,7 +1614,7 @@ answering 501 first.
         `getScore` dropped; the entities-found tie dropped; curated counts read from the
         importable slot; TOTAL fixed at slot 0; the interactors share dropped; the entities
         total tie dropped; no equivalences; `discard` leaving the file.
-    - **The periodic review of 31 Dec 2026 (c, #REVIEW_PR):** a held file the folder would
+    - **The periodic review of 31 Dec 2026 (c, #1570):** a held file the folder would
       not let it read (EACCES, EIO) was still a 500 that stuck, as the review's first
       finding was for one that did not decode; `readHeld` now discards it and analyses the
       input again, as Java's `analyse` does on any failure. Seen failing: a held file made
@@ -1685,14 +1685,14 @@ answering 501 first.
     change of the clocks it answers otherwise (Europe/London, a token of 21 Mar 2026 12:00
     asked on 29 Mar 12:00: Java and this module 404, content-node 410); the shared reader
     ends that. The comparison against the fixed Java waits on T010–T015a.
-    **The periodic review of 31 Dec 2026 (c, #REVIEW_PR):** the removal put off until puts
+    **The periodic review of 31 Dec 2026 (c, #1570):** the removal put off until puts
     have answered (`tidy`, from #1568's second review) found nothing fresh and removed the
     one result larger than the bound just after its put answered, so its token was 410 at
     once; the spec of that rule raced the removal and failed a pre-push run under load.
     `makeRoom` now never removes the most recently used result. Seen failing: the spec
     waiting on `settled()` before it reads.
 - [ ] T033c [US3] **(main)** One token reader for both services, in `tools/java-compat`
-      (the periodic review of 31 Dec 2026, c, #REVIEW_PR; T033a's "owed"): content-node's
+      (the periodic review of 31 Dec 2026, c, #1570; T033a's "owed"): content-node's
       `analysis-token.ts` and analysis-node's `results.ts` each read a token
       (`tokenName`, `shouldBeAlive`), and their 7-day rules disagree across a change of the
       clocks (content-node floors UTC milliseconds; Joda, and `results.ts`, count local
@@ -1706,7 +1706,7 @@ answering 501 first.
       content-node's London case (410 before). Uses `Buffer` for the canonical spelling,
       so a Node module in java-compat's boundaries spec unless written without it.
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
-      `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #REVIEW_PR):
+      `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
     `JavaNumberFormat`, `javaParseInt` (with `javaDigit`), `javaParseInteger` (with
     `javaDecode`) and `javaTrimAll` (with its `JAVA_WHITESPACE` regex) into a new
