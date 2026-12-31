@@ -155,7 +155,6 @@ describe('a caller’s wrong input', () => {
       await post('/mapping/', 'P00001', { 'content-type': 'application/json' }),
       await post('/mapping/', new Uint8Array([0x50]), {}),
       await post('/mapping/form', 'P00001'),
-      await post('/mapping/', 'P00001', { 'content-type': 'text/plain; charset=UTF-16' }),
       // 415 before the Accept's 406, as Spring matches consumes first.
       await post('/mapping/', 'P00001', { 'content-type': 'text/csv', accept: 'application/json' }),
     ]) {
@@ -277,5 +276,133 @@ describe('what the review of #1550 found', () => {
   it('writes a control character as Jackson does, upper-case', async () => {
     const answer = await post('/mapping/', 'AB\u001fCD');
     expect(answer.body).toBe('[{"identifier":"AB\\u001FCD","mapsTo":[]}]');
+  });
+});
+
+/**
+ * What the periodic review of 30 Dec 2026 found, each answered otherwise
+ * than Java (tasks.md, T032a): the Content-Type, the flags and the upload as
+ * Spring 5.3.24, Tomcat and Tika 2.0.0 read them, through java-compat, where
+ * content-node measured them (media-type.spec.ts, servlet-parameters.spec.ts,
+ * service.spec.ts's springBoolean, tika-sniff.spec.ts).
+ */
+describe('what the periodic review of 30 Dec 2026 found (T032a)', () => {
+  /** The identifiers of a mapping's answer, sorted (Java's order is its hash's, not asked here), or what else it is. */
+  const identifiers = (body: string) => {
+    const read: unknown = JSON.parse(body);
+    return Array.isArray(read)
+      ? (read as { identifier: string }[]).map((e) => e.identifier).sort()
+      : read;
+  };
+  const utf8 = Buffer.from('P00001 é', 'utf8');
+  const typed = (type: string) => post('/mapping/', utf8, { 'content-type': type });
+
+  it('reads a quoted charset, and only a parameter spelt exactly `charset`', async () => {
+    for (const type of [
+      "text/plain;charset='utf-8'",
+      // `Charset` names no charset for Spring: UTF-8, whatever it says.
+      'text/plain;Charset=ISO-8859-1',
+      'text/plain;Charset=bogus',
+    ]) {
+      const answer = await typed(type);
+      expect([type, answer.status, identifiers(answer.body)]).toEqual([type, 200, ['P00001', 'é']]);
+    }
+    // The last `charset` stands, though a later `Charset` replaces it among the parameters.
+    const replaced = await typed('text/plain;charset=ISO-8859-1;Charset=UTF-8');
+    expect(identifiers(replaced.body)).toEqual(['P00001', 'Ã©']);
+  });
+
+  it('is Spring’s 415 for a parameter MediaType refuses', async () => {
+    for (const parameter of ['foo=', 'x=a b', 'q=2']) {
+      const answer = await post('/mapping/', 'P00001', {
+        'content-type': `text/plain;${parameter}`,
+      });
+      expect([parameter, answer.status]).toEqual([parameter, 415]);
+      expect(springBody(answer.body)).toMatchObject({ status: 415 });
+    }
+  });
+
+  it('reads a flag as Spring’s editor does, and drops a malformed pair as Tomcat does', async () => {
+    const yes = await post('/mapping/?interactors=ye%C5%BF', 'Q99999');
+    expect(JSON.parse(yes.body)).toEqual([
+      {
+        identifier: 'Q99999',
+        mapsTo: [
+          {
+            resource: 'UNIPROT',
+            identifier: 'Q99999',
+            interactsWith: [{ resource: 'UNIPROT', identifier: 'P00001' }],
+          },
+        ],
+      },
+    ]);
+    for (const query of ['?interactors=fal%C5%BFe', '?interactors=%zz']) {
+      const answer = await post(`/mapping/${query}`, 'Q99999');
+      expect([query, answer.status, answer.body]).toEqual([
+        query,
+        200,
+        JSON.stringify([entity('Q99999')]),
+      ]);
+    }
+  });
+
+  it('reads a charset the JDK has, node’s own 415 where it cannot show it reads as Java', async () => {
+    // Read as the JDK's UTF-16 reads it: big-endian, with no byte-order mark.
+    const utf16 = await post('/mapping/', 'P00001', {
+      'content-type': 'text/plain;charset=UTF-16',
+    });
+    expect([utf16.status, identifiers(utf16.body)]).toEqual([200, ['倰〰〱']]);
+    // GBK's 84 cut short at the end (documentation/declared-differences.md, multi-byte charsets).
+    const gbk = await post('/mapping/', Buffer.from([0x50, 0x84]), {
+      'content-type': 'text/plain;charset=GBK',
+    });
+    expect([gbk.status, gbk.body]).toEqual([
+      415,
+      envelope(415, 'Unsupported Media Type', ['This service cannot read a body in GBK']),
+    ]);
+  });
+
+  it('reads an upload’s flags in their parts’ charsets, as Spring’s resolver does', async () => {
+    const parts = (flag: Buffer, type: string) =>
+      Buffer.concat([
+        Buffer.from(
+          `--b\r\nContent-Disposition: form-data; name="interactors"\r\nContent-Type: ${type}\r\n\r\n`
+        ),
+        flag,
+        Buffer.from(
+          '\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="f.txt"\r\n\r\nQ99999\r\n--b--\r\n'
+        ),
+      ]);
+    const send = (flag: Buffer, type: string) =>
+      post('/mapping/form', parts(flag, type), {
+        'content-type': 'multipart/form-data; boundary=b',
+      });
+    // UTF-16 "on": read in the part's charset, so true.
+    const on = await send(Buffer.from([0, 0x6f, 0, 0x6e]), 'text/plain; charset=UTF-16');
+    expect(identifiers(on.body)).toEqual(['Q99999']);
+    expect(on.body).toContain('interactsWith');
+    const gbk = await send(Buffer.from([0x84]), 'text/plain; charset=GBK');
+    expect([gbk.status, gbk.body]).toEqual([
+      415,
+      envelope(415, 'Unsupported Media Type', ['This service cannot read a form field in GBK']),
+    ]);
+    // A part's type MediaType refuses: Java's resolver throws (its 500); here Spring's 400, declared.
+    const refused = await send(Buffer.from('true'), 'text/plain; foo=');
+    expect(refused.status).toBe(400);
+    expect(springBody(refused.body)).toMatchObject({ status: 400, error: 'Bad Request' });
+  });
+
+  it('is Java’s 415 for an uploaded file Tika does not call text', async () => {
+    const form = new FormData();
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('\nP00001\n'),
+    ]);
+    form.append('file', new Blob([png], { type: 'image/png' }), 'ids.png');
+    const answer = await post('/mapping/form', form, {});
+    expect([answer.status, answer.body]).toEqual([
+      415,
+      envelope(415, 'Unsupported Media Type', []),
+    ]);
   });
 });

@@ -568,8 +568,8 @@ export function readMultipart(
 
 /** A form as Spring's DefaultMultipartHttpServletRequest has it, for the upload: what the controller asks for. */
 interface MultipartForm {
-  /** The `name` fields' values, in order, each decoded in its part's charset. */
-  names: string[];
+  /** The values of the fields asked for, by name, each in order and decoded in its part's charset. */
+  fields: Map<string, string[]>;
   /** The first file of the `file` field (getFile("file")): its name as getFileName gives it, its content's place. */
   file: { fileName: string; start: number; end: number } | null;
 }
@@ -585,13 +585,14 @@ export type FormRead =
  * has text (MediaType's, so a type MediaType refuses throws its
  * InvalidMediaTypeException, an IllegalArgumentException), else UTF-8.
  * `unreadable` (node's own) where a part's encoded field or file name, or
- * a `name` field, is in a charset this cannot read as Java does (readerFor:
+ * a field asked for (`fields`: content-node's `name`, the analysis
+ * service's flags), is in a charset this cannot read as Java does (readerFor:
  * a multi-byte charset with bytes past ASCII), once Java's verdict is known
  * to be none of the others; or where the boundary's encoded word is, which
  * the walk cannot go on without.
  */
-export function readForm(body: Buffer, contentType: string): FormRead {
-  const form: MultipartForm = { names: [], file: null };
+export function readForm(body: Buffer, contentType: string, fields: readonly string[]): FormRead {
+  const form: MultipartForm = { fields: new Map(), file: null };
   let refused: JavaThrown | undefined;
   const inNames: Unreadable = {};
   let unreadable: string | undefined;
@@ -622,10 +623,14 @@ export function readForm(body: Buffer, contentType: string): FormRead {
           const named = givenParameters(type, type.indexOf(';')).get('charset');
           if (named !== undefined) charset = javaCharsetName(unquoted(named)) ?? charset;
         }
-        if (part.field !== 'name') return;
+        if (!fields.includes(part.field)) return;
         const value = javaDecode(body.subarray(part.start, part.end), charset);
         if (value == null) unreadable ??= charset;
-        else form.names.push(value);
+        else {
+          const values = form.fields.get(part.field);
+          if (values) values.push(value);
+          else form.fields.set(part.field, [value]);
+        }
       },
       inNames
     );

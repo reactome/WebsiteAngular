@@ -33,7 +33,7 @@ export function nodeView(
   body: Buffer
 ): ProbeView | 'unreadable' {
   const multipart = type.toLowerCase().startsWith('multipart/');
-  const read = readForm(body, type);
+  const read = readForm(body, type, ['name']);
   if ('unreadable' in read) return 'unreadable';
   if ('failure' in read)
     return {
@@ -55,7 +55,7 @@ export function nodeView(
     )
     .filter(([key]) => key === 'name')
     .map(([, value]) => value ?? '');
-  const names = [...read.form.names, ...fromQuery];
+  const names = [...(read.form.fields.get('name') ?? []), ...fromQuery];
   const { file } = read.form;
   let fileView: ProbeView['file'] = null;
   if (file) {

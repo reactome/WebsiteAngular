@@ -52,7 +52,7 @@ describe('a multipart body, as the Java service’s multipart resolver reads it'
     const named = (label: string) => {
       const found = recorded.cases.find((c) => c.label === label);
       if (!found) throw new Error(`no case ${label}`);
-      return readForm(Buffer.from(found.body, 'base64'), found.type);
+      return readForm(Buffer.from(found.body, 'base64'), found.type, ['name']);
     };
     expect(named('node refuses: file names in two charsets it cannot read')).toEqual({
       unreadable: 'x-Johab',
@@ -142,7 +142,7 @@ describe('a crafted body of 50 MB, the most an upload may be', () => {
   it.each(bodies)('reads %s in time linear in its size', (_, type, make) => {
     const body = make();
     const started = performance.now();
-    const read = readForm(body, type);
+    const read = readForm(body, type, ['name']);
     const took = performance.now() - started;
     expect(read).toBeDefined();
     // Measured at 0.2 to 8 s on the development host; a reading quadratic in

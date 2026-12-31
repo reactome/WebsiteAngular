@@ -1206,6 +1206,7 @@ answering 501 first.
   - **Owed by T032a:** Apache Tika's judgement of an uploaded file. Java refuses a file it
     does not call text (415); here such a file is parsed and mapped (200). T032a moves
     content-node's reader and Tika port into java-compat and makes `body.ts` use them.
+    Done by T032a (#1565).
   - **For the owner:** the brief's "isoform expansion, P04637-2 to P04637" is not what Java
     does (above).
 - [x] T032 [US3] (#1552) The analysis core, its statistics and the worker pool:
@@ -1354,8 +1355,8 @@ answering 501 first.
     (23,760 pathways, 122,812 entities, 15,000 reactions), one thread, median of 7: 330
     identifiers 13 ms, 2,200 identifiers 61 ms, 6,374 identifiers 152 ms. Release 99's own
     numbers are T046's.
-- [ ] T032a [US3] **(main)** One upload reader for both services: content-node's
-      `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
+- [x] T032a [US3] **(main)** (#1562, #1565) One upload reader for both services:
+      content-node's `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
       from their sources) and `tika-sniff.ts` (Tika 2.0.0's DefaultDetector, with its
       `tika-magic.json`), and what they import from content-node's `body.ts` and
       `java-text.ts`, move into `tools/java-compat/`, a move `scripts/check-move.mjs`
@@ -1413,6 +1414,20 @@ answering 501 first.
     or US-ASCII narrows to what content-node's multi-byte row declares, and its row says
     so. `spring.ts`'s `acceptable` has no shared counterpart: content-node's negotiation
     stays in content-node's `spring.ts`, and what it leaves is T043's.
+  - **The `v100` half, done in #1565 (31 Dec 2026).** Every copy listed above is gone:
+    the server judges `consumes` by `consumesProblem`, `body.ts` reads text through
+    `plainText` (so `readerFor`, every charset Java has) and uploads through `readForm`,
+    the flags go through `servletParameters` and `springBoolean` (`spring.ts`'s
+    `booleanWithDefault` keeps the default and `null` for a blank flag), and the envelope
+    through `java-json.ts`. A `mapping/form` file Tika does not call `text/plain` is
+    Java's 415 (`AnalysisHelper.isAcceptedContentType` takes only `text/plain`, where the
+    interactors' takes `text/csv` too; no Tika 2.0.0 magic names `text/csv`, so the two
+    agree). `readForm` now takes the fields it decodes (content-node's `name`, the
+    flags). Seen failing on `v100`'s code, each case in `mapping-endpoints.spec.ts`: the
+    three charsets, the three parameters, `yeſ`, `falſe`, `%zz`,
+    `charset=ISO-8859-1;Charset=UTF-8`, and the binary upload (200 there). The charset
+    row in `documentation/declared-differences.md` narrows to content-node's multi-byte
+    rule; a new row declares an upload whose reading throws (Java's 500) as Spring's 400.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
