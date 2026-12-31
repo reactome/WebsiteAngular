@@ -392,6 +392,31 @@ describe('what the periodic review of 30 Dec 2026 found (T032a)', () => {
     expect(springBody(refused.body)).toMatchObject({ status: 400, error: 'Bad Request' });
   });
 
+  it('is Spring’s 400 for a missing file before node’s own 415 for a field it cannot read', async () => {
+    // Java decodes the field, then finds no `file` part: MissingServletRequestPartException.
+    const body = Buffer.concat([
+      Buffer.from(
+        '--b\r\nContent-Disposition: form-data; name="interactors"\r\nContent-Type: text/plain; charset=GBK\r\n\r\n'
+      ),
+      Buffer.from([0x84]),
+      Buffer.from('\r\n--b--\r\n'),
+    ]);
+    const answer = await post('/mapping/form', body, {
+      'content-type': 'multipart/form-data; boundary=b',
+    });
+    expect(answer.status).toBe(400);
+    expect(springBody(answer.body)).toMatchObject({ status: 400, error: 'Bad Request' });
+  });
+
+  it('takes an upload’s field before the query’s value, as Spring does', async () => {
+    const answer = await post(
+      '/mapping/form?interactors=true',
+      upload('Q99999', { interactors: 'false' }),
+      {}
+    );
+    expect([answer.status, answer.body]).toEqual([200, JSON.stringify([entity('Q99999')])]);
+  });
+
   it('is Java’s 415 for an uploaded file Tika does not call text', async () => {
     const form = new FormData();
     const png = Buffer.concat([

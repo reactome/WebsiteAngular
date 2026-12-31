@@ -1428,6 +1428,11 @@ answering 501 first.
     `charset=ISO-8859-1;Charset=UTF-8`, and the binary upload (200 there). The charset
     row in `documentation/declared-differences.md` narrows to content-node's multi-byte
     rule; a new row declares an upload whose reading throws (Java's 500) as Spring's 400.
+  - **Owed on `main`:** java-compat's `readForm` takes the fields to decode and gives
+    them as `fields: Map` (in place of `names`), and a node refusal of a charset carries
+    the form as far as it was read (so a missing `file` is Spring's 400 first, #1565's
+    review). The same change, with content-node's caller edits, is owed on `main` so the
+    next main→`v100` sync merges cleanly (its PR number goes in at that sync).
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's

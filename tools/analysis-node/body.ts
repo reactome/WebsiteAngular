@@ -91,11 +91,16 @@ const FIELDS = ['interactors', 'importableOnly'];
 /**
  * An upload as the controller has it: its first `file` part (null if
  * none) and the flags' fields; or, node's own, the charset of a field or
- * an encoded name this cannot read as Java does.
+ * an encoded name this cannot read as Java does, with the file as far as
+ * the walk found it (undefined where the boundary's encoded word stopped it).
  */
 export type Form =
-  | { readonly file: Buffer | null; readonly fields: ReadonlyMap<string, readonly string[]> }
-  | { readonly unreadable: string };
+  | {
+      readonly file: Buffer | null;
+      readonly fields: ReadonlyMap<string, readonly string[]>;
+      readonly unreadable?: undefined;
+    }
+  | { readonly file: Buffer | null | undefined; readonly unreadable: string };
 
 /** Each request's upload, read once: by the server before any check, then by the handler. */
 const forms = new WeakMap<Request, Form | Answer>();
@@ -115,17 +120,16 @@ export function readForm(request: Request): Form | Answer {
   if (known) return known;
   const body = bytesOf(request);
   const read = readMultipartForm(body, request.get?.('content-type') ?? '', FIELDS);
+  const found = 'form' in read ? read.form : undefined;
+  const file = found && (found.file ? body.subarray(found.file.start, found.file.end) : null);
   const form: Form | Answer =
     'failure' in read
       ? analysisError(400, [multipartFailureMessage(read.failure)])
       : 'thrown' in read
         ? springError(request, 400)
         : 'unreadable' in read
-          ? read
-          : {
-              file: read.form.file ? body.subarray(read.form.file.start, read.form.file.end) : null,
-              fields: read.form.fields,
-            };
+          ? { file, unreadable: read.unreadable }
+          : { file: file ?? null, fields: read.form.fields };
   forms.set(request, form);
   return form;
 }

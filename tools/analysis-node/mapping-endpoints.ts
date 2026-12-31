@@ -104,9 +104,10 @@ const fromUpload =
   (request: Request, data: AnalysisData): Answer => {
     const form = readForm(request);
     if ('status' in form) return form;
-    if ('unreadable' in form) return unreadableForm(form.unreadable);
+    // Java decodes every field, then asks for the file: its 400 before node's own 415.
+    if (form.file === null) return springError(request, 400);
+    if (form.unreadable !== undefined) return unreadableForm(form.unreadable);
     const { file } = form;
-    if (file === null) return springError(request, 400);
     const options = flags(request, form.fields);
     if ('status' in options) return options;
     if (!acceptedFile(file)) return analysisError(415, []);

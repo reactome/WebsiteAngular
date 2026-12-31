@@ -574,9 +574,17 @@ interface MultipartForm {
   file: { fileName: string; start: number; end: number } | null;
 }
 
-/** What readForm gives: the form, or why Java has none, or node's own refusal (`unreadable`, a charset). */
+/**
+ * What readForm gives: the form, or why Java has none, or node's own
+ * refusal (`unreadable`, a charset), with the form as far as it was read
+ * once the walk ended (not where the boundary's encoded word stopped it):
+ * its `file`, which Java asks for before any field's value.
+ */
 export type FormRead =
-  { form: MultipartForm } | { failure: string } | { thrown: JavaThrown } | { unreadable: string };
+  | { form: MultipartForm }
+  | { failure: string }
+  | { thrown: JavaThrown }
+  | { unreadable: string; form?: MultipartForm };
 
 /**
  * The body read as CommonsMultipartResolver.resolveMultipart reads it: the
@@ -641,7 +649,7 @@ export function readForm(body: Buffer, contentType: string, fields: readonly str
   if (!('read' in verdict)) return verdict;
   if (refused) return { thrown: refused };
   unreadable = inNames.charset ?? unreadable;
-  return unreadable === undefined ? { form } : { unreadable };
+  return unreadable === undefined ? { form } : { unreadable, form };
 }
 
 /**
