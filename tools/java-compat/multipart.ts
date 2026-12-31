@@ -576,9 +576,10 @@ interface MultipartForm {
 
 /**
  * What readForm gives: the form, or why Java has none, or node's own
- * refusal (`unreadable`, a charset), with the form as far as it was read
- * once the walk ended (not where the boundary's encoded word stopped it):
- * its `file`, which Java asks for before any field's value.
+ * refusal (`unreadable`, a charset), with the form the walk found (not where
+ * the boundary's encoded word stopped it). Under `unreadable` only its `file`
+ * is to be trusted, which Java asks for before any field's value: `fields`
+ * leaves out each value it could not read.
  */
 export type FormRead =
   | { form: MultipartForm }
