@@ -36,8 +36,9 @@
  *   written or read are removed until it no longer does; the one just written
  *   is never removed to make room, nor any other whose put has not yet
  *   answered, so writes at once may hold the folder past its bound until the
- *   last of them has answered, when what is past it is removed. The bound is
- *   applied when the store opens, too. Java's checker (reactome-utils 1.1.5,
+ *   last of them has answered, when what is past it is removed. The most
+ *   recently used is never removed, so one result larger than the bound is
+ *   held on its own. The bound is applied when the store opens, too. Java's checker (reactome-utils 1.1.5,
  *   LruFolderContentChecker, as analysis-service's WebConfig sets it: 2.5 GB,
  *   500 MB below it, every 10 s) removes, least recently accessed first, only
  *   files not accessed for a week, so a week's busy traffic grows its folder
@@ -399,12 +400,14 @@ export class ResultStore {
 
   /**
    * Removes the least recently used results, never one whose put has not
-   * answered, until the store is within its bound.
+   * answered nor the most recently used, until the store is within its
+   * bound. The last is what keeps a result larger than the bound on its own
+   * once its put has answered, when the put-off removal (tidy) runs.
    */
   private async makeRoom() {
     const gone: string[] = [];
     for (const [name, entry] of this.held) {
-      if (this.total <= this.maxBytes) break;
+      if (this.total <= this.maxBytes || this.held.size <= 1) break;
       if (this.fresh.has(name)) continue;
       this.forget(name);
       gone.push(fileOf(name, entry.key));

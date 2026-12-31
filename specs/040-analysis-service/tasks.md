@@ -1685,6 +1685,12 @@ answering 501 first.
     change of the clocks it answers otherwise (Europe/London, a token of 21 Mar 2026 12:00
     asked on 29 Mar 12:00: Java and this module 404, content-node 410); the shared reader
     ends that. The comparison against the fixed Java waits on T010–T015a.
+    **The periodic review of 31 Dec 2026 (c, #REVIEW_PR):** the removal put off until puts
+    have answered (`tidy`, from #1568's second review) found nothing fresh and removed the
+    one result larger than the bound just after its put answered, so its token was 410 at
+    once; the spec of that rule raced the removal and failed a pre-push run under load.
+    `makeRoom` now never removes the most recently used result. Seen failing: the spec
+    waiting on `settled()` before it reads.
 - [ ] T033c [US3] **(main)** One token reader for both services, in `tools/java-compat`
       (the periodic review of 31 Dec 2026, c, #REVIEW_PR; T033a's "owed"): content-node's
       `analysis-token.ts` and analysis-node's `results.ts` each read a token
