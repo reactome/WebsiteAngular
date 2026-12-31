@@ -1063,7 +1063,7 @@ answering 501 first.
       reads "Ã©" where content-node reads "é"), and the produced `Content-Type`
       (`spring.ts`'s `stringContentType`: for an Accept of
       `charset=ISO-8859-1;Charset=UTF-16` the header differs, the body bytes do not). Both
-      read through `givenParameters` (T030a), to be exported; each seen failing first. Rare;
+      read through `givenParameters` (T030a), exported for them; each seen failing first. Rare;
       before or with T032a's move, which takes `multipart.ts`.
   - Done in #1561, on `main` (31 Dec 2026). `givenParameters` is exported; a form part's
     charset and an Accept part's charset (kept per negotiated type, so a type Spring
@@ -1399,6 +1399,18 @@ answering 501 first.
     case in `check-move.spec.ts`). java-compat's boundaries spec names its nine Node
     modules. Still owed: the `v100` half, analysis-node's `body.ts` reading through them,
     Tika's 415 and the seen-failing cases above.
+  - **What the `v100` half replaces** (the periodic review of 31 Dec 2026, b): every copy
+    in `tools/analysis-node` of what java-compat now holds. In `spring.ts`: `contentType`
+    (by `mediaType`), `charsetOf` with its `CHARSET_NAMES` and `JavaCharset`, three of the
+    JDK's charsets by hand (by `javaCharset`), `consumable` (by `consumesProblem`) and
+    `booleanParameter` (by `springBoolean`). In `body.ts`: `READERS` and `textBody` (by
+    `plainText` and `readerFor`), and the upload reader, `parseForm` with its `headers`,
+    `disposition` and constants (by `readForm`, then `acceptedUpload`). In
+    `mapping-endpoints.ts`: `queryValues` (by `servletParameters`). In `answers.ts`: the
+    private `javaJson` (by `java-json.ts`). Read through `java-charsets.ts`, the declared
+    difference for a charset other than UTF-8, ISO-8859-1 or US-ASCII narrows to what
+    content-node's multi-byte row declares, and its row says so. `spring.ts`'s `acceptable` has no shared counterpart: content-node's
+    negotiation stays in content-node's `spring.ts`, and what it leaves is T043's.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1468,7 +1480,14 @@ answering 501 first.
       T023's section:
   - numbers to about 1e-13, not bit for bit (with the measured maximum);
   - tie order;
-  - tokens lost on a fallback switch (research R11).
+  - tokens lost on a fallback switch (research R11);
+  - what analysis-node's `spring.ts` leaves to this task, measured on the AnalysisService
+    first, then matched or declared: a quality Spring cannot parse, the Whitelabel page for
+    a browser's Accept, and the type a `text/plain` answer is written under when the
+    Accept names a charset. content-node writes that type as Spring did on the
+    ContentService (`stringContentType`, with T030b's rule for `charset` and `Charset`);
+    analysis-node's `text()` always writes `text/plain;charset=UTF-8` (the periodic review
+    of 31 Dec 2026, b).
 
   Number notation is not a row: T033 requires Java's. Status "spec only". The
   register's spec passes.
@@ -1713,7 +1732,10 @@ decision with its date and reasons.
       pull request, and recorded in `documentation/reviews/`.
 - [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
       `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
-      2026, A-L2); `main`'s inline walk lacks that review's rules until then.
+      2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1563,
+      `main`'s head is the two branches' merge base, and both versions hold the same nine
+      Node modules (T032a), so git takes `v100`'s without a conflict. The check stays: a
+      change to the file on `main` before the merge makes it a conflict again.
 - [ ] T054 [user] Release100's release notes and a news story: the analysis numbers
       change (#1492's FDRs, interactor p-values, very small p-values), with the counts
       from T008 and T022, so reactome2py and ReactomeGSA users know why. They say too
@@ -1752,9 +1774,11 @@ decision with its date and reasons.
   - T030a on `main` any time, once the owner says yes; it does not wait for the `v100`
     merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
     Done (#1555).
-  - T030b on `main`, before or with T032a's move, which takes `multipart.ts`.
-  - T029a, then T029b, both before `v100` is merged into `main` (T029b's record); T053a at
-    that merge.
+  - T030b on `main`, before or with T032a's move, which takes `multipart.ts`. Done
+    (#1561), and the move after it (#1562, in `v100` by #1563); T032a's `v100` half is
+    left.
+  - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
+    (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
   its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
   Release100.

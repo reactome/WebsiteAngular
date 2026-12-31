@@ -345,6 +345,26 @@ export function answer() {
     expect(key.status).toBe(1);
   });
 
+  it('refuses text given a directory in front of it, or one taken away, unless it names a file', () => {
+    // The periodic review of 31 Dec 2026 (b): `x/EUC-KR` ends in `/EUC-KR`, and
+    // passed as repathed.
+    for (const [from, to] of [
+      ["const VALUE = 'EUC-KR';", "const VALUE = 'x/EUC-KR';"],
+      ["const VALUE = 'Not found';", "const VALUE = 'a/Not found';"],
+      ["const VALUE = 'text/plain';", "const VALUE = 'plain';"],
+      ["const VALUE = 'R-HSA-1.2';", "const VALUE = 'x/R-HSA-1.2';"],
+      ["const VALUE = 'x.json';", "const VALUE = 'Not found: x/x.json';"],
+    ]) {
+      const { status, output } = edited(from, to);
+      expect(output, to).toContain('rebound: VALUE, used by answer in tool.ts');
+      expect(status, to).toBe(1);
+    }
+    // A file's path still is one, with a leading `./` or not.
+    const file = edited("const VALUE = './x.json';", "const VALUE = '../java-compat/x.json';");
+    expect(file.output).toContain('0 rebound; 1 repathed');
+    expect(file.status).toBe(0);
+  });
+
   it('refuses a directive comment added, which tells a tool to look away', () => {
     const { status, output } = edited('const VALUE = 1;', '// @ts-ignore\nconst VALUE = 1;');
     expect(output).toContain('rebound: VALUE, used by answer in tool.ts');

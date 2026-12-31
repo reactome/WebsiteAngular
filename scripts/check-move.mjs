@@ -24,8 +24,9 @@
  * Two more are reported without failing, each on a line of its own so a
  * reviewer reads it:
  *  - repathed: a rebound whose two declarations, token by token, differ only
- *    in string literals that end in the same path (`x.json` and
- *    `../java-compat/x.json`) and in comments -- a tool's path to a data
+ *    in string literals that name the same file (`x.json` and
+ *    `../java-compat/x.json`: no spaces, a last segment with an extension,
+ *    one ending in `/` and the other) and in comments -- a tool's path to a data
  *    file that moved with the code, or a comment naming the module's new
  *    home. Every other literal is compared exactly, and so is a comment that
  *    is a directive (`@ts-ignore`, `eslint-disable`, `prettier-ignore`,
@@ -167,12 +168,20 @@ function canonical(sf, node, asTokens = false) {
 }
 
 /**
+ * A literal's value that names a file: no spaces, and a last segment with an
+ * extension. `x/EUC-KR` ends in `/EUC-KR` without being a path to it.
+ */
+const FILE_PATH = /^\S*[^\s/]\.[A-Za-z][A-Za-z0-9]*$/;
+
+/**
  * Two literals' values that name the same file, one perhaps from further off:
- * equal once a leading `./` is set aside, or one ending in `/` and the other.
+ * equal once a leading `./` is set aside, or both files' paths and one ending
+ * in `/` and the other.
  */
 function samePath(one, other) {
   const [a, b] = [one, other].map((value) => value.replace(/^\.\//, ''));
-  return a === b || (a !== '' && b !== '' && (a.endsWith(`/${b}`) || b.endsWith(`/${a}`)));
+  if (a === b) return true;
+  return FILE_PATH.test(a) && FILE_PATH.test(b) && (a.endsWith(`/${b}`) || b.endsWith(`/${a}`));
 }
 
 /** Whether two token lists (canonical's) differ at most in paths and in comments. */

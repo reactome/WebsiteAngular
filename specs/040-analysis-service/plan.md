@@ -210,7 +210,9 @@ tools/analysis-node/                    # Story 3, on v100
 └── *.spec.ts
 
 tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
-                                        #   a browser-safe module of them that core/ may import (T025)
+                                        #   four browser-safe modules that core/ may import (T025), and
+                                        #   nine Node ones: charsets, Spring's text and Tomcat's
+                                        #   parameters, the upload reader and Tika (T032a)
 deploy/analysis-export/                 # Maven project + Dockerfile on analysis-core: its dump (n, p, k, routes,
                                         #   identifiers) for golden (T007); later the flat file (T027)
 deploy/analysis-node/Dockerfile
@@ -235,7 +237,7 @@ thing in front of both services. The Node service is a new service directory, la
 content-node is (spec 014): families, shared modules beneath them, a registry, and a
 boundaries test. Its analysis core is a directory of its own, `core/`, beneath every
 other module: it imports nothing from the service and nothing Node-only (only types
-from `projects/contract`, java-compat's browser-safe module and named browser-safe
+from `projects/contract`, java-compat's browser-safe modules and named browser-safe
 packages), so the same
 code can later run in a reader's browser (FR-029). The Java work stays in its own
 repositories. The exporter is in this repository, beside
