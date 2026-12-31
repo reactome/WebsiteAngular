@@ -182,8 +182,26 @@ describe('the Node AnalysisService and its gateway in compose', () => {
         (volume) => volume.target === '/data/analysis.flat'
       )?.source
     ).toBe('/release/analysis_v100.flat');
-    // Every other mount is read-only too: the service writes nothing yet.
-    expect(node.volumes?.filter((volume) => !volume.read_only)).toEqual([]);
+    // Every other mount is read-only too, but the results folder.
+    expect(node.volumes?.filter((volume) => !volume.read_only).map((v) => v.target)).toEqual([
+      '/tokens',
+    ]);
+  });
+
+  it('keeps its results in a volume of its own, which the image gives its user', () => {
+    const tokens = node.volumes?.find((volume) => volume.target === '/tokens');
+    expect(tokens).toMatchObject({ type: 'volume', source: 'analysis-node-tokens' });
+    expect(tokens?.source).not.toBe('analysis-java-tokens');
+    expect(node.environment?.['ANALYSIS_RESULTS_FOLDER']).toBe('/tokens');
+    expect(env(NODE_IMAGE, 'ANALYSIS_RESULTS_FOLDER')).toBe('/tokens');
+    expect(NODE_IMAGE).toMatch(/^RUN mkdir \/tokens && chown node:node \/tokens$/m);
+    // The bound unset is the service's default (settings.ts); the slot may set it.
+    expect(node.environment?.['ANALYSIS_RESULTS_BOUND']).toBe('');
+    expect(
+      config({ ANALYSIS_NODE_RESULTS_BOUND: '1000000' }).services[NODE]?.environment?.[
+        'ANALYSIS_RESULTS_BOUND'
+      ]
+    ).toBe('1000000');
   });
 
   it('is given the release only when one is set', () => {

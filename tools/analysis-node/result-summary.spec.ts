@@ -1,0 +1,357 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { resultAnswer, type ResultQuery } from './result-summary.ts';
+import type { StoredCounter, StoredPathway, StoredResult } from './stored-result.ts';
+
+/**
+ * A stored result answered as Java's `filterPathways` and `getResultSummary`
+ * answer it (spec 040 T033b), on stored results made by hand. The orders a
+ * Java HashMap gives were measured on JDK 11 by a program running
+ * `setResourceSummary`'s and `setSpeciesSummary`'s own lines over the same
+ * counts in the same order; each Double's text is JDK 11's `Double.toString`
+ * of it, measured the same way, the numbers taken from recorded answers
+ * (tools/analysis-types/recorded).
+ */
+
+/** The data file's main resources, in its order: ResourceFactory.MAIN, then AUX. */
+const RESOURCES = [
+  ['UNIPROT', false],
+  ['ENSEMBL', false],
+  ['MIRBASE', false],
+  ['CHEBI', false],
+  ['IUPHAR', false],
+  ['NCBI_NUCLEOTIDE', false],
+  ['NCBI_PROTEIN', true],
+  ['EMBL', true],
+  ['COMPOUND', true],
+  ['PUBCHEM_COMPOUND', true],
+] as const;
+const slotOf = (name: string) => 2 + RESOURCES.findIndex(([n]) => n === name);
+
+interface Counts {
+  total?: number;
+  found?: number;
+  reactions?: [total: number, found: number];
+  ratio?: number | null;
+  pValue?: number | null;
+  fdr?: number | null;
+}
+const counter = (slot: number, c: Counts = {}): StoredCounter => {
+  const [total, found] = [c.total ?? 4, c.found ?? 1];
+  const [rTotal, rFound] = c.reactions ?? [2, 1];
+  return [
+    slot,
+    total,
+    found,
+    0,
+    0,
+    total,
+    found,
+    rTotal,
+    rFound,
+    c.ratio === undefined ? 0.5 : c.ratio,
+    0.5,
+    0.25,
+    c.pValue === undefined ? 0.5 : c.pValue,
+    c.fdr === undefined ? 0.5 : c.fdr,
+  ];
+};
+
+let nextId = 1;
+/** A pathway with its two TOTALs, and a counter in each resource named. */
+function pathway(
+  options: {
+    name?: string;
+    species?: number;
+    inDisease?: boolean;
+    total?: Counts;
+    importable?: Counts;
+    resources?: Record<string, Counts>;
+  } = {}
+): StoredPathway {
+  const id = nextId++;
+  const named = Object.entries(options.resources ?? {})
+    .map(([name, c]) => counter(slotOf(name), c))
+    .sort((a, b) => a[0] - b[0]);
+  return {
+    dbId: id,
+    stId: `R-HSA-${id}`,
+    name: options.name ?? `Pathway ${id}`,
+    species: options.species ?? 0,
+    llp: false,
+    inDisease: options.inDisease ?? false,
+    counters: [
+      counter(0, options.total),
+      counter(1, options.importable ?? options.total),
+      ...named,
+    ],
+    found: [],
+    reactions: [],
+  };
+}
+
+function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): StoredResult {
+  return {
+    format: 1,
+    release: 99,
+    summary: {
+      type: 'OVERREPRESENTATION',
+      projection: true,
+      interactors: false,
+      sampleName: '',
+      text: true,
+      fileName: null,
+      includeDisease: true,
+      server: null,
+    },
+    projectTo: 48887,
+    expression: { columnNames: [], min: null, max: null },
+    warnings: [],
+    identifiers: [],
+    notFound: [],
+    resources: RESOURCES.map(([name, aux]) => ({ name, aux })),
+    species: [
+      { dbId: 48887, taxId: '9606', name: 'Homo sapiens' },
+      { dbId: 48892, taxId: '10090', name: 'Mus musculus' },
+      { dbId: 68323, taxId: '7955', name: 'Danio rerio' },
+      { dbId: 49633, taxId: '4932', name: 'Saccharomyces cerevisiae' },
+      { dbId: 170941, taxId: '5833', name: 'Plasmodium falciparum' },
+    ],
+    samples: [],
+    keyResources: [],
+    reactions: [],
+    pathways,
+    ...more,
+  };
+}
+
+const QUERY: ResultQuery = {
+  resource: 'TOTAL',
+  pValue: 1,
+  includeDisease: true,
+  min: null,
+  max: null,
+  importableOnly: false,
+  sortBy: null,
+  order: null,
+  page: null,
+  pageSize: null,
+};
+
+interface Answer {
+  pathwaysFound: number;
+  pathways: { stId: string; entities?: Record<string, unknown>; reactions?: unknown }[];
+  resourceSummary: { resource: string; pathways: number; filtered: number }[];
+  speciesSummary: { dbId: number; pathways: number; filtered: number }[];
+}
+const answer = (result: StoredResult, query: Partial<ResultQuery> = {}) =>
+  resultAnswer('T', result, { ...QUERY, ...query }).text;
+const parsed = (result: StoredResult, query: Partial<ResultQuery> = {}) =>
+  JSON.parse(answer(result, query)) as Answer;
+const ids = (a: Answer) => a.pathways.map((p) => p.stId);
+
+describe('the summaries, in a Java HashMap’s order', () => {
+  it('resourceSummary: TOTAL first, then by count, equal counts in the map’s order (not counted order)', () => {
+    // Counted UNIPROT, ENSEMBL, MIRBASE, CHEBI, IUPHAR, NCBI_NUCLEOTIDE, once each.
+    const resources = Object.fromEntries(
+      ['UNIPROT', 'ENSEMBL', 'MIRBASE', 'CHEBI', 'IUPHAR', 'NCBI_NUCLEOTIDE'].map((r) => [r, {}])
+    );
+    const a = parsed(stored([pathway({ resources })]));
+    // Measured on JDK 11: [TOTAL, IUPHAR, UNIPROT, MIRBASE, ENSEMBL, CHEBI, NCBI_NUCLEOTIDE].
+    expect(a.resourceSummary.map((r) => r.resource)).toEqual([
+      'TOTAL',
+      'IUPHAR',
+      'UNIPROT',
+      'MIRBASE',
+      'ENSEMBL',
+      'CHEBI',
+      'NCBI_NUCLEOTIDE',
+    ]);
+  });
+
+  it('sorts by count, descending, keeping the map’s order among equal counts', () => {
+    // Counted UNIPROT 1, EMBL 1, ENSEMBL 2, CHEBI 2, NCBI_PROTEIN 1, in that order.
+    const a = parsed(
+      stored([
+        pathway({ resources: { UNIPROT: {}, ENSEMBL: {}, CHEBI: {}, NCBI_PROTEIN: {}, EMBL: {} } }),
+        pathway({ resources: { ENSEMBL: {}, CHEBI: {} } }),
+      ])
+    );
+    // Measured: [ENSEMBL:2, CHEBI:2, UNIPROT:1, EMBL:1, NCBI_PROTEIN:1]
+    expect(a.resourceSummary.map((r) => [r.resource, r.pathways])).toEqual([
+      ['TOTAL', 2],
+      ['ENSEMBL', 2],
+      ['CHEBI', 2],
+      ['UNIPROT', 1],
+      ['EMBL', 1],
+      ['NCBI_PROTEIN', 1],
+    ]);
+  });
+
+  it('counts a resource only where the pathway has a p-value in it', () => {
+    const a = parsed(stored([pathway({ resources: { UNIPROT: {}, CHEBI: { pValue: null } } })]));
+    expect(a.resourceSummary.map((r) => r.resource)).toEqual(['TOTAL', 'UNIPROT']);
+  });
+
+  it('speciesSummary: by count, equal counts in the map’s order of database ids', () => {
+    const a = parsed(stored([0, 1, 2, 3, 4].map((species) => pathway({ species }))));
+    // Measured on JDK 11 (Long.hashCode): [49633, 68323, 48887, 48892, 170941].
+    expect(a.speciesSummary.map((s) => s.dbId)).toEqual([49633, 68323, 48887, 48892, 170941]);
+  });
+});
+
+describe('the numbers, as Java writes them', () => {
+  it('writes each Double as JDK 11’s Double.toString, not in JavaScript’s exponent form', () => {
+    const text = answer(
+      stored([
+        pathway({ total: { ratio: 6.073858114674441e-5, pValue: 1.1102230246251565e-16, fdr: 1 } }),
+      ])
+    );
+    expect(text).toContain('"ratio":6.073858114674441E-5');
+    expect(text).toContain('"pValue":1.1102230246251565E-16');
+    expect(text).toContain('"fdr":1.0');
+    expect(text).not.toMatch(/\de-\d/);
+    // Integers as Java's Integer, never with a point.
+    expect(text).toContain('"total":4,"found":1');
+  });
+});
+
+describe('Jackson’s order and nulls', () => {
+  it('writes the members in the recorded order, leaving out nulls', () => {
+    const text = answer(stored([pathway()]));
+    const a = JSON.parse(text) as Record<string, unknown>;
+    expect(Object.keys(a)).toEqual([
+      'summary',
+      'expression',
+      'identifiersNotFound',
+      'pathwaysFound',
+      'pathways',
+      'resourceSummary',
+      'speciesSummary',
+      'warnings',
+    ]);
+    expect(text).toContain(
+      '"summary":{"token":"T","projection":true,"interactors":false,"type":"OVERREPRESENTATION",' +
+        '"sampleName":"","text":true,"includeDisease":true},"expression":{"columnNames":[]}'
+    );
+    expect(text).toContain(
+      '"species":{"dbId":48887,"taxId":"9606","name":"Homo sapiens"},"llp":false,' +
+        '"entities":{"resource":"TOTAL","total":4,"found":1,"ratio":0.5,"pValue":0.5,"fdr":0.5,"exp":[]},' +
+        '"reactions":{"resource":"TOTAL","total":2,"found":1,"ratio":0.25},"inDisease":false}'
+    );
+  });
+});
+
+describe('filterPathways', () => {
+  const disease = pathway({ inDisease: true, total: { pValue: 0.01 } });
+  const small = pathway({
+    total: { pValue: 0.04, total: 2 },
+    resources: { UNIPROT: { pValue: 0.04 } },
+  });
+  const large = pathway({
+    total: { pValue: 0.2, total: 9 },
+    resources: { CHEBI: { pValue: 0.2 } },
+  });
+  const aux = pathway({
+    total: { pValue: 0.3 },
+    importable: { pValue: null, found: 0 },
+    resources: { EMBL: { pValue: 0.3 } },
+  });
+  const result = stored([disease, small, large, aux]);
+
+  it('keeps every pathway with a TOTAL p-value by default, sorted by it', () => {
+    const a = parsed(result);
+    expect(ids(a)).toEqual([disease, small, large, aux].map((p) => p.stId));
+    expect(a.pathwaysFound).toBe(4);
+  });
+
+  it('leaves out pathways in disease without includeDisease, the summaries counting what is kept', () => {
+    const a = parsed(result, { includeDisease: false });
+    expect(ids(a)).toEqual([small, large, aux].map((p) => p.stId));
+    expect(a.resourceSummary.find((r) => r.resource === 'TOTAL')).toMatchObject({
+      pathways: 4,
+      filtered: 3,
+    });
+    expect(a.speciesSummary[0]).toMatchObject({ pathways: 4, filtered: 3 });
+  });
+
+  it('keeps a p-value at or below pValue', () => {
+    expect(ids(parsed(result, { pValue: 0.04 }))).toEqual([disease, small].map((p) => p.stId));
+    expect(ids(parsed(result, { pValue: null }))).toHaveLength(4);
+    expect(ids(parsed(result, { pValue: Number.NaN }))).toEqual([]);
+  });
+
+  it('reads a main resource’s p-value, and the resource’s statistics', () => {
+    const a = parsed(result, { resource: 'uniprot' });
+    expect(ids(a)).toEqual([small.stId]);
+    expect(a.pathways[0]?.entities?.['resource']).toBe('UNIPROT');
+    expect(a.resourceSummary.map((r) => [r.resource, r.filtered])).toEqual([
+      ['TOTAL', 1],
+      ['UNIPROT', 1],
+      // One pathway each: the map's order (UNIPROT and EMBL share a bucket, as measured above).
+      ['EMBL', 0],
+      ['CHEBI', 0],
+    ]);
+  });
+
+  it('filters an auxiliary resource on TOTAL, as getMainResource does not name it', () => {
+    const a = parsed(result, { resource: 'EMBL' });
+    expect(a.pathwaysFound).toBe(4);
+    // PathwaySummary finds EMBL only in the pathway counting it.
+    expect(a.pathways.map((p) => p.entities === undefined)).toEqual([false, true, true, true]);
+  });
+
+  it('with importableOnly, reads the importable TOTAL and counts no auxiliary resource', () => {
+    const a = parsed(result, { importableOnly: true });
+    expect(ids(a)).toEqual([disease, small, large].map((p) => p.stId));
+    expect(a.resourceSummary.find((r) => r.resource === 'EMBL')?.filtered).toBe(0);
+  });
+
+  it('leaves out a pathway with nothing found, whatever its p-value', () => {
+    const none = pathway({ total: { pValue: 0.01, found: 0 } });
+    expect(ids(parsed(stored([none, small])))).toEqual([small.stId]);
+  });
+
+  it('keeps a size within min and max only when both are given', () => {
+    expect(ids(parsed(result, { min: 1, max: 3 }))).toEqual([small.stId]);
+    expect(ids(parsed(result, { min: 1, max: null }))).toHaveLength(4);
+  });
+});
+
+describe('getComparator and the page', () => {
+  const b = pathway({ name: 'b', total: { pValue: 0.1, reactions: [2, 2] } });
+  const a = pathway({ name: 'a', total: { pValue: 0.1, reactions: [2, 1] } });
+  const c = pathway({ name: 'C', total: { pValue: 0.05, fdr: null } });
+  const result = stored([b, a, c]);
+
+  it('sorts by the p-value, ties by reactions found as a share, descending', () => {
+    expect(ids(parsed(result))).toEqual([c, b, a].map((p) => p.stId));
+  });
+
+  it('takes sortBy in any case, an unknown one as ENTITIES_PVALUE', () => {
+    expect(ids(parsed(result, { sortBy: 'name' }))).toEqual([c, a, b].map((p) => p.stId));
+    expect(ids(parsed(result, { sortBy: 'nonsense' }))).toEqual([c, b, a].map((p) => p.stId));
+  });
+
+  it('puts a null last, and DESC reverses the comparator', () => {
+    expect(ids(parsed(result, { sortBy: 'ENTITIES_FDR' }))).toEqual([b, a, c].map((p) => p.stId));
+    expect(ids(parsed(result, { sortBy: 'name', order: 'desc' }))).toEqual(
+      [b, a, c].map((p) => p.stId)
+    );
+  });
+
+  it('keeps full ties in the stored order, ascending or descending', () => {
+    const [x, y] = [pathway({ name: 'same' }), pathway({ name: 'same' })];
+    const tied = stored([x, y]);
+    expect(ids(parsed(tied, { sortBy: 'NAME' }))).toEqual([x.stId, y.stId]);
+    expect(ids(parsed(tied, { sortBy: 'NAME', order: 'DESC' }))).toEqual([x.stId, y.stId]);
+  });
+
+  it('pages from pageSize * (page - 1), every pathway counted', () => {
+    const page = parsed(result, { page: 2, pageSize: 2 });
+    expect(ids(page)).toEqual([a.stId]);
+    expect(page.pathwaysFound).toBe(3);
+    expect(ids(parsed(result, { page: 0, pageSize: 1 }))).toHaveLength(3);
+    expect(ids(parsed(result, { page: 3, pageSize: 2 }))).toEqual([]);
+  });
+});

@@ -31,6 +31,10 @@ ENV ANALYSIS_NODE_HOST=127.0.0.1
 ENV ANALYSIS_NODE_PORT=4385
 # The data file, mounted read-only by compose; the release is compose's to give.
 ENV ANALYSIS_DATA_FILE=/data/analysis.flat
+# The results folder (spec 040 T033), the service's to write: a named volume in
+# compose, which takes this folder's owner when first mounted.
+RUN mkdir /tokens && chown node:node /tokens
+ENV ANALYSIS_RESULTS_FOLDER=/tokens
 ENV NODE_ENV=production
 
 USER node

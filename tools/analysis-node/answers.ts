@@ -8,6 +8,7 @@
  */
 import type { Answer, Request } from './endpoint.ts';
 import { acceptable } from './spring.ts';
+import { javaDouble } from '../java-compat/java-double.ts';
 import { javaJson } from '../java-compat/java-json.ts';
 import type { AnalysisError, AnalysisSpringError } from '../../projects/contract/analysis.ts';
 
@@ -21,6 +22,7 @@ const REASONS = {
   413: 'Payload Too Large',
   415: 'Unsupported Media Type',
   500: 'Internal Server Error',
+  501: 'Not Implemented',
   502: 'Bad Gateway',
   503: 'Service Unavailable',
   504: 'Gateway Timeout',
@@ -31,6 +33,61 @@ export type ErrorStatus = keyof typeof REASONS;
 export function json(value: unknown): Answer {
   return { status: 200, type: 'application/json;charset=UTF-8', body: javaJson(value) };
 }
+
+/** Text already written as JSON, for nonNullJson. */
+export class RawJson {
+  readonly text: string;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+/**
+ * One member of T for nonNullJson: a name T has, with a value of T's type for
+ * it, one left out (null or undefined), or JSON already written; and whether
+ * it is a Java Double.
+ */
+export type JsonMember<T> = {
+  [K in keyof T & string]-?: [name: K, value: T[K] | null | undefined | RawJson, double?: boolean];
+}[keyof T & string];
+
+/**
+ * A Java object as the service's NON_NULL mapper writes it (WebConfig,
+ * `spring.jackson.default-property-inclusion=non_null`): the members in
+ * order, a null left out, an empty text or list kept. A `double` member is
+ * written as Java writes a Double (JDK 11's `Double.toString`: `1.0`,
+ * `1.1102230246251565E-16`). Given the type the reader reads it as, each
+ * member's name and value are checked against it.
+ */
+export function nonNullJson<T>(members: JsonMember<T>[]): RawJson {
+  const out: string[] = [];
+  for (const [name, value, double] of members) {
+    if (value === null || value === undefined) continue;
+    const written =
+      value instanceof RawJson
+        ? value.text
+        : double && typeof value === 'number'
+          ? javaDouble(value)
+          : javaJson(value);
+    out.push(`${javaJson(name)}:${written}`);
+  }
+  return new RawJson(`{${out.join(',')}}`);
+}
+
+/** A list written as Jackson writes it, each item already written. */
+export const jsonList = (items: readonly RawJson[]) =>
+  new RawJson(`[${items.map((item) => item.text).join(',')}]`);
+
+/** A list of Java Doubles, as Jackson writes it. */
+export const doubleList = (values: readonly (number | null)[]) =>
+  new RawJson(`[${values.map((v) => (v === null ? 'null' : javaDouble(v))).join(',')}]`);
+
+/** JSON already written, as the 200 a controller returns it with. */
+export const jsonAnswer = (body: RawJson): Answer => ({
+  status: 200,
+  type: 'application/json;charset=UTF-8',
+  body: body.text,
+});
 
 /** A String a controller returns under `produces = "text/plain"`, as Spring writes it. */
 export function text(body: string): Answer {

@@ -9,6 +9,7 @@ import { loadData } from './data-state.ts';
 import type { DataState } from './data-state.ts';
 import type { Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
+import { ResultStore } from './results.ts';
 import { app, health } from './server.ts';
 
 /**
@@ -94,6 +95,30 @@ describe('/health', () => {
       ready: false,
       release: 99,
       problem: 'loading',
+    });
+  });
+
+  it('is not ready once the analysis pool is left with no worker', async () => {
+    const loaded = await loadData(FIXTURE, 99);
+    if (loaded.kind !== 'ready') throw new Error('not ready');
+    const pool = {
+      analyse: () => Promise.reject(new Error('unused')),
+      close: () => Promise.resolve(),
+      health: {
+        available: false,
+        workers: 0,
+        waiting: 0,
+        problem: 'no analysis worker could be started',
+      },
+    };
+    const results = await ResultStore.open(dir, 1);
+    state = { ...loaded, analyses: { pool, results } };
+    const { response, body } = await get('/health');
+    expect(response.status).toBe(503);
+    expect(JSON.parse(body)).toMatchObject({
+      ready: false,
+      problem: 'pool',
+      message: 'no analysis worker could be started',
     });
   });
 

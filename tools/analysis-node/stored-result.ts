@@ -1,0 +1,419 @@
+/**
+ * The stored form of an analysis's result (spec 040 T033b, data-model.md
+ * "Stored result"): what an `identifier`/`identifiers` operation keeps under
+ * its token in the results folder (results.ts), and what the token and
+ * download operations (T034, T035, T041) read back. It is
+ * analysis-core's `AnalysisStoredResult` as `AnalysisHelper.analyse` saves
+ * it -- the summary, the pathways hit with their counters, what was found in
+ * each, the identifiers not found, the expression summary and the warnings --
+ * kept as JSON, self-contained: names, species and counters are copied from
+ * the data file, so a result never depends on the file's rows.
+ *
+ * - **The summary is the first submission's.** Java's key is the text, the
+ *   projection and the interactors setting; on the same input again it reads
+ *   the stored result back and answers with *its* summary
+ *   (`ResultDataUtils.getAnalysisResult`): `includeDisease`, the file name and
+ *   `text`, and the server, are the first submission's, though the second
+ *   one's `includeDisease` still filters. The stored form keeps them, so this
+ *   service answers the same way. The sample name is the text's own header,
+ *   so the key decides it.
+ * - **The pathways** are `getUniqueHitPathways`'s: those with a TOTAL
+ *   p-value, in the projection's target species alone when projected, ordered as `PathwayNode.compareTo` orders them (the TOTAL
+ *   p-value, then `getScore` and the entities found, both descending). Java
+ *   takes them from a HashSet first, so its ties come in no fixed order; here
+ *   they keep the data file's (research R2: tie order is information).
+ * - **A counter** per slot the pathway has one in (`PathwayNodeData`'s
+ *   `combinedResult`, `importableResult` and `entitiesResult`): the totals
+ *   and ratios from the data file, the counts found, the p-value and the FDR
+ *   from the analysis. Without interactors found (T036), the entities and
+ *   interactors found is `foundTotal`'s: per main resource, its main
+ *   identifiers; summed over the main resources for the TOTALs, the
+ *   auxiliary ones left out of the importable TOTAL.
+ *
+ * A double is kept as JSON writes it, which reads back as the same double; a
+ * non-finite one as its name. Expression values per pathway are T037's.
+ */
+import type { AnalysisResult } from './core/analysis.ts';
+import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core/data.ts';
+
+/** The stored form's version: a file of any other is not read. */
+const FORMAT = 1;
+
+/** The analysis types an identifiers operation stores (Java's `AnalysisType`). */
+type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION';
+
+/** `AnalysisSummary` as Java saves it, without the token (the store gives it). */
+export interface StoredSummary {
+  readonly type: StoredType;
+  readonly projection: boolean;
+  readonly interactors: boolean;
+  /** The header's first name; null with no header. */
+  readonly sampleName: string | null;
+  /** True unless a file name was given (`TokenUtils.getAnalysisSummary`). */
+  readonly text: boolean;
+  /** The uploaded file's name, up to any `?`; null for text. */
+  readonly fileName: string | null;
+  readonly includeDisease: boolean;
+  /** `getServerName`: the protocol and host the request was made to. */
+  readonly server: string | null;
+}
+
+/**
+ * One counter slot of a pathway: the slot (`TOTAL` 0, the importable TOTAL 1,
+ * main resource r at 2 + r), then totals and counts found, ratios, the
+ * p-value and the FDR. A null is Java's null.
+ */
+export type StoredCounter = [
+  slot: number,
+  entitiesTotal: number,
+  entitiesFound: number,
+  interactorsTotal: number,
+  interactorsFound: number,
+  combinedTotal: number,
+  combinedFound: number,
+  reactionsTotal: number,
+  reactionsFound: number,
+  entitiesRatio: number | null,
+  interactorsRatio: number | null,
+  reactionsRatio: number | null,
+  pValue: number | null,
+  fdr: number | null,
+];
+
+export interface StoredPathway {
+  readonly dbId: number;
+  readonly stId: string;
+  readonly name: string;
+  /** A row of the result's `species`. */
+  readonly species: number;
+  readonly llp: boolean;
+  readonly inDisease: boolean;
+  /** The pathway's counters, by slot ascending; the two TOTALs always first. */
+  readonly counters: readonly StoredCounter[];
+  /** Triples: a submitted identifier, the key's resource (`keyResources`), a `samples` row. */
+  readonly found: readonly number[];
+  /** Pairs: a main resource, a `reactions` row. */
+  readonly reactions: readonly number[];
+}
+
+export interface StoredResult {
+  readonly format: typeof FORMAT;
+  /** The release whose data file the analysis ran on. */
+  readonly release: number;
+  readonly summary: StoredSummary;
+  /** The projection's target species' database id; null when not projected. */
+  readonly projectTo: number | null;
+  readonly expression: {
+    readonly columnNames: readonly string[];
+    readonly min: number | null;
+    readonly max: number | null;
+  };
+  readonly warnings: readonly string[];
+  /** The submitted identifiers, each once, in the parser's order. */
+  readonly identifiers: readonly string[];
+  /** Rows of `identifiers` found nowhere, in order. */
+  readonly notFound: readonly number[];
+  /** The main resources, in the data file's order: main resource r is counter slot 2 + r. */
+  readonly resources: readonly { readonly name: string; readonly aux: boolean }[];
+  readonly species: readonly {
+    readonly dbId: number;
+    readonly taxId: string;
+    readonly name: string;
+  }[];
+  /** The sample's main identifiers: a main resource, and the identifier. */
+  readonly samples: readonly (readonly [resource: number, id: string])[];
+  /** The resources the found identifiers were found by, by name. */
+  readonly keyResources: readonly string[];
+  readonly reactions: readonly (readonly [dbId: number, stId: string])[];
+  readonly pathways: readonly StoredPathway[];
+}
+
+/** What the operation knew of its submission, beyond the analysis. */
+export interface Submitted {
+  readonly identifiers: readonly string[];
+  readonly summary: StoredSummary;
+  readonly projectTo: number | null;
+  readonly columnNames: readonly string[];
+  /** Every identifier's values, for the expression summary's bounds. */
+  readonly values: readonly (readonly number[])[];
+  readonly warnings: readonly string[];
+}
+
+/** `ExpressionBoundaries`: the least and greatest value submitted, as Java's loop finds them. */
+function bounds(values: readonly (readonly number[])[]) {
+  let min: number | null = null;
+  let max: number | null = null;
+  for (const row of values)
+    for (const value of row) {
+      if (min === null || max === null) {
+        [min, max] = [value, value];
+        continue;
+      }
+      if (value < min) min = value;
+      else if (value > max) max = value;
+    }
+  return { min, max };
+}
+
+/** Java's `Double.compareTo`: NaN above everything, -0.0 below 0.0. */
+export function compareDoubles(a: number, b: number): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1;
+  if (Number.isNaN(b)) return -1;
+  return Object.is(a, b) ? 0 : Object.is(a, -0) ? -1 : 1;
+}
+
+/** Column indices of a StoredCounter. */
+export const C = {
+  slot: 0,
+  entitiesTotal: 1,
+  entitiesFound: 2,
+  interactorsTotal: 3,
+  interactorsFound: 4,
+  combinedTotal: 5,
+  combinedFound: 6,
+  reactionsTotal: 7,
+  reactionsFound: 8,
+  entitiesRatio: 9,
+  interactorsRatio: 10,
+  reactionsRatio: 11,
+  pValue: 12,
+  fdr: 13,
+} as const;
+
+const AUX_KIND = 2;
+
+/** A table's row for each key, the key added (by `add`) the first time it is asked for. */
+function rowsOf<K>(add: (key: K) => void): (key: K) => number {
+  const rows = new Map<K, number>();
+  return (key) => {
+    let row = rows.get(key);
+    if (row === undefined) {
+      row = rows.size;
+      rows.set(key, row);
+      add(key);
+    }
+    return row;
+  };
+}
+const total = (name: (typeof TOTALS)[number]) => TOTALS.indexOf(name);
+const ratio = (name: (typeof RATIOS)[number]) => RATIOS.indexOf(name);
+
+/** The stored form of one analysis over `data`. */
+export function storedResult(
+  data: AnalysisData,
+  analysis: AnalysisResult,
+  submitted: Submitted
+): StoredResult {
+  const s = data.sections;
+  const { slots, mainResources } = data;
+  const resources = Array.from({ length: mainResources }, (_, r) => ({
+    name: data.string(s['resources.name'][r] ?? 0),
+    aux: s['resources.kind'][r] === AUX_KIND,
+  }));
+
+  // Tables of what the pathways name, each entry once, in first use.
+  const species: { dbId: number; taxId: string; name: string }[] = [];
+  const keyResources: string[] = [];
+  const reactions: [number, string][] = [];
+  const speciesRow = rowsOf((own: number) =>
+    species.push({
+      dbId: s['species.dbId'][own] ?? 0,
+      taxId: data.string(s['species.taxId'][own] ?? 0),
+      name: data.string(s['species.name'][own] ?? 0),
+    })
+  );
+  const keyRow = rowsOf((key: number) =>
+    keyResources.push(data.string(s['resources.name'][key] ?? 0))
+  );
+  const reactionRow = rowsOf((reaction: number) =>
+    reactions.push([
+      s['reactions.dbId'][reaction] ?? 0,
+      data.string(s['reactions.stId'][reaction] ?? 0),
+    ])
+  );
+
+  const samples = Array.from(analysis.sampleResource, (resource, i): [number, string] => [
+    resource,
+    data.string(analysis.sampleId[i] ?? 0),
+  ]);
+
+  const pathways: StoredPathway[] = [];
+  const scores: number[] = [];
+  analysis.pathways.forEach((row, index) => {
+    const pValue = analysis.pValue[index * slots];
+    // setHitPathways: a pathway without a TOTAL p-value is not kept.
+    if (pValue === undefined || Number.isNaN(pValue)) return;
+    // getUniqueHitPathways(speciesNode): projected, only the target species' pathways (a
+    // small molecule, in every species, hits the others' too).
+    const own = s['pathways.species'][row] ?? 0;
+    if (submitted.projectTo !== null && s['species.dbId'][own] !== submitted.projectTo) return;
+    const counters: StoredCounter[] = [];
+    // foundTotal: each main resource's main identifiers, summed for the TOTALs.
+    let combined = 0;
+    let combinedImportable = 0;
+    for (let r = 0; r < mainResources; r += 1) {
+      const found = analysis.entitiesFound[index * slots + 2 + r] ?? 0;
+      combined += found;
+      if (!(resources[r]?.aux ?? false)) combinedImportable += found;
+    }
+    for (let slot = 0; slot < slots; slot += 1) {
+      const present = s['pathways.present'][row * slots + slot] ?? 0;
+      if ((present & PRESENT.counter) === 0) continue;
+      const totals = (name: (typeof TOTALS)[number]) =>
+        s['pathways.totals'][(row * slots + slot) * TOTALS.length + total(name)] ?? 0;
+      const ratioOf = (name: (typeof RATIOS)[number], bit: number) =>
+        (present & bit) === 0
+          ? null
+          : (s['pathways.ratios'][(row * slots + slot) * RATIOS.length + ratio(name)] ?? 0);
+      const at = index * slots + slot;
+      const p = analysis.pValue[at] ?? Number.NaN;
+      const q = analysis.fdr[at] ?? Number.NaN;
+      const entitiesFound = analysis.entitiesFound[at] ?? 0;
+      counters.push([
+        slot,
+        totals('entities'),
+        entitiesFound,
+        totals('interactors'),
+        0,
+        totals('entitiesAndInteractors'),
+        slot === 0 ? combined : slot === 1 ? combinedImportable : entitiesFound,
+        totals('reactions'),
+        analysis.reactionsFound[at] ?? 0,
+        ratioOf('entities', PRESENT.entities),
+        ratioOf('interactors', PRESENT.interactors),
+        ratioOf('reactions', PRESENT.reactions),
+        Number.isNaN(p) ? null : p,
+        Number.isNaN(q) ? null : q,
+      ]);
+    }
+    const foundFrom = analysis.foundOffsets[index] ?? 0;
+    const foundTo = analysis.foundOffsets[index + 1] ?? 0;
+    const found: number[] = [];
+    for (let i = foundFrom; i < foundTo; i += 3) {
+      const key = analysis.found[i + 1] ?? 0;
+      found.push(analysis.found[i] ?? 0, keyRow(key), analysis.found[i + 2] ?? 0);
+    }
+    const reactionFrom = analysis.reactionOffsets[index] ?? 0;
+    const reactionTo = analysis.reactionOffsets[index + 1] ?? 0;
+    const hit: number[] = [];
+    for (let i = reactionFrom; i < reactionTo; i += 2) {
+      const reaction = analysis.reactions[i + 1] ?? 0;
+      hit.push(analysis.reactions[i] ?? 0, reactionRow(reaction));
+    }
+    const flags = s['pathways.flags'][row] ?? 0;
+    // PathwayNodeData.getScore for the TOTAL counter: its fields set by setResultStatistics.
+    const entities = counters[0]?.[C.entitiesTotal] ?? 0;
+    const reactionTotal = counters[0]?.[C.reactionsTotal] ?? 0;
+    scores.push(
+      0.75 * ((analysis.reactionsFound[index * slots] ?? 0) / reactionTotal) +
+        0.25 * ((analysis.entitiesFound[index * slots] ?? 0) / entities)
+    );
+    pathways.push({
+      dbId: s['pathways.dbId'][row] ?? 0,
+      stId: data.string(s['pathways.stId'][row] ?? 0),
+      name: data.string(s['pathways.name'][row] ?? 0),
+      species: speciesRow(own),
+      llp: (flags & PATHWAY_FLAG.llp) !== 0,
+      inDisease: (flags & PATHWAY_FLAG.inDisease) !== 0,
+      counters,
+      found,
+      reactions: hit,
+    });
+  });
+
+  // PathwayNode.compareTo: the TOTAL p-value, then the score and the entities found, descending.
+  // Ties keep the data file's order (Array.prototype.sort is stable).
+  const pOf = (i: number) => pathways[i]?.counters[0]?.[C.pValue] ?? Number.NaN;
+  const foundOf = (i: number) => pathways[i]?.counters[0]?.[C.entitiesFound] ?? 0;
+  const order = pathways
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        compareDoubles(pOf(a), pOf(b)) ||
+        compareDoubles(scores[b] ?? 0, scores[a] ?? 0) ||
+        foundOf(b) - foundOf(a)
+    );
+
+  return {
+    format: FORMAT,
+    release: data.header.release,
+    summary: submitted.summary,
+    projectTo: submitted.projectTo,
+    expression: { columnNames: submitted.columnNames, ...bounds(submitted.values) },
+    warnings: submitted.warnings,
+    identifiers: submitted.identifiers,
+    notFound: Array.from(analysis.notFound),
+    resources,
+    species,
+    samples,
+    keyResources,
+    reactions,
+    pathways: order.flatMap((i) => pathways[i] ?? []),
+  };
+}
+
+/** The stored form's bytes: JSON, a non-finite double written as its name. */
+export function encodeStored(result: StoredResult): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify(result, (_key, value: unknown) =>
+      typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
+    )
+  );
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** The columns of a counter that hold a Double. */
+const DOUBLES = [C.entitiesRatio, C.interactorsRatio, C.reactionsRatio, C.pValue, C.fdr] as const;
+/** A double as encodeStored writes it: a number, or a non-finite one's name. */
+const double = (value: unknown): number | null | undefined =>
+  value === null || typeof value === 'number'
+    ? value
+    : value === 'NaN' || value === 'Infinity' || value === '-Infinity'
+      ? Number(value)
+      : undefined;
+const isCounter = (value: unknown): value is StoredCounter =>
+  Array.isArray(value) &&
+  value.length === C.fdr + 1 &&
+  value.every((cell: unknown, at) =>
+    at < C.entitiesRatio ? typeof cell === 'number' : double(cell) !== undefined
+  );
+const isPathway = (value: unknown): value is StoredPathway =>
+  isObject(value) &&
+  typeof value['dbId'] === 'number' &&
+  typeof value['stId'] === 'string' &&
+  Array.isArray(value['counters']) &&
+  value['counters'].every(isCounter) &&
+  Array.isArray(value['found']) &&
+  Array.isArray(value['reactions']);
+const isStored = (value: unknown): value is StoredResult =>
+  isObject(value) &&
+  value['format'] === FORMAT &&
+  isObject(value['summary']) &&
+  isObject(value['expression']) &&
+  ['warnings', 'identifiers', 'notFound', 'resources', 'species', 'samples', 'keyResources'].every(
+    (name) => Array.isArray(value[name])
+  ) &&
+  Array.isArray(value['pathways']) &&
+  value['pathways'].every(isPathway);
+
+/** A stored form read back; one of another format, or not one at all, throws. */
+export function decodeStored(bytes: Uint8Array): StoredResult {
+  const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (!isStored(value)) throw new Error('not a stored result of this service');
+  // The doubles a counter or the expression summary may hold, non-finite ones by name.
+  for (const pathway of value.pathways)
+    for (const counter of pathway.counters)
+      for (const at of DOUBLES) counter[at] = double(counter[at]) ?? null;
+  const { expression } = value;
+  return {
+    ...value,
+    expression: {
+      ...expression,
+      min: double(expression.min) ?? null,
+      max: double(expression.max) ?? null,
+    },
+  };
+}

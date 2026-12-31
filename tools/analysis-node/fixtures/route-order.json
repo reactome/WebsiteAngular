@@ -1,6 +1,7 @@
 [
   "GET /AnalysisService/database/name",
   "GET /AnalysisService/database/version",
+  "POST /AnalysisService/identifiers/projection",
   "POST /AnalysisService/mapping/",
   "POST /AnalysisService/mapping/projection",
   "POST /AnalysisService/mapping/form",

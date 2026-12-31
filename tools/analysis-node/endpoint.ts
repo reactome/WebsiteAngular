@@ -6,6 +6,8 @@
  */
 import type { Request as ExpressRequest } from 'express';
 import type { AnalysisData } from './core/data.ts';
+import type { AnalysisPool } from './pool.ts';
+import type { ResultStore } from './results.ts';
 
 /** What a handler answers: a status, and the text and headers to write with it. */
 export interface Answer {
@@ -20,11 +22,27 @@ export interface Answer {
 /** The request as handlers read it: Express's, any part of which a spec may leave out. */
 export type Request = Partial<ExpressRequest>;
 
+/** What the analyses run on: the worker pool (T032) and the results folder (T033a). */
+export interface Analyses {
+  readonly pool: Pick<AnalysisPool, 'analyse' | 'health' | 'close'>;
+  readonly results: ResultStore;
+}
+
+/**
+ * What a handler is given: the data file, and the analyses' pool and results
+ * folder, which a service started without them (a spec of a family that does
+ * not analyse) has not got.
+ */
+export interface Service {
+  readonly data: AnalysisData;
+  readonly analyses?: Analyses | undefined;
+}
+
 /**
  * A handler: run only once the data file is loaded and accepted (the server
- * answers 503 until then), with the data it holds.
+ * answers 503 until then), with the service it runs on.
  */
-type Handler = (request: Request, data: AnalysisData) => Answer | Promise<Answer>;
+type Handler = (request: Request, service: Service) => Answer | Promise<Answer>;
 
 /** One route the service answers. */
 export interface Endpoint {
