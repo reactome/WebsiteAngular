@@ -1,5 +1,5 @@
 /**
- * Write case-snapshot.json: Character.toUpperCase and toLowerCase for every
+ * Write java-compat's case-snapshot.json: Character.toUpperCase and toLowerCase for every
  * UTF-16 unit that either changes, as the content service's JVM has them --
  * what String.CASE_INSENSITIVE_ORDER compares by (java-text.ts,
  * caseInsensitive).

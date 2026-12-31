@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// The multipart reader (multipart.ts) against the Java ContentService's own
+// The multipart reader (java-compat's multipart.ts) against the Java ContentService's own
 // multipart resolver (spec 033 T024): every case in
 // fixtures/multipart-java.json, each with the verdict
 // fixtures/MultipartProbe.java gave on the deployed libraries, recorded by

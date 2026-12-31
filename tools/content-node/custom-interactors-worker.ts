@@ -11,7 +11,7 @@
  *   339 MB), which on the service's thread would hold every other request.
  * - **A multipart body read** (T024): a form upload's, or another
  *   multipart type's, read as the Java service's multipart resolver reads
- *   it (multipart.ts), which for 50 MB of crafted parts takes seconds; the
+ *   it (java-compat's multipart.ts), which for 50 MB of crafted parts takes seconds; the
  *   service's thread only hands the body over.
  * - **A custom PSICQUIC service's answers** read, clustered, scored and
  *   written as the answer's entities, one accession at a time, each on a

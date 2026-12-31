@@ -21,6 +21,22 @@
  *    is now -- a receiving module's own declaration of that name, or a
  *    global where the original had a declaration or an import.
  *
+ * Three more are reported without failing, each on a line of its own so a
+ * reviewer reads it:
+ *  - repathed: a rebound whose two declarations differ only in their string
+ *    literals and comments -- a tool's path to a data file that moved with
+ *    the code, or a comment naming the module's new home. Any other
+ *    difference stays a rebound;
+ *  - exported, unexported: a declaration whose `export` changed, moved or
+ *    not -- a private helper exported for the module it moved away from;
+ *  - replaced: a declaration a module dropped for an import of that name
+ *    from a module that declares it, a copy given up for the shared one.
+ *    Where the two differ, the line says so; the module's own uses of the
+ *    name are reported under it, not as rebound.
+ *
+ * It exits 1 on anything changed, missing, added or rebound, and 0 when all
+ * else is moved, repathed, exported or replaced.
+ *
  *   node scripts/check-move.mjs [base]        # base defaults to origin/main
  *
  * The modules read are the content service's and those of the shared module
@@ -65,16 +81,27 @@ const now = SHARED_DIRS.flatMap((dir) =>
     : []
 );
 
+/** The tokens a path is written in, which `masked` canonical text leaves out, with comments. */
+const STRING_KINDS = new Set([
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+]);
+
 /**
  * A node as a move may not change it: its tokens, literals exactly, the
  * comments inside it exactly (trailing spaces aside), and the comments
  * attached above it -- those after the last blank line before it, not a
  * module header and not the previous line's trailing comment.
  */
-function canonical(sf, node) {
+function canonical(sf, node, masked = false) {
   const text = sf.text;
   const out = [];
   const comment = (range) => {
+    // Masked: what a declaration does, its comments left out with its strings.
+    if (masked) return;
     out.push(
       text
         .slice(range.pos, range.end)
@@ -120,7 +147,7 @@ function canonical(sf, node) {
         for (const range of ts.getLeadingCommentRanges(text, child.getFullStart()) ?? [])
           comment(range);
       first = false;
-      out.push(child.getText(sf));
+      out.push(masked && STRING_KINDS.has(child.kind) ? '<string>' : child.getText(sf));
       // A comment after a token on its own line is TypeScript's "trailing"
       // comment, which the next token's leading comments leave out.
       for (const range of ts.getTrailingCommentRanges(text, child.getEnd()) ?? []) comment(range);
@@ -147,6 +174,8 @@ function arrayOf(expression) {
 function pieces(file, text) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const declarations = new Map();
+  const masked = new Map(); // key -> its texts with every string literal and comment left out
+  const exported = new Set(); // keys of declarations the module exports
   const endpoints = new Map();
   const imports = new Map(); // local name -> [specifier, imported name: a name, 'default' or '*']
   const effects = []; // specifiers imported for their side effects
@@ -163,6 +192,12 @@ function pieces(file, text) {
   const add = (map, key, node) => {
     const list = map.get(key) ?? [];
     list.push(canonical(sf, node));
+    if (map === declarations) {
+      const hidden = masked.get(key) ?? [];
+      hidden.push(canonical(sf, node, true));
+      masked.set(key, hidden);
+      if (node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) exported.add(key);
+    }
     map.set(key, list);
     const used = uses.get(key) ?? new Set();
     for (const name of namesUsed(node)) used.add(name);
@@ -259,7 +294,28 @@ function pieces(file, text) {
       );
     }
   }
-  return { declarations, endpoints, imports, effects, reexports, stars, uses, lists };
+  // `export { name }` of the module's own declaration exports it too.
+  for (const statement of sf.statements)
+    if (
+      ts.isExportDeclaration(statement) &&
+      !statement.moduleSpecifier &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    )
+      for (const element of statement.exportClause.elements)
+        exported.add((element.propertyName ?? element.name).text);
+  return {
+    declarations,
+    masked,
+    exported,
+    endpoints,
+    imports,
+    effects,
+    reexports,
+    stars,
+    uses,
+    lists,
+  };
 }
 
 /**
@@ -360,13 +416,15 @@ function spreadList(modules, file, name, seen) {
  * What a name is bound to at the top of a module: its declaration there,
  * what it imports (followed to a declaration), or a global.
  */
-function bindingOf(modules, file, name) {
+function bindingOf(modules, file, name, masked = false) {
   const module = modules.get(file);
   if (module?.declarations.has(name))
-    return `declared: ${module.declarations.get(name).join('\n')}`;
+    return `declared: ${(masked ? module.masked : module.declarations).get(name).join('\n')}`;
   if (module?.lists.has(name)) return `declared: ${listIdentity(modules, file, name)}`;
-  if (module?.imports.has(name))
-    return `imported: ${identity(modules, ...module.imports.get(name))}`;
+  if (module?.imports.has(name)) {
+    const [spec, imported] = module.imports.get(name);
+    return `imported: ${identity(modules, spec, imported, new Set(), masked)}`;
+  }
   return 'global';
 }
 
@@ -388,20 +446,20 @@ function specifier(text, file) {
  * declaration, following re-exports through this service's modules, or a
  * package's name and specifier. Undefined when it cannot be followed.
  */
-function identity(modules, spec, name, seen = new Set()) {
+function identity(modules, spec, name, seen = new Set(), masked = false) {
   if (!spec.startsWith('local:')) return `${spec}#${name}`;
   const key = `${spec}#${name}`;
   if (seen.has(key)) return undefined;
   seen.add(key);
   const module = modules.get(`${spec.slice(6)}.ts`);
   if (!module) return undefined;
-  const declared = module.declarations.get(name);
+  const declared = (masked ? module.masked : module.declarations).get(name);
   if (declared) return declared.join('\n');
   if (module.lists.has(name)) return listIdentity(modules, `${spec.slice(6)}.ts`, name);
   const again = module.reexports.get(name) ?? module.imports.get(name);
-  if (again) return identity(modules, again[0], again[1], seen);
+  if (again) return identity(modules, again[0], again[1], seen, masked);
   for (const star of module.stars) {
-    const found = identity(modules, star, name, seen);
+    const found = identity(modules, star, name, seen, masked);
     if (found) return found;
   }
   return undefined;
@@ -423,6 +481,8 @@ const moved = { declarations: 0, endpoints: 0 };
 const receivers = new Set();
 /** Where each moved declaration came from, for checking what its imports resolve to. */
 const origins = new Map(); // `${file}#${name}` now -> base file
+/** Declarations a module dropped for an import of the same name: `${file}#${name}`. */
+const replaced = new Set();
 for (const kind of ['declarations', 'endpoints']) {
   for (const [file, { [kind]: was }] of before) {
     for (const [key, texts] of was) {
@@ -433,8 +493,20 @@ for (const kind of ['declarations', 'endpoints']) {
           problems.push(`missing: ${key} (in ${file} at ${base}, nowhere now)`);
           continue;
         }
-        moved[kind] += 1;
         const same = elsewhere.filter(([, p]) => p[kind].get(key).includes(text));
+        // Not moved but given up: the module imports the name now, from a
+        // module that declares it (another text, or it would be a move).
+        const imported = kind === 'declarations' ? after.get(file)?.imports.get(key) : undefined;
+        const shared = imported && identity(after, ...imported);
+        if (!same.length && shared !== undefined) {
+          replaced.add(`${file}#${key}`);
+          problems.push(
+            `replaced: ${key} in ${file} by its import from ${imported[0].replace(/^local:/, '')}` +
+              (shared === text ? ' (the same text)' : ', whose text differs: review the two')
+          );
+          continue;
+        }
+        moved[kind] += 1;
         for (const [to] of same.length ? same : elsewhere) {
           receivers.add(to);
           origins.set(`${to}#${key}`, file);
@@ -507,9 +579,20 @@ for (const file of receivers) {
       problems.push(`rebound: ${local} in ${file} cannot be followed to a declaration (${spec})`);
       continue;
     }
-    for (const [f, was] of expected)
-      if (was !== actual)
-        problems.push(`rebound: ${local} in ${file} is not the ${local} ${f} had at ${base}`);
+    for (const [f, was] of expected) {
+      if (was === actual) continue;
+      const wasMasked = before.get(f).declarations.has(local)
+        ? before.get(f).masked.get(local).join('\n')
+        : before.get(f).imports.has(local)
+          ? identity(before, ...before.get(f).imports.get(local), new Set(), true)
+          : was;
+      const isMasked = identity(after, spec, name, new Set(), true);
+      problems.push(
+        wasMasked === isMasked
+          ? `repathed: ${local} in ${file} is the ${local} ${f} had at ${base} but for its string literals and comments`
+          : `rebound: ${local} in ${file} is not the ${local} ${f} had at ${base}`
+      );
+    }
   }
   for (const spec of now.effects)
     if (!had?.effects.includes(spec) && !originsOf.some(([, was]) => was.effects.includes(spec)))
@@ -542,16 +625,41 @@ for (const [where, from] of [...origins, ...stayed]) {
     if (was.startsWith('imported: ') && is === `declared: ${was.slice(10)}`) continue;
     if (was.startsWith('declared: ') && is === `imported: ${was.slice(10)}`) continue;
     if (kind === 'declarations' && name === key) continue; // its own name
+    // A copy given up for an import is reported once, as replaced.
+    if (to === from && replaced.has(`${from}#${name}`)) continue;
+    const repathed = bindingOf(before, from, name, true) === bindingOf(after, to, name, true);
     problems.push(
-      `rebound: ${name}, used by ${key} in ${to}, is ${is.split(':')[0]} there; in ${from} at ${base} it was ${was.split(':')[0]}${was.split(':')[0] === is.split(':')[0] ? ' as something else' : ''}`
+      repathed
+        ? `repathed: ${name}, used by ${key} in ${to}: only string literals or comments differ from its ${was.split(':')[0]} ${name} in ${from} at ${base}`
+        : `rebound: ${name}, used by ${key} in ${to}, is ${is.split(':')[0]} there; in ${from} at ${base} it was ${was.split(':')[0]}${was.split(':')[0] === is.split(':')[0] ? ' as something else' : ''}`
     );
   }
 }
 
-const count = (prefix) => problems.filter((p) => p.startsWith(prefix)).length;
+// Every declaration's `export`, where it is now against where it was: a
+// widened or narrowed module boundary is read, though it is no failure.
+for (const [where, from] of [...origins, ...stayed]) {
+  const at = where.indexOf('#');
+  const to = where.slice(0, at);
+  const key = where.slice(at + 1);
+  if (key.startsWith('(') || !before.get(from).declarations.has(key)) continue;
+  const was = before.get(from).exported.has(key);
+  const is = after.get(to).exported.has(key);
+  if (was === is) continue;
+  const place = to === from ? `in ${to}` : `now in ${to}`;
+  problems.push(
+    is
+      ? `exported: ${key} (${place}; not exported in ${from} at ${base})`
+      : `unexported: ${key} (${place}; exported in ${from} at ${base})`
+  );
+}
+
+const count = (prefix) => problems.filter((p) => p.startsWith(`${prefix}: `)).length;
 console.log(
   `moved ${moved.declarations} declarations and ${moved.endpoints} endpoints, ` +
-    `${count('changed')} changed; ${count('missing')} missing; ${count('added')} added; ${count('rebound')} rebound`
+    `${count('changed')} changed; ${count('missing')} missing; ${count('added')} added; ${count('rebound')} rebound; ` +
+    `${count('repathed')} repathed; ${count('exported') + count('unexported')} export changed; ${count('replaced')} replaced`
 );
 for (const problem of problems) console.log(`  ${problem}`);
-process.exit(problems.length ? 1 : 0);
+const FAILING = ['changed', 'missing', 'added', 'rebound'];
+process.exit(FAILING.some((prefix) => count(prefix) > 0) ? 1 : 0);

@@ -1,5 +1,5 @@
 /**
- * Write charset-snapshot.json: every charset the content service's JVM
+ * Write java-compat's charset-snapshot.json: every charset the content service's JVM
  * knows, by its name and aliases, and how it reads and writes text, as
  * measured on that JVM -- for the charset a Content-Type or Accept names
  * (body.ts: mediaType, plainText, encodeText).

@@ -1,5 +1,5 @@
 /**
- * Node's multipart reader (multipart.ts) in the terms of
+ * Node's multipart reader (java-compat's multipart.ts) in the terms of
  * fixtures/MultipartProbe.java's batch mode, for record-multipart.ts and
  * multipart.spec.ts to hold against Java's.
  */

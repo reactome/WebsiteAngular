@@ -1,10 +1,11 @@
 /**
- * Node's charset decoding (body.ts's javaDecode, java-text's javaUtf8)
+ * Node's charset decoding (java-compat's java-charsets.ts javaDecode and
+ * java-decoding.ts javaUtf8)
  * against the JDK 11 the Java ContentService runs on (spec 033 T024's fourth
  * review): fixtures/DecodeProbe.java decodes each input as `new String`
  * (a form field: javaDecode), and as commons-io's IOUtils.toString (an
  * uploaded file) and Spring's StreamUtils.copyToString (a text/plain body:
- * plainText), both through an InputStreamReader, which must agree.
+ * spring-text.ts's plainText), both through an InputStreamReader, which must agree.
  *
  *   JAVA=<a JDK 11 java> JAVAC=<javac> LIB=<the service's WEB-INF/lib> \
  *     node tools/content-node/record-decoding.ts record
@@ -167,7 +168,7 @@ const UTF16: [string, string, string][] = [
 
 /**
  * Multi-byte charsets outside the UTF family, and what Java makes of them:
- * node reads the units it and TextDecoder read alike (java-multibyte.ts)
+ * node reads the units it and TextDecoder read alike (java-compat's java-multibyte.ts)
  * and refuses the rest; ISO-2022-JP past ASCII.
  */
 const MULTI: [string, string, string][] = [
@@ -439,7 +440,7 @@ function howDiffer(r: Readings): string | undefined {
   return 'malformed, replaced otherwise';
 }
 
-/** The keys a unit list's runs hold (java-multibyte.ts). */
+/** The keys a unit list's runs hold (java-compat's java-multibyte.ts). */
 function keysOf(list: number[]): number[] {
   const keys: number[] = [];
   let key = 0;

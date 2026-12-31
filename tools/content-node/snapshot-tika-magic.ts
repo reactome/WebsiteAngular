@@ -1,8 +1,8 @@
 /**
- * Write tika-magic.json: the magics Apache Tika's MimeTypes tries, in its
+ * Write java-compat's tika-magic.json: the magics Apache Tika's MimeTypes tries, in its
  * order, as tika-core 2.0.0 holds them once it has read its own
  * tika-mimetypes.xml -- what the content service's uploads sniff a file's
- * type with (tika-sniff.ts, spec 033 T023), as the Java ContentService's
+ * type with (java-compat's tika-sniff.ts, spec 033 T023), as the Java ContentService's
  * CustomInteractorManager does.
  *
  *   JAVA=<a JDK 11 java> JAVAC=<javac> LIB=<the service's WEB-INF/lib> \

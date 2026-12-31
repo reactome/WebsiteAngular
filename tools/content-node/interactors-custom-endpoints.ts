@@ -1382,11 +1382,11 @@ function tooLargeForm(request: Request): Answer {
 
 /**
  * /upload/tuple/form: the `file` part of a multipart form, its type sniffed
- * as Java sniffs it (tika-sniff), stored under its file name as
+ * as Java sniffs it (java-compat's tika-sniff), stored under its file name as
  * CommonsMultipartFile gives it (the part after the last `/` or `\\`).
  * Spring's multipart resolver reads any multipart/* request before anything
  * is mapped (commons-fileupload's isMultipartContent): too large, the 413;
- * then the body as it reads it (multipart.ts), its 500 for one it cannot
+ * then the body as it reads it (java-compat's multipart.ts), its 500 for one it cannot
  * read; and only then the mapping's 415 for anything but multipart/form-data,
  * the `name`, the `file`. That reading is the worker's (formText), on the
  * body handed over to it: this thread looks at nothing but the headers.

@@ -1,5 +1,5 @@
 /**
- * The multipart reader (multipart.ts) against the Java ContentService's own
+ * The multipart reader (java-compat's multipart.ts) against the Java ContentService's own
  * multipart resolver (spec 033 T024): fixtures/MultipartProbe.java, run on
  * JDK 11 with the deployed service's libraries and Tomcat's servlet API,
  * reads each request as WebConfig's CommonsMultipartResolver does.

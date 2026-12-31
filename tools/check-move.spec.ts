@@ -233,3 +233,115 @@ export function serve(text: string) {
     expect(output).toContain('rebound: javaTrim');
   });
 });
+
+describe('check-move, beside a move', () => {
+  // A helper that moves to java-compat, and a tool that stays, reading a data
+  // file that moved with it (spec 040 T032a).
+  const javaTrim = `export function javaTrim(text: string) {
+  return text.trim();
+}
+`;
+  const tool = (charsets: string) => `const OUT = '${charsets}';
+function charsets(list: { table?: string }[]) {
+  return list.filter((c) => c.table).map(() => OUT);
+}
+export function record() {
+  return charsets([]);
+}
+`;
+  const base = {
+    'service.ts': javaTrim,
+    'tool.ts': tool('charsets.json'),
+  };
+  const moved = (toolText: string) => ({
+    '../java-compat/java-strings.ts': javaTrim,
+    'tool.ts': toolText,
+  });
+
+  it('reports a path to a moved file as repathed, which does not fail', () => {
+    const { status, output } = check(base, moved(tool('../java-compat/charsets.json')));
+    expect(output).toContain('0 changed; 0 missing; 0 added; 0 rebound; 1 repathed');
+    expect(output).toContain(
+      'repathed: OUT, used by charsets in tool.ts: only string literals or comments differ'
+    );
+    expect(status).toBe(0);
+  });
+
+  it('reports a comment naming the new home as repathed too', () => {
+    const { status, output } = check(
+      base,
+      moved(tool('charsets.json').replace('const OUT', '// In java-compat now.\nconst OUT'))
+    );
+    expect(output).toContain('0 rebound; 1 repathed');
+    expect(status).toBe(0);
+  });
+
+  it('still refuses as rebound a use edited beyond its strings', () => {
+    // The reviewer's mutant of #1562: a condition flipped beside the path.
+    const flipped = tool('../java-compat/charsets.json').replace('c.table', '!c.table');
+    const { status, output } = check(base, moved(flipped));
+    expect(output).toContain('1 rebound; 1 repathed');
+    expect(output).toContain('rebound: charsets, used by record in tool.ts');
+    expect(status).toBe(1);
+  });
+
+  it('reports a helper exported where it moved, which does not fail', () => {
+    const { status, output } = check(
+      {
+        'service.ts': `function helper() {
+  return 1;
+}
+export function serve() {
+  return helper();
+}
+`,
+      },
+      {
+        '../java-compat/x.ts': `export function helper() {
+  return 1;
+}
+`,
+        'server.ts': `import { helper } from '../java-compat/x.ts';
+export function serve() {
+  return helper();
+}
+`,
+      }
+    );
+    expect(output).toContain('1 export changed');
+    expect(output).toContain(
+      'exported: helper (now in ../java-compat/x.ts; not exported in service.ts'
+    );
+    expect(status).toBe(0);
+  });
+
+  it('reports a copy given up for the shared one as replaced, its uses not as rebound', () => {
+    const shared = `export function javaJson(value: unknown) {
+  return JSON.stringify(value);
+}
+`;
+    const { status, output } = check(
+      {
+        'service.ts': shared,
+        'tool.ts': `const javaJson = (value: unknown) => JSON.stringify(value);
+export function get(value: unknown) {
+  return javaJson(value);
+}
+`,
+      },
+      {
+        '../java-compat/java-json.ts': shared,
+        'tool.ts': `import { javaJson } from '../java-compat/java-json.ts';
+export function get(value: unknown) {
+  return javaJson(value);
+}
+`,
+      }
+    );
+    expect(output).toContain('0 rebound');
+    expect(output).toContain(
+      'replaced: javaJson in tool.ts by its import from ../java-compat/java-json, whose text differs'
+    );
+    expect(status).toBe(0);
+  });
+});
