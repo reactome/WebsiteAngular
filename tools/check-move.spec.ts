@@ -3,7 +3,7 @@
 // scripts/check-move.mjs, run in a throwaway repository: a service.ts on the
 // base branch, its code moved into modules in the working tree.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,11 +26,19 @@ type Files = Record<string, string>;
 
 /**
  * The script's exit code and output: `base` committed, `head` in the tree,
- * with service.ts and the base's files named in `gone` removed.
+ * with service.ts and the base's files named in `gone` removed, and then
+ * `prepare` given the service's directory. The repository is a folder inside
+ * a throwaway one, so a head file named `../../../x` is outside it.
  */
-function check(base: Files, head: Files, gone: string[] = []) {
-  const repo = mkdtempSync(path.join(tmpdir(), 'move-'));
-  repos.push(repo);
+function check(
+  base: Files,
+  head: Files,
+  gone: string[] = [],
+  prepare: (dir: string) => void = () => undefined
+) {
+  const outer = mkdtempSync(path.join(tmpdir(), 'move-'));
+  repos.push(outer);
+  const repo = path.join(outer, 'repo');
   const dir = path.join(repo, 'tools/content-node');
   mkdirSync(dir, { recursive: true });
   const put = (files: Files) => {
@@ -66,6 +74,7 @@ function check(base: Files, head: Files, gone: string[] = []) {
   // git rm takes the emptied directory with it.
   mkdirSync(dir, { recursive: true });
   put(head);
+  prepare(dir);
   const run = spawnSync(process.execPath, [SCRIPT, 'HEAD'], { cwd: repo, encoding: 'utf8' });
   return { status: run.status, output: run.stdout + run.stderr };
 }
@@ -259,11 +268,16 @@ export function record() {
     'tool.ts': tool('charsets.json'),
     'charsets.json': DATA,
   };
-  const moved = (toolText: string, data: Files = { '../java-compat/charsets.json': DATA }) =>
+  const moved = (
+    toolText: string,
+    data: Files = { '../java-compat/charsets.json': DATA },
+    prepare?: (dir: string) => void
+  ) =>
     check(
       base,
       { '../java-compat/java-strings.ts': javaTrim, 'tool.ts': toolText, ...data },
-      'charsets.json' in data ? [] : ['charsets.json']
+      'charsets.json' in data ? [] : ['charsets.json'],
+      prepare
     );
 
   it('reports a path to a moved file as repathed, which does not fail', () => {
@@ -288,6 +302,101 @@ export function record() {
     refused({ '../java-compat/charsets.json': '{"charsets":["other"]}\n' });
     // The file was copied, not moved: the old one is still there.
     refused({ 'charsets.json': DATA, '../java-compat/charsets.json': DATA });
+  });
+
+  it('refuses a path out of the repository, a link, and a link left behind', () => {
+    // #1564's second review: each passed as a file that moved, unchanged.
+    const refused = (path: string, data: Files, prepare?: (dir: string) => void) => {
+      const { status, output } = moved(tool(path), data, prepare);
+      expect(output, path).toContain('rebound: OUT, used by charsets in tool.ts');
+      expect(status, path).toBe(1);
+    };
+    // The same bytes outside the repository.
+    refused('../../../charsets.json', { '../../../charsets.json': DATA });
+    // A link at the new path, to the same bytes outside.
+    refused('../java-compat/charsets.json', { '../../../elsewhere.json': DATA }, (dir) =>
+      symlinkSync(
+        path.join(dir, '../../../elsewhere.json'),
+        path.join(dir, '../java-compat/charsets.json')
+      )
+    );
+    // A dangling link where the old file was, so the old path is not gone.
+    refused('../java-compat/charsets.json', { '../java-compat/charsets.json': DATA }, (dir) =>
+      symlinkSync('nowhere.json', path.join(dir, 'charsets.json'))
+    );
+  });
+
+  it('refuses a path with a colon, though the file moved there unchanged', () => {
+    // #1564's second review: no case held `:` alone.
+    const { status, output } = moved(tool('data:/charsets.json'), {
+      'data:/charsets.json': DATA,
+    });
+    expect(output).toContain('rebound: OUT, used by charsets in tool.ts');
+    expect(status).toBe(1);
+  });
+
+  it('refuses two files of the same bytes taken for one that moved', () => {
+    // #1564's second review: a.json and b.json, alike, both now ../java-compat/a.json.
+    const pair = (a: string, b: string) => `const A = '${a}';
+const B = '${b}';
+export function record() {
+  return [A, B];
+}
+`;
+    const { status, output } = check(
+      {
+        'service.ts': javaTrim,
+        'tool.ts': pair('a.json', 'b.json'),
+        'a.json': DATA,
+        'b.json': DATA,
+      },
+      {
+        '../java-compat/java-strings.ts': javaTrim,
+        'tool.ts': pair('../java-compat/a.json', '../java-compat/a.json'),
+        '../java-compat/a.json': DATA,
+      },
+      ['a.json', 'b.json']
+    );
+    expect(output).toContain('repathed: A, used by record in tool.ts');
+    expect(output).toContain('rebound: B, used by record in tool.ts');
+    expect(status).toBe(1);
+  });
+
+  it('reads each path from its own module, where the declaration moved to another', () => {
+    // #1564's second review: no case had the two modules in different
+    // directories. paths.ts's OUT is copied into java-compat, which the moved
+    // record imports; content-node's copy stays, so nothing is missing. The
+    // copy is a declaration no module had, so every run fails as added; what
+    // is read here is whether OUT is repathed or rebound.
+    const paths = (out: string) => `export const OUT = '${out}';\n`;
+    const record = `import { OUT } from './paths.ts';
+export function record() {
+  return [OUT];
+}
+`;
+    // Each run's base: OUT, and where its data file is.
+    const run = (was: string, out: string, data: Files) =>
+      check(
+        { 'service.ts': record, 'paths.ts': paths(was), [was]: DATA },
+        {
+          '../java-compat/record.ts': record,
+          '../java-compat/paths.ts': paths(out),
+          'paths.ts': paths(was),
+          ...data,
+        },
+        was in data ? [] : [was]
+      );
+    // The data stays: java-compat's copy reaches it from its own directory.
+    const stays = run('charsets.json', '../content-node/charsets.json', { 'charsets.json': DATA });
+    expect(stays.output).toContain('repathed: OUT in ../java-compat/record.ts');
+    expect(stays.output).toContain('0 changed; 0 missing; 1 added; 0 rebound; 2 repathed');
+    // The data moves from old/ beside the copy, so `./charsets.json` read from
+    // content-node, or `old/charsets.json` read from java-compat, is no file.
+    const goes = run('old/charsets.json', './charsets.json', {
+      '../java-compat/charsets.json': DATA,
+    });
+    expect(goes.output).toContain('repathed: OUT in ../java-compat/record.ts');
+    expect(goes.output).toContain('0 changed; 0 missing; 1 added; 0 rebound; 2 repathed');
   });
 
   it('reports a comment naming the new home as repathed too', () => {
@@ -392,6 +501,7 @@ export function answer() {
       ['java.lang', 'x/java.lang'],
       ['image/svg.xml', 'svg.xml'],
       ['./x.json', '../x.json'],
+      ['x.json', 'C:x.json'],
     ];
     for (const [from, to] of edits) {
       const { status, output } = edited(`const VALUE = '${from}';`, `const VALUE = '${to}';`);

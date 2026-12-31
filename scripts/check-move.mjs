@@ -30,12 +30,16 @@
  *    relative path to a file (no spaces, `:` or `//`, not starting with `/`,
  *    a last segment with an extension) and, each read from its declaration's
  *    module's directory, they reach the same path, or the file at the old
- *    one at the base is at the new one now, byte for byte, and not at the old
- *    one. So `x.json` and `../java-compat/x.json` are one file only if x.json
- *    moved there. A path read from elsewhere than its module's directory (the
- *    working directory, say) is judged as if read from it, so such a path
- *    edited fails, which errs safe. Every other literal is compared exactly,
- *    and so is a comment that is a directive (`@ts-ignore`, `eslint-disable`,
+ *    one at the base is at the new one now, under the same name, as a plain
+ *    file (not a link), byte for byte, with nothing left at the old one;
+ *    neither may reach outside the repository. So `x.json` and
+ *    `../java-compat/x.json` are one file only if x.json moved there. A path
+ *    read from elsewhere than its module's directory (the working directory,
+ *    say) is judged as if read from it, so such a path edited fails, which
+ *    errs safe. A moved declaration is compared as text only, so a relative
+ *    path inside it that now reaches another file (its data left behind) is
+ *    not caught here. Every other literal is compared exactly, and so is a
+ *    comment that is a directive (`@ts-ignore`, `eslint-disable`,
  *    `prettier-ignore`, `istanbul`, `c8`). Any other difference stays a
  *    rebound;
  *  - exported, unexported: a declaration whose `export` changed, moved or
@@ -62,7 +66,7 @@
  * imports what it needs; what each imported name resolves to is checked).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
@@ -205,8 +209,15 @@ function sameFile(was, is, from, to) {
     path.posix.normalize(path.posix.join(path.posix.dirname(inRepository(module)), value));
   const before = reach(from, was);
   const after = reach(to, is);
+  // Both inside the repository: `../../../x.json` reaches no file of it.
+  if ([before, after].some((file) => file === '..' || file.startsWith('../'))) return false;
   if (before === after) return true;
-  if (existsSync(before) || !existsSync(after)) return false;
+  // Moved: the same name, a plain file now (no link), nothing left at the old
+  // path (not even a dangling link), and the base's bytes. Two files alike
+  // taken for one, or a file renamed as it moves, is refused.
+  if (path.posix.basename(before) !== path.posix.basename(after)) return false;
+  if (lstatSync(before, { throwIfNoEntry: false }) !== undefined) return false;
+  if (!lstatSync(after, { throwIfNoEntry: false })?.isFile()) return false;
   return atBaseBytes(before)?.equals(readFileSync(after)) ?? false;
 }
 
