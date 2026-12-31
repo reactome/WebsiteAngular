@@ -1456,6 +1456,94 @@ answering 501 first.
   - Seen failing: a token content-node cannot read; the same input given a new token;
     the folder growing past its bound; `resourceSummary` in insertion order; numbers in
     JavaScript's exponent form (`e-16`).
+  - **Split in two** (31 Dec 2026), each a pull request:
+    - [x] **T033a** (#1568) `results.ts`: tokens, the stored results, the same input's token
+          and the folder's bound, with no operation answering through it yet.
+    - [ ] **T033b** The six operations (3–8) through T032's pool and `results.ts`: the
+          stored form of a result, `filterPathways` and `getResultSummary` (species, resource,
+          p-value, disease, size and importable-only filters, sort, order, paging), the
+          answer through T026's types with Java's number notation, field order and
+          `resourceSummary` order, the `@public` tags dropped, the settings for the folder and
+          its bound with the server's readiness, the replay's `same-input-twice`, and the
+          declared differences below. Seen failing: `resourceSummary` in insertion order;
+          numbers in JavaScript's exponent form (`e-16`); and `same-input-twice` through the
+          server.
+      - Rows for `documentation/declared-differences.md`, once an operation shows them:
+        (1) the folder always bounded: Java's checker guarantees a token at least a week
+        after its last access (its ttl, 604800000 ms; it removes only files not accessed for
+        a week, so its folder has no bound under a week's traffic), while here a token can be
+        410 within hours under load; (2) the same input's token found again after a restart,
+        where Java's in-memory map forgets it; (3) a hand-made token whose date is 13 or 15
+        digits, or 14 followed by anything, which `SimpleDateFormat.parse` reads leniently
+        (410 within 7 days) and the store reads as no date (404). No token analysis-core
+        mints has such a date.
+      - Java's key leaves out `includeDisease`, the sample name and the upload's file name
+        (`AnalysisHelper.analyse` passes the stored result back with its own summary), so
+        decide whether the stored form depends on any of them: if it does, a repeated input
+        with another of them answers the first one's.
+      - The operation reads a held result through `read()` (not `find()` alone), so a file
+        removed by hand frees its key and the input is analysed again.
+  - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
+    `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
+    `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's
+    `LruFolderContentChecker` (its bytecode, `javap`). A token is `yyyyMMddHHmmss_N` in
+    local time, Base64, URL-encoded (`%3D`); its characters never give a Base64 `+` or `/`.
+    It is read as `getName` reads it, a failure the 400 (T020's rule; today's Java 500);
+    a name not held is 410 within 7 days (`shouldBeAlive`: Joda's `Days.daysBetween`,
+    local wall-clock days, truncated), else 404. A name is looked up in the store's
+    index, never joined to a path. The key is the MD5 of the text (UTF-8; the key never
+    leaves the store, so the charset shows nowhere), the projection's target species'
+    database id (or none) and the interactors setting, kept in the file's name, so the
+    same input finds its token after a restart, where Java's in-memory map does not; one
+    input written twice at once is written once. Tokenizer's counter starts again at 1
+    with each process, so a restart within the second, or a clock set back, could mint an
+    evicted name again and give its holder another's result: here the counter is reserved
+    on disk a thousand at a time (the folder's `counter` file, written aside, synced,
+    renamed, the folder synced) before any of the block is minted, and starts past both
+    that and the highest safe counter on disk, so no name is minted twice in a folder;
+    none is minted past the largest safe integer. A counter file that is missing (or
+    empty) is none yet; a folder in its place, one that cannot be read, or one that holds
+    no counter is a refusal to open; a link is read through. One process holds a folder.
+    After each write, the least recently written or read results go until the folder is
+    within its bound, never one whose put has not answered (so one result larger than the
+    bound is kept alone); writes at once may hold the folder past it until the last of
+    them has answered, when what is past it is removed; the bound is applied when the
+    store opens too. A result's file time is the store's last use of it, by which a
+    restart orders what it finds. On opening, a link, a folder, an entry that vanishes, or
+    a file whose counter is not a safe integer is passed over, not a failure, and the
+    earlier of two files for one key is removed.
+    `results.spec.ts`: a token recorded from today's Java (`MjAyNjEwMTkxOTUyNTdfMzM%3D`,
+    `20261019195257_33`, in `tools/analysis-types/recorded/expression.json`); the corpus's
+    `token-old-not-held`, made by hand in Java's format; the replay's `recentToken`; and
+    content-node's `analysis-token.ts` reading every minted token to its name. Seen failing,
+    each from a kept copy (36 mutants): the token the bare name (content-node cannot read
+    it); the key without the projection target, or without interactors; a new token for
+    the same input; no bound; `<` for `<=` at the bound (a folder exactly at it); no move
+    on use; `find` not counting as use; always 404; 8 days; days counted in UTC (a
+    Europe/London case across the clocks' change); no guard on a write under way; no
+    guard on results whose put has not answered (#1568's review: four puts at once lost
+    three of their results before answering); the counter from 1, from the files alone,
+    or from the counter file alone (a name minted again after a restart in the second,
+    after the clock set back, and with the counter file gone); `if` for `while` and `>`
+    for `>=` in taking a counter (a block crossed with puts at once, and a store's first
+    put, each minted before it was reserved); the block counted reserved before its file
+    was written; an unsafe counter on disk counted (#1568's second review: three keys
+    given one token, and a counter of 20 digits that looped for ever); no limit at the
+    largest safe integer; any read error, an unreadable file (`EACCES`), or one holding
+    no counter (`abc`, `12abc`, `1e30`) taken for none; a folder for the counter accepted,
+    or a link refused; a write's `.tmp` left; the file time not the store's clock; `stat`
+    for `lstat` (a link followed); no `isFile` check; no catch per entry (a `.tmp` folder
+    stops the store opening); a file removed by hand not forgotten (its room still
+    counted); two files for one key both counted, or the earlier left on disk; the bound
+    not applied on opening; nothing removed once writes at once have answered (50 puts of
+    30 bytes left 750 against a bound of 100). The counter file's syncs are not tested.
+    **Owed**: one shared token reader in `tools/java-compat`, on `main` first, taking this
+    module's rule (`tokenName`, `shouldBeAlive`), since neither image can import the other's
+    module. content-node's `analysis-token.ts` differs from it today: it floors the
+    difference in UTC milliseconds where Joda counts local wall-clock days, so across a
+    change of the clocks it answers otherwise (Europe/London, a token of 21 Mar 2026 12:00
+    asked on 29 Mar 12:00: Java and this module 404, content-node 410); the shared reader
+    ends that. The comparison against the fixed Java waits on T010–T015a.
 - [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
