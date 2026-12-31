@@ -1453,6 +1453,52 @@ answering 501 first.
   - Seen failing: a token content-node cannot read; the same input given a new token;
     the folder growing past its bound; `resourceSummary` in insertion order; numbers in
     JavaScript's exponent form (`e-16`).
+  - **Split in two** (31 Dec 2026), each a pull request:
+    - [x] **T033a** (#1568) `results.ts`: tokens, the stored results, the same input's token
+          and the folder's bound, with no operation answering through it yet.
+    - [ ] **T033b** The six operations (3–8) through T032's pool and `results.ts`: the
+          stored form of a result, `filterPathways` and `getResultSummary` (species, resource,
+          p-value, disease, size and importable-only filters, sort, order, paging), the
+          answer through T026's types with Java's number notation, field order and
+          `resourceSummary` order, the `@public` tags dropped, the settings for the folder and
+          its bound with the server's readiness, the replay's `same-input-twice`, and the
+          declared differences below. Seen failing: `resourceSummary` in insertion order;
+          numbers in JavaScript's exponent form (`e-16`); and `same-input-twice` through the
+          server.
+  - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
+    `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
+    `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's
+    `LruFolderContentChecker` (its bytecode, `javap`). A token is `yyyyMMddHHmmss_N` in
+    local time, Base64, URL-encoded (`%3D`); its characters never give a Base64 `+` or `/`.
+    It is read as `getName` reads it, a failure the 400 (T020's rule; today's Java 500);
+    a name not held is 410 within 7 days (`shouldBeAlive`: Joda's `Days.daysBetween`,
+    local wall-clock days, truncated), else 404. A name is looked up in the store's
+    index, never joined to a path. The key is the MD5 of the text (UTF-8), the projection's
+    target species' database id (or none) and the interactors setting, kept in the file's
+    name, so the same input finds its token after a restart, where Java's in-memory map
+    does not; one input written twice at once is written once; a restart within the
+    second never writes over a name (Tokenizer's counter starts again at 1). After each
+    write, the least recently written or read results go until the folder is within its
+    bound, never the one just written (so one result larger than the bound is kept
+    alone); a result's file time is the store's last use of it, by which a restart orders
+    what it finds. Java's checker (2.5 GB less 500 MB, every 10 s) removes only files not
+    accessed for a week, so its folder has no bound under a week's traffic; here the bound
+    holds, and a token removed within its 7 days is the 410 the rule provides for. Both
+    differences join `declared-differences.md` with T033b, when an operation shows them.
+    `results.spec.ts`: Java's token for 1 Jan 2020 is the corpus's `token-old-not-held`,
+    and a day-old one is the replay's `recentToken`; content-node's `analysis-token.ts`
+    reads every minted token to its name and asks the service about it. Seen failing, each
+    from a kept copy (14 mutants): the token the bare name (content-node cannot read it);
+    the key without the projection target, or without interactors; a new token for the
+    same input; no bound (the folder past it); no move on use (not least recently used);
+    always 404; 8 days; days counted in UTC (a Europe/London case across the clocks'
+    change); no guard on a write under way; the counter's collision unchecked; a write's
+    `.tmp` left; the new result removed to make room; the file time not the store's clock.
+    **Owed**: content-node's `tokenName` and `shouldBeAlive` and these are one rule in
+    two copies (content-node's image cannot import analysis-node's, nor this content-node's);
+    one shared reader in `tools/java-compat`, on `main` first, would end that. Java
+    hashes the text in the JVM's default charset; UTF-8 here, for T045 to confirm against
+    the deployed service. The comparison against the fixed Java waits on T010–T015a.
 - [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
