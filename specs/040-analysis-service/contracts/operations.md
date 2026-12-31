@@ -70,16 +70,18 @@ as the fixed Java, except for the declared differences. "Task" names the
 - **Readiness and `/health`** (T029, FR-028). `/health` answers JSON: `ready`, and the
   served file's `release`, `formatVersion` and `checksum` (its header's `sha256`), 200
   when ready. Not ready (loading, or the file refused by any check in
-  [data-file.md](data-file.md), unreadable, or no file or release configured), it is 503,
-  the file's fields null, with `problem` (the refusal: `magic`, `version`, `release`,
-  `checksum`, `layout`, or `unreadable`, `settings`, `loading`) and `message`. The process
+  [data-file.md](data-file.md), unreadable, or no file or release configured; the results
+  folder, `ANALYSIS_RESULTS_FOLDER`, not set or not opened; or the analysis workers not
+  started, or none left), it is 503, the file's fields null, with `problem` (the refusal:
+  `magic`, `version`, `release`, `checksum`, `layout`, or `unreadable`, `settings`,
+  `loading`, `results`, `pool`) and `message` (T033b). The process
   stays up rather than restart into the same refusal. Until ready, every operation answers
   503 in Java's error envelope (`AnalysisError`, the message saying why) with
   `Retry-After: 10`, after Spring's 406 for an Accept it refuses. Not ready, what reaches
   no operation is answered as when ready, not 503: an `OPTIONS` of an operation's path is
   200 with `Allow`, another method 405, and a path no operation matches 404. A setting
-  given a value it cannot take (`ANALYSIS_RELEASE` or `ANALYSIS_NODE_PORT` not decimal
-  digits, or the port out of range) is `settings`, never a default taken quietly; with a
+  given a value it cannot take (`ANALYSIS_RELEASE`, `ANALYSIS_NODE_PORT` or
+  `ANALYSIS_RESULTS_BOUND` not decimal digits, or the port out of range) is `settings`, never a default taken quietly; with a
   bad port the service listens on 4385 to say so. Java has no such state (Tomcat serves
   nothing until analysis.bin is loaded); the difference joins T043's rows.
 - **What reaches no controller** (T029): a path no operation matches is Spring Boot's 404
@@ -123,6 +125,31 @@ as the fixed Java, except for the declared differences. "Task" names the
     Java answers its 500.
   - A body is read as sent, whatever its Content-Encoding, as Tomcat reads it; an upload
     is read once, and, as commons-fileupload 1.4, with no bound on its parts.
+- **The identifier and identifiers operations (3–8)** (T033b), as IdentifierController,
+  IdentifiersController and `AnalysisHelper.analyse` answer them:
+  - Spring binds the body and the parameters in the method's order (a body missing, or a
+    parameter it cannot convert, its 400); then the parser's errors (400, T030); a flag that
+    trims to nothing, which Java unboxes into its 500, is Spring's 400 (declared); a
+    `resource` that names none (after `ResourceFactory`'s upper-casing, `_` for white space
+    and equivalences, neither TOTAL nor a resource of the data file) is 400 (FR-024; the
+    message is this service's own, the fixed Java not yet having one).
+  - The same input (the text, the projection's target, the interactors setting:
+    results.ts's key) gets its held result back, read through the store, so a file removed
+    by hand is analysed again (under a new token: declared), and so is one that does not
+    decode or is another release's, which the store stops holding; otherwise the pool
+    analyses it and the store keeps it. A repeated String parameter is its values joined
+    by `,`, as Spring binds it. The
+    stored form (tools/analysis-node/stored-result.ts) keeps the first submission's summary:
+    a repeated input answers with its `includeDisease`, `text` and file name, filtered by
+    the second's parameters, as Java answers its stored result. The sample name is the
+    text's own.
+  - `filterPathways`, then `getResultSummary` (tools/analysis-node/result-summary.ts):
+    `resourceSummary` and `speciesSummary` in a Java HashMap's order, by count; every
+    Double as JDK 11's `Double.toString` writes it; Jackson's member order, nulls left out.
+  - Done in T033b's first part: operation 6. Its second part: operations 3–5, 7 and 8, the
+    `species` list, and the Integer parameters (`page`, `pageSize`, `min`, `max`), which
+    until then are this service's `501`. Interactors counted in an analysis are T036's, the
+    expression values per pathway T037's.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

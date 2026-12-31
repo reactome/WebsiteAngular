@@ -474,12 +474,18 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # Its analysis results by token (spec 040 T033), kept across a container
+      # replacement, and never another service's folder (as analysis-java's).
+      - analysis-node-tokens:/tokens
     environment:
       - ANALYSIS_NODE_PORT=${ANALYSIS_NODE_PORT:-4385}
       - ANALYSIS_DATA_FILE=/data/analysis.flat
       # The release the file must be: unset, the service starts not ready
       # and says so on /health, rather than serve whichever file it was given.
       - ANALYSIS_RELEASE=${ANALYSIS_RELEASE:-}
+      - ANALYSIS_RESULTS_FOLDER=/tokens
+      # The folder's bound in bytes: unset, Java's checker's 2.5 GB.
+      - ANALYSIS_RESULTS_BOUND=${ANALYSIS_NODE_RESULTS_BOUND:-}
     # The same limit as analysis-java's by default; the slot gives every
     # analysis service the same one (research R9).
     mem_limit: ${ANALYSIS_NODE_MEM_LIMIT:-4g}
@@ -859,6 +865,8 @@ volumes:
   java-library-cache:
   # Today's Java AnalysisService's results by token (analysis-java).
   analysis-java-tokens:
+  # The Node AnalysisService's results by token (analysis-node).
+  analysis-node-tokens:
   # content-node's fallbacks when its two folders are unset; never written to.
   psicquic-cache-unset:
   custom-interactors-unset:

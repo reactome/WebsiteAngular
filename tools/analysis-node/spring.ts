@@ -15,6 +15,7 @@
  * (spring-text.ts, spring-binding.ts; spec 040 T032a).
  */
 import { springBoolean } from '../java-compat/spring-binding.ts';
+import { isJavaWhitespace, javaParseDouble } from '../java-compat/java-strings.ts';
 
 /** A media range's type and subtype, in lower case. */
 type Range = readonly [type: string, subtype: string];
@@ -50,15 +51,42 @@ export function acceptable(header: string | undefined, produced: Range): boolean
 }
 
 /**
- * A `Boolean` request parameter with `defaultValue = "false"`, as Spring
- * binds it: absent, or one empty value, is the default
+ * A `Boolean` request parameter with a `defaultValue` (`"false"` unless
+ * given), as Spring binds it: absent, or one empty value, is the default
  * (AbstractNamedValueMethodArgumentResolver); otherwise Spring's converter,
  * then its editor (java-compat's springBoolean). `null` where the value
  * trims to nothing (StringToBooleanConverter's null), `undefined` where
  * both refuse it (Spring's 400, a MethodArgumentTypeMismatchException).
  */
-export function booleanWithDefault(values: string[]): boolean | null | undefined {
-  if (values.length === 0 || (values.length === 1 && values[0] === '')) return false;
+export function booleanWithDefault(values: string[], fallback = false): boolean | null | undefined {
+  if (values.length === 0 || (values.length === 1 && values[0] === '')) return fallback;
   const bound = springBoolean(values);
   return bound.error === undefined ? (bound.value ?? null) : undefined;
 }
+
+/** Spring's StringUtils.trimAllWhitespace: every Character.isWhitespace unit taken out. */
+const trimAll = (text: string) =>
+  [...text].filter((unit) => !isJavaWhitespace(unit.charCodeAt(0))).join('');
+
+/**
+ * A `Double` request parameter with a `defaultValue`, as Spring binds it, by
+ * the steps content-node measured for an `Integer` (its spring.ts,
+ * springIntegerWithDefault): none, or one empty value, is the default; an
+ * empty first value converts to null; otherwise the first value through
+ * StringToNumberConverterFactory (NumberUtils.parseNumber: every white space
+ * taken out, then Double.valueOf), and failing that every value joined by
+ * `,` through the CustomNumberEditor, which reads one with no text as null.
+ * `undefined` where both refuse it: Spring's 400.
+ */
+export function doubleWithDefault(values: string[], fallback: number): number | null | undefined {
+  if (values.length === 0 || (values.length === 1 && values[0] === '')) return fallback;
+  const [first = ''] = values;
+  if (first === '') return null;
+  const converted = javaParseDouble(trimAll(first));
+  if (converted !== undefined) return converted;
+  const joined = trimAll(values.join(','));
+  return joined === '' ? null : javaParseDouble(joined);
+}
+
+/** Whether any value has text: what Spring would have to convert, where a blank one binds to null. */
+export const hasText = (values: readonly string[]) => values.some((value) => trimAll(value) !== '');

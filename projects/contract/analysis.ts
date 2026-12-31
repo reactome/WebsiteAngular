@@ -36,8 +36,6 @@ export type AnalysisType =
 
 /**
  * What an analysis found of a pathway's entities, in one resource.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisEntityStatistics {
   resource: AnalysisResource;
@@ -55,8 +53,6 @@ export interface AnalysisEntityStatistics {
 
 /**
  * What an analysis found of a pathway's reactions, in one resource.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisReactionStatistics {
   resource: AnalysisResource;
@@ -86,8 +82,6 @@ export interface AnalysisPathway {
 
 /**
  * How many pathways of a resource a result has, and how many its filters keep.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisResourceSummary {
   resource: AnalysisResource;
@@ -98,8 +92,6 @@ export interface AnalysisResourceSummary {
 /**
  * What an analysis was: its token and how it ran. An import's whole answer
  * (`/import/`), and the head of a result.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisSummary {
   token: string;

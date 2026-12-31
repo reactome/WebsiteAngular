@@ -17,6 +17,9 @@ function wholeNumber(name: string, max = Number.MAX_SAFE_INTEGER): number | unde
 const PORT = 4385;
 const port = () => wholeNumber('ANALYSIS_NODE_PORT', 65_535);
 const release = () => wholeNumber('ANALYSIS_RELEASE');
+/** Java's checker's bound on its folder (analysis-service's WebConfig: 2.5 GB). */
+const RESULTS_BOUND = 2_684_354_560;
+const resultsBound = () => wholeNumber('ANALYSIS_RESULTS_BOUND');
 
 export const settings = {
   /**
@@ -47,10 +50,24 @@ export const settings = {
    * test of that operation expects (analysis-service's DatabaseControllerTest).
    */
   databaseName: (): string => process.env['ANALYSIS_DATABASE_NAME'] || 'reactome',
+  /**
+   * The results folder (results.ts), ANALYSIS_RESULTS_FOLDER: no default, so
+   * that a service never keeps its results where nobody chose. It must exist.
+   */
+  resultsFolder: (): string | undefined => process.env['ANALYSIS_RESULTS_FOLDER'] || undefined,
+  /**
+   * The bytes the results folder may hold, ANALYSIS_RESULTS_BOUND: 2.5 GB,
+   * Java's checker's bound, unless set.
+   */
+  resultsBound: (): number => {
+    const given = resultsBound();
+    return typeof given === 'number' ? given : RESULTS_BOUND;
+  },
   /** A setting given a value it cannot take, in words; undefined when there is none. */
   problem: (): string | undefined => {
     if (release() === 'bad') return 'ANALYSIS_RELEASE is not a release number';
     if (port() === 'bad') return 'ANALYSIS_NODE_PORT is not a port number';
+    if (resultsBound() === 'bad') return 'ANALYSIS_RESULTS_BOUND is not a number of bytes';
     return undefined;
   },
 };

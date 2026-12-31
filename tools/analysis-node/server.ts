@@ -8,8 +8,9 @@
  *   ANALYSIS_DATA_FILE=analysis_v99.flat ANALYSIS_RELEASE=99 node tools/analysis-node/server.ts
  *
  * It answers the AnalysisService's operations under /AnalysisService, each as
- * Java does, once the data file is loaded and accepted (data-state.ts); until
- * then, every operation is a 503 and /health says why. Nothing routes to it:
+ * Java does, once the data file is loaded and accepted, the results folder
+ * (ANALYSIS_RESULTS_FOLDER) open and the analysis workers started
+ * (data-state.ts); until then, every operation is a 503 and /health says why. Nothing routes to it:
  * the candidate slot reaches it through its own gateway (docker-compose.yml).
  */
 import express from 'express';
@@ -37,6 +38,18 @@ const why = (state: Exclude<DataState, { kind: 'ready' }>) =>
  * and `message` say why.
  */
 export function health(state: DataState) {
+  // The pool, once started, can still be left with no worker (pool.ts).
+  const pool = state.kind === 'ready' ? state.analyses?.pool.health : undefined;
+  if (state.kind === 'ready' && pool?.available === false)
+    return {
+      ready: false,
+      release: state.data.header.release,
+      formatVersion: null,
+      checksum: null,
+      problem: 'pool',
+      message: pool.problem ?? 'the analysis pool is unavailable',
+      endpoints: endpoints.length,
+    };
   if (state.kind === 'ready') {
     const { header } = state.data;
     return {
@@ -96,7 +109,7 @@ async function answer(
       ...analysisError(503, [why(state)]),
       headers: { 'Retry-After': '10' },
     });
-  write(response, await endpoint.handler(request, state.data));
+  write(response, await endpoint.handler(request, { data: state.data, analyses: state.analyses }));
 }
 
 /** The methods Spring allows on a path a GET mapping answers, as its OPTIONS and 405 name them. */
@@ -193,7 +206,10 @@ if (startedDirectly()) {
   const server = app(() => state).listen(settings.port(), settings.host(), () =>
     console.log(`analysis-node listening on http://${settings.host()}:${settings.port()}`)
   );
-  void loadData(settings.dataFile(), release, settings.problem()).then((loaded) => {
+  void loadData(settings.dataFile(), release, settings.problem(), {
+    folder: settings.resultsFolder(),
+    bound: settings.resultsBound(),
+  }).then((loaded) => {
     state = loaded;
     console.log(
       loaded.kind === 'ready'
@@ -201,7 +217,11 @@ if (startedDirectly()) {
         : `  NOT READY: ${why(loaded)}`
     );
   });
-  const stop = () => server.close(() => process.exit(0));
+  const stop = () =>
+    server.close(() => {
+      const closing = state.kind === 'ready' ? state.analyses?.pool.close() : undefined;
+      void Promise.resolve(closing).finally(() => process.exit(0));
+    });
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

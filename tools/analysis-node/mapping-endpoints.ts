@@ -28,7 +28,7 @@ import { acceptedFile, fileText, readForm, textBody, unreadableForm } from './bo
 import { mapIdentifiers, speciesRow } from './core/mapping.ts';
 import { parseSubmission, SubmissionError } from './core/parse.ts';
 import type { AnalysisData } from './core/data.ts';
-import type { Answer, Endpoint, Request } from './endpoint.ts';
+import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { booleanWithDefault } from './spring.ts';
 import { servletParameters } from '../java-compat/servlet-parameters.ts';
 import type { AnalysisMappedEntity } from '../../projects/contract/analysis.ts';
@@ -91,7 +91,7 @@ function mapping(
 /** A text/plain mapping (11, 12). */
 const fromText =
   (projection: boolean) =>
-  (request: Request, data: AnalysisData): Answer => {
+  (request: Request, { data }: Service): Answer => {
     const text = textBody(request);
     if (typeof text !== 'string') return text;
     const options = flags(request);
@@ -101,7 +101,7 @@ const fromText =
 /** An uploaded file's mapping (13, 14). */
 const fromUpload =
   (projection: boolean) =>
-  (request: Request, data: AnalysisData): Answer => {
+  (request: Request, { data }: Service): Answer => {
     const form = readForm(request);
     if ('status' in form) return form;
     // Java decodes every field, then asks for the file: its 400 before node's own 415.

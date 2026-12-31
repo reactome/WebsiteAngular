@@ -30,6 +30,7 @@ const SHARED: Record<string, string[]> = {
   spring: [],
   answers: ['spring'],
   body: ['answers', 'spring'],
+  'result-summary': ['answers'],
 };
 
 /** What the specs share (a data file built from a model), which no module of the service imports. */

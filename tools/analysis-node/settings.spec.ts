@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadData } from './data-state.ts';
 import { settings } from './settings.ts';
@@ -59,5 +62,63 @@ describe('a setting’s problem', () => {
       problem: 'settings',
       message: 'ANALYSIS_NODE_PORT is not a port number',
     });
+  });
+});
+
+describe('ANALYSIS_RESULTS_BOUND and ANALYSIS_RESULTS_FOLDER', () => {
+  it('bounds the folder at Java’s 2.5 GB unless set', () => {
+    vi.stubEnv('ANALYSIS_RESULTS_BOUND', '');
+    expect(settings.resultsBound()).toBe(2_684_354_560);
+    vi.stubEnv('ANALYSIS_RESULTS_BOUND', '1000');
+    expect(settings.resultsBound()).toBe(1000);
+    expect(settings.problem()).toBeUndefined();
+  });
+
+  it.each(['2.5e9', '-1', '0', '1GB'])('reports a bound of %j as a problem', (given) => {
+    vi.stubEnv('ANALYSIS_RESULTS_BOUND', given);
+    expect(settings.problem()).toBe('ANALYSIS_RESULTS_BOUND is not a number of bytes');
+  });
+
+  it('has no folder unless one is set', () => {
+    vi.stubEnv('ANALYSIS_RESULTS_FOLDER', '');
+    expect(settings.resultsFolder()).toBeUndefined();
+    vi.stubEnv('ANALYSIS_RESULTS_FOLDER', '/tokens');
+    expect(settings.resultsFolder()).toBe('/tokens');
+  });
+});
+
+describe('the analyses’ readiness', () => {
+  const FIXTURE = join(__dirname, '../../deploy/analysis-export/src/test/resources/fixture.flat');
+
+  it('is not ready with no results folder set', async () => {
+    expect(await loadData(FIXTURE, 99, undefined, { folder: undefined, bound: 1 })).toMatchObject({
+      kind: 'not-ready',
+      problem: 'settings',
+      message: 'ANALYSIS_RESULTS_FOLDER is not set',
+    });
+  });
+
+  it('is not ready when the folder cannot be opened, naming no path', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const absent = join(tmpdir(), 'analysis-node-no-such-folder');
+    const state = await loadData(FIXTURE, 99, undefined, { folder: absent, bound: 1 });
+    error.mockRestore();
+    expect(state).toMatchObject({ kind: 'not-ready', problem: 'results' });
+    expect(JSON.stringify(state)).not.toContain(absent);
+  });
+
+  it('is ready once the folder is open and the workers hold the file', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'analysis-node-ready-'));
+    try {
+      const state = await loadData(FIXTURE, 99, undefined, {
+        folder,
+        bound: 1000,
+        pool: { size: 1 },
+      });
+      expect(state.kind === 'ready' && state.analyses?.pool.health.workers).toBe(1);
+      if (state.kind === 'ready') await state.analyses?.pool.close();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

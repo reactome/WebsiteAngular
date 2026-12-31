@@ -1483,6 +1483,126 @@ answering 501 first.
         with another of them answers the first one's.
       - The operation reads a held result through `read()` (not `find()` alone), so a file
         removed by hand frees its key and the input is analysed again.
+      - **Split in two** (31 Dec 2026, for its size), each a pull request:
+        - [x] **T033b-1** (#1569) The stored form of a result; operation 6
+              (`POST /identifiers/projection`) through the pool and `results.ts`, with every
+              parameter but the Integers; `filterPathways` and `getResultSummary` (resource,
+              p-value, disease, size and importable-only filters, sort, order, the page's
+              rule); the answer through T026's types; the `@public` tags; the settings for the
+              folder and its bound with the server's readiness; `same-input-twice`; the three
+              rows above.
+        - [ ] **T033b-2** Operations 3–5, 7 and 8 (the identifier in the path, posted text
+              unprojected with its `species` list, the uploads with their file name in the
+              summary) and the Integer parameters `page`, `pageSize`, `min` and `max`, which
+              until then answer this service's `501`. It needs Spring's `Integer` binding in
+              `tools/java-compat` first: content-node's `javaParseInteger` and `javaTrimAll`
+              (its `java-text.ts`) moved there on `main`, as T032a moved the rest, reaching
+              `v100` by merge. A page that reaches a negative index (a negative `pageSize`,
+              or Java's int arithmetic wrapping) is Java's 500 (`List.get`), which
+              `result-summary.ts`'s `page` throws today: there it becomes a 4xx (FR-024).
+              Every recorded projection request (tools/analysis-types/recorded) carries
+              `page` and `pageSize`, so comparing the operations against the recordings waits
+              on this part.
+  - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
+    `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
+    `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
+    `EntityStatistics`, `ComparatorFactory`, `AnalysisSortType`, `ResourceFactory`,
+    `HierarchiesData.getUniqueHitPathways`, `PathwayNode.compareTo`, `AnalysisSummary`,
+    `TokenUtils`, `ExpressionBoundaries`).
+    - `stored-result.ts`: the stored form, JSON, self-contained (names, species and counters
+      copied from the data file): the summary without its token, the projection's target,
+      the expression summary (`ExpressionBoundaries`), the warnings, the submitted
+      identifiers and those not found, the main resources, the species, the sample's main
+      identifiers, and per pathway its counters by slot (totals and ratios from the data
+      file, counts, p-value and FDR from the analysis), what was found in it and its
+      reactions, for T034, T035 and T041 to read. The pathways are `getUniqueHitPathways`'s:
+      a TOTAL p-value, the target species alone when projected (a small molecule, in every
+      species, hits the others'), in `PathwayNode.compareTo`'s order, ties in the data file's
+      order (Java's come out of a HashSet). Entities and interactors found is `foundTotal`'s
+      (per main resource; summed for the TOTALs, the auxiliary ones out of the importable).
+    - **Decided: the stored form depends on `includeDisease` and the file name, as Java's
+      does.** Java's key leaves them out, and on the same input it answers its stored result
+      with that result's own summary (`ResultDataUtils.getAnalysisResult`): `includeDisease`,
+      `text`, the file name and the server are the first submission's, though the second's
+      `includeDisease` still filters. This service answers the same way, so no difference
+      is declared. The sample name is the text's own header, which the key's MD5 covers.
+    - `result-summary.ts` (shared, beneath `answers`): `filterPathways` and
+      `getResultSummary`. `resourceSummary` and `speciesSummary` out of a JavaHashMap (a
+      resource by its name's hashCode, a species by `Long.hashCode`), sorted by count with
+      equal counts in the map's order, TOTAL first; the resource read three ways as Java
+      reads it (`getMainResource` for the filter, so an auxiliary resource filters on
+      TOTAL; `getResource` with its equivalences for the order; the upper-cased text for
+      each pathway's statistics); every Double through java-compat's `javaDouble`
+      (answers.ts's `nonNullJson`, Jackson's NON_NULL), members in the recorded order.
+    - `identifiers-endpoints.ts`: Spring's binding in the method's order, `pValue` through a
+      `Double` binding by content-node's measured `Integer` steps (spring.ts,
+      `doubleWithDefault`), `includeDisease` true by default; a flag that trims to nothing
+      400 (the declared row widened to operation 6); a `resource` naming none 400 (FR-024; the
+      message is this service's, and the check comes after the parser, before the analysis,
+      neither grounded in a fixed Java yet); the held result read through `read()`, a
+      `TokenRefused` analysed again; the pool's `PoolUnavailable` the service's 503.
+    - Readiness: `loadData` with the analyses opens the results folder (`results` when it
+      cannot, `settings` when `ANALYSIS_RESULTS_FOLDER` is unset) and starts the pool
+      (`pool` when a worker refuses the file); `/health` is 503 `pool` once no worker is left.
+      `ANALYSIS_RESULTS_BOUND` defaults to Java's 2,684,354,560 bytes. compose gives
+      analysis-node a named volume of its own at `/tokens`, the image owns it.
+    - Seen failing on `v100` before the change (7a9abbc8): `same-input-twice` through the
+      server (no token on either side: the operation was Spring's 404, and the replay's
+      repeat check alone passed it vacuously, so the spec also asks for a token a side), and
+      every case of the operation's spec. Seen failing, each from a kept copy (25 mutants,
+      every one caught): the summaries out of a `Map` (insertion order); Doubles written by
+      `JSON.stringify` (`1.1102230246251565e-16`); the same input given a new token; a held
+      result found by `find()` alone (kept in memory); the second submission's
+      `includeDisease` in the summary; projected, every species' pathways kept; `<` for `<=`
+      in the p-value filter; `DESC` by reversing the sorted list (full ties reversed); a null
+      first; `sortBy` read in its case; any resource taken; `includeDisease` false by default;
+      TOTAL's `filtered` every pathway; species hashed by row; `importableOnly` read on TOTAL;
+      an auxiliary resource filtered as main; a null p-value counted in `resourceSummary`;
+      `/health` ignoring the pool; a folder that cannot be opened taken as ready; the stored
+      pathways by p-value descending; `foundTotal` as the entities found; a non-finite double
+      not read back; a pathway with nothing found kept; `min` and `max` applied with one given;
+      a blank first `pValue` taken as the default. The orders a HashMap gives and each
+      Double's text were measured on JDK 11 with `setResourceSummary`'s and
+      `setSpeciesSummary`'s own lines.
+    - Not covered by a spec: the bucket order of two resources first counted in one pathway
+      follows the data file's order, where Java's follows its build (as T031's B-L1).
+    - **#1569's review** (31 Dec 2026), each finding reproduced and its spec seen failing
+      first on the reviewed head:
+      - A held file that does not decode (another `FORMAT`, as T037's bump will leave every
+        held result) was a 500 that stuck, as each `find()` made it the most recently used.
+        Now, as Java's `AnalysisHelper.analyse` analyses again on any failure to read the
+        result back, it is discarded (`ResultStore.discard`, new) and the input analysed
+        again under a new token.
+      - A held result of another release (the tokens volume outlives a data file) was
+        answered; now `stored.release` must be the data file's, or it is discarded likewise.
+        The restart row in the register says so.
+      - A repeated `sortBy`, `order` or `resource` took its first value; Spring binds a
+        String[] to a String joined by `,` (as content-node's exporters do), so
+        `sortBy=NAME&sortBy=NAME` sorts by p-value, `resource=UNIPROT&resource=NOPE` is 400,
+        and `resource=&resource=` names `,`.
+      - -0.0 in the expression bounds read back as 0.0: it is now stored by name, as a
+        non-finite double is.
+      - A held result lost (the bound, or by hand) is analysed again under a new token, where
+        Java's in-memory map gives the old one back: declared (a row added; the section 9,
+        the register 216).
+      - Specs added for the 503 of a refusing pool and of a service without its analyses, and
+        for what survived: `getScore` and the entities found in the stored order (the spec
+        builder takes totals now), the importable TOTAL's counts beside the combined
+        curated and interactor counts, the interactors share and entities total in
+        `genericCompare`, and `UNIPROTKB` (sorted on UniProt, filtered on TOTAL, no
+        statistics). The 501's message no longer names the task, and the image sets no
+        results folder (compose does; settings.ts has no default).
+      - Mutants, each from a kept copy, all caught (15): a decoding failure not caught; an
+        unreadable result not discarded; another release answered; a repeated String taken
+        first; `PoolUnavailable` not answered 503; no analyses thrown; -0.0 stored as 0;
+        `getScore` dropped; the entities-found tie dropped; curated counts read from the
+        importable slot; TOTAL fixed at slot 0; the interactors share dropped; the entities
+        total tie dropped; no equivalences; `discard` leaving the file.
+    - **Owed**: T033b-2. Interactors counted in the analysis are T036's (with
+      `interactors=true` the answer counts none found yet), expression values per pathway
+      T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and
+      T041's operations give it `result.json` and the found mapping; the comparison against
+      the fixed Java waits on T010–T015a.
   - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
     `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
     `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's

@@ -21,6 +21,6 @@ export const databaseEndpoints: Endpoint[] = [
     path: '/AnalysisService/database/version',
     produces: TEXT,
     // Java's `"" + version`: the Integer's decimal digits.
-    handler: (_request, data) => text(String(data.header.release)),
+    handler: (_request, { data }) => text(String(data.header.release)),
   },
 ];
