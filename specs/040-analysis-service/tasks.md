@@ -1393,24 +1393,26 @@ answering 501 first.
     (`springBoolean` and its editor), `java-case.ts` (with `case-snapshot.json`),
     `java-json.ts`, and `isJavaWhitespace` into `java-strings.ts`; content-node imports
     them all from there. `check-move.mjs`: 0 changed, missing, added or rebound, 9
-    repathed (data paths and comments in scripts that stay), 7 export changed. The same
-    PR made `check-move.mjs` tell those apart, without letting through a moved body that
-    changed, a string literal other than a path, or a directive comment (each a refusing
-    case in `check-move.spec.ts`). java-compat's boundaries spec names its nine Node
-    modules. Still owed: the `v100` half, analysis-node's `body.ts` reading through them,
-    Tika's 415 and the seen-failing cases above.
-  - **What the `v100` half replaces** (the periodic review of 31 Dec 2026, b): every copy
-    in `tools/analysis-node` of what java-compat now holds. In `spring.ts`: `contentType`
-    (by `mediaType`), `charsetOf` with its `CHARSET_NAMES` and `JavaCharset`, three of the
-    JDK's charsets by hand (by `javaCharset`), `consumable` (by `consumesProblem`) and
-    `booleanParameter` (by `springBoolean`). In `body.ts`: `READERS` and `textBody` (by
-    `plainText` and `readerFor`), and the upload reader, `parseForm` with its `headers`,
-    `disposition` and constants (by `readForm`, then `acceptedUpload`). In
-    `mapping-endpoints.ts`: `queryValues` (by `servletParameters`). In `answers.ts`: the
-    private `javaJson` (by `java-json.ts`). Read through `java-charsets.ts`, the declared
-    difference for a charset other than UTF-8, ISO-8859-1 or US-ASCII narrows to what
-    content-node's multi-byte row declares, and its row says so. `spring.ts`'s `acceptable` has no shared counterpart: content-node's
-    negotiation stays in content-node's `spring.ts`, and what it leaves is T043's.
+    repathed (data paths and comments in scripts that stay), 7 export changed. The same PR
+    made `check-move.mjs` tell those apart, without letting through a moved body that
+    changed, a string literal other than a path (from #1564, where a path must also reach
+    the same file), or a directive comment (each a refusing case in `check-move.spec.ts`).
+    java-compat's boundaries spec names its nine Node modules. Still owed: the `v100`
+    half, analysis-node's `body.ts` reading through them, Tika's 415 and the seen-failing
+    cases above.
+  - **What the `v100` half replaces** (the periodic review of 31 Dec 2026, b, #1564):
+    every copy in `tools/analysis-node` of what java-compat now holds. In `spring.ts`:
+    `contentType` (by `mediaType`), `charsetOf` with its `CHARSET_NAMES` and
+    `JavaCharset`, three of the JDK's charsets by hand (by `javaCharset`), `consumable`
+    (by `consumesProblem`) and `booleanParameter` (by `springBoolean`). In `body.ts`:
+    `READERS` and `textBody` (by `plainText` and `readerFor`), and the upload reader,
+    `parseForm` with its `headers`, `disposition` and constants (by `readForm`, then
+    `acceptedUpload`). In `mapping-endpoints.ts`: `queryValues` (by `servletParameters`).
+    In `answers.ts`: the private `javaJson` (by `java-json.ts`). Read through
+    `java-charsets.ts`, the declared difference for a charset other than UTF-8, ISO-8859-1
+    or US-ASCII narrows to what content-node's multi-byte row declares, and its row says
+    so. `spring.ts`'s `acceptable` has no shared counterpart: content-node's negotiation
+    stays in content-node's `spring.ts`, and what it leaves is T043's.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1487,7 +1489,7 @@ answering 501 first.
     Accept names a charset. content-node writes that type as Spring did on the
     ContentService (`stringContentType`, with T030b's rule for `charset` and `Charset`);
     analysis-node's `text()` always writes `text/plain;charset=UTF-8` (the periodic review
-    of 31 Dec 2026, b).
+    of 31 Dec 2026, b, #1564).
 
   Number notation is not a row: T033 requires Java's. Status "spec only". The
   register's spec passes.

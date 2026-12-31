@@ -24,8 +24,11 @@ afterEach(() => {
 /** File name to its text. */
 type Files = Record<string, string>;
 
-/** The script's exit code and output: `base` committed, `head` in the tree. */
-function check(base: Files, head: Files) {
+/**
+ * The script's exit code and output: `base` committed, `head` in the tree,
+ * with service.ts and the base's files named in `gone` removed.
+ */
+function check(base: Files, head: Files, gone: string[] = []) {
   const repo = mkdtempSync(path.join(tmpdir(), 'move-'));
   repos.push(repo);
   const dir = path.join(repo, 'tools/content-node');
@@ -59,6 +62,7 @@ function check(base: Files, head: Files) {
     'base'
   );
   git('rm', '-q', 'tools/content-node/service.ts');
+  for (const name of gone) git('rm', '-q', path.posix.join('tools/content-node', name));
   // git rm takes the emptied directory with it.
   mkdirSync(dir, { recursive: true });
   put(head);
@@ -236,7 +240,7 @@ export function serve(text: string) {
 
 describe('check-move, beside a move', () => {
   // A helper that moves to java-compat, and a tool that stays, reading a data
-  // file that moved with it (spec 040 T032a).
+  // file that moved with it, unchanged (spec 040 T032a).
   const javaTrim = `export function javaTrim(text: string) {
   return text.trim();
 }
@@ -249,17 +253,21 @@ export function record() {
   return charsets([]);
 }
 `;
+  const DATA = '{"charsets":[]}\n';
   const base = {
     'service.ts': javaTrim,
     'tool.ts': tool('charsets.json'),
+    'charsets.json': DATA,
   };
-  const moved = (toolText: string) => ({
-    '../java-compat/java-strings.ts': javaTrim,
-    'tool.ts': toolText,
-  });
+  const moved = (toolText: string, data: Files = { '../java-compat/charsets.json': DATA }) =>
+    check(
+      base,
+      { '../java-compat/java-strings.ts': javaTrim, 'tool.ts': toolText, ...data },
+      'charsets.json' in data ? [] : ['charsets.json']
+    );
 
   it('reports a path to a moved file as repathed, which does not fail', () => {
-    const { status, output } = check(base, moved(tool('../java-compat/charsets.json')));
+    const { status, output } = moved(tool('../java-compat/charsets.json'));
     expect(output).toContain('0 changed; 0 missing; 0 added; 0 rebound; 1 repathed');
     expect(output).toContain(
       'repathed: OUT, used by charsets in tool.ts: only paths or comments differ'
@@ -267,10 +275,25 @@ export function record() {
     expect(status).toBe(0);
   });
 
+  it('refuses a path to a file of that name that is not the file it named', () => {
+    // #1564's review: the same basename is not the same file.
+    const refused = (data: Files) => {
+      const { status, output } = moved(tool('../java-compat/charsets.json'), data);
+      expect(output).toContain('rebound: OUT, used by charsets in tool.ts');
+      expect(status).toBe(1);
+    };
+    // The data file stayed where it was, and nothing is at the new path.
+    refused({ 'charsets.json': DATA });
+    // Something else is at the new path, and the old file is gone.
+    refused({ '../java-compat/charsets.json': '{"charsets":["other"]}\n' });
+    // The file was copied, not moved: the old one is still there.
+    refused({ 'charsets.json': DATA, '../java-compat/charsets.json': DATA });
+  });
+
   it('reports a comment naming the new home as repathed too', () => {
-    const { status, output } = check(
-      base,
-      moved(tool('charsets.json').replace('const OUT', '// In java-compat now.\nconst OUT'))
+    const { status, output } = moved(
+      tool('charsets.json').replace('const OUT', '// In java-compat now.\nconst OUT'),
+      { 'charsets.json': DATA }
     );
     expect(output).toContain('0 rebound; 1 repathed');
     expect(status).toBe(0);
@@ -279,7 +302,7 @@ export function record() {
   it('still refuses as rebound a use edited beyond its strings', () => {
     // The reviewer's mutant of #1562: a condition flipped beside the path.
     const flipped = tool('../java-compat/charsets.json').replace('c.table', '!c.table');
-    const { status, output } = check(base, moved(flipped));
+    const { status, output } = moved(flipped);
     expect(output).toContain('1 rebound; 1 repathed');
     expect(output).toContain('rebound: charsets, used by record in tool.ts');
     expect(status).toBe(1);
@@ -348,20 +371,35 @@ export function answer() {
   it('refuses text given a directory in front of it, or one taken away, unless it names a file', () => {
     // The periodic review of 31 Dec 2026 (b): `x/EUC-KR` ends in `/EUC-KR`, and
     // passed as repathed.
+    // #1564's review added the rest: a `./` in front, a URL, an absolute path, a
+    // dotted name that is no file here, and a path to another file of the name.
     const edits: [from: string, to: string][] = [
-      ["const VALUE = 'EUC-KR';", "const VALUE = 'x/EUC-KR';"],
-      ["const VALUE = 'Not found';", "const VALUE = 'a/Not found';"],
-      ["const VALUE = 'text/plain';", "const VALUE = 'plain';"],
-      ["const VALUE = 'R-HSA-1.2';", "const VALUE = 'x/R-HSA-1.2';"],
-      ["const VALUE = 'x.json';", "const VALUE = 'Not found: x/x.json';"],
+      ['EUC-KR', 'x/EUC-KR'],
+      ['Not found', 'a/Not found'],
+      ['text/plain', 'plain'],
+      ['R-HSA-1.2', 'x/R-HSA-1.2'],
+      ['x.json', 'Not found: x/x.json'],
+      ['Not found: x/x.json', 'x.json'],
+      ['EUC-KR', './EUC-KR'],
+      ['text/plain', './text/plain'],
+      ['example.com', 'https://example.com'],
+      ['x.json', 'https://evil.test/x.json'],
+      ['x.json', '/etc/x.json'],
+      ['etc/x.json', '/etc/x.json'],
+      ['/etc/x.json', 'etc/x.json'],
+      ['a/x.json', 'a//x.json'],
+      ['a.b', 'x/a.b'],
+      ['java.lang', 'x/java.lang'],
+      ['image/svg.xml', 'svg.xml'],
+      ['./x.json', '../x.json'],
     ];
     for (const [from, to] of edits) {
-      const { status, output } = edited(from, to);
+      const { status, output } = edited(`const VALUE = '${from}';`, `const VALUE = '${to}';`);
       expect(output, to).toContain('rebound: VALUE, used by answer in tool.ts');
       expect(status, to).toBe(1);
     }
-    // A file's path still is one, with a leading `./` or not.
-    const file = edited("const VALUE = './x.json';", "const VALUE = '../java-compat/x.json';");
+    // The same file, written from the same module with a `./` or without.
+    const file = edited("const VALUE = './x.json';", "const VALUE = 'x.json';");
     expect(file.output).toContain('0 rebound; 1 repathed');
     expect(file.status).toBe(0);
   });

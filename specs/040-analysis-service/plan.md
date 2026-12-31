@@ -211,8 +211,9 @@ tools/analysis-node/                    # Story 3, on v100
 
 tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
                                         #   four browser-safe modules that core/ may import (T025), and
-                                        #   nine Node ones: charsets, Spring's text and Tomcat's
-                                        #   parameters, the upload reader and Tika (T032a)
+                                        #   nine Node ones: java-decoding, java-charsets,
+                                        #   java-multibyte, java-case, spring-text, spring-binding,
+                                        #   servlet-parameters, multipart and tika-sniff (T032a)
 deploy/analysis-export/                 # Maven project + Dockerfile on analysis-core: its dump (n, p, k, routes,
                                         #   identifiers) for golden (T007); later the flat file (T027)
 deploy/analysis-node/Dockerfile
