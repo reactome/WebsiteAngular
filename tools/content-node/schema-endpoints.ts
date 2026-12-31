@@ -7,7 +7,8 @@
  */
 import type { Props } from './objects.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
-import { pathId, queryValues, rawSegment, springInteger, writerFor } from './spring.ts';
+import { pathId, queryValues, rawSegment, writerFor } from './spring.ts';
+import { springInteger } from '../java-compat/spring-binding.ts';
 import { cached, javaError, neo4jFailureMessage, nonEmptyJson } from './answers.ts';
 import {
   attributeTable,

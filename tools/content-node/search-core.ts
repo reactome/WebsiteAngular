@@ -10,7 +10,7 @@ import type { Request } from './endpoint.ts';
 import type { Failure } from './answers.ts';
 import { javaError } from './answers.ts';
 import type { SolrAnswer, SolrDoc, SolrValue } from './solr.ts';
-import { JavaNumberFormat, javaParseInt, javaTrimAll } from './java-text.ts';
+import { JavaNumberFormat, javaParseInt, javaTrimAll } from '../java-compat/java-numbers.ts';
 import { javaSplit } from '../java-compat/java-strings.ts';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { databaseVersion } from './release.ts';

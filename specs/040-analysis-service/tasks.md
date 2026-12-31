@@ -1718,7 +1718,9 @@ answering 501 first.
     browser-safe `tools/java-compat/java-numbers.ts` (not `java-strings.ts`, which `v100`
     has added to, so the next sync takes both without a conflict); content-node's
     `spring.ts`'s `springInteger`, `springIntWithDefault` and `springIntegerWithDefault`
-    into `spring-binding.ts`.
+    into `spring-binding.ts`. Done (#1571, in `v100` by #1572), with `present`, which the
+    three bindings call, moved into `java-numbers.ts` too: check-move counts 13
+    declarations moved, none changed.
   - Then, in its own pull request: a String with a default (absent or one empty value the
     default, several joined by `,`) is written three times: content-node's
     `exporters-endpoints.ts` (`exporterParameters`' `text`), `search-diagram-endpoints.ts`
@@ -2080,7 +2082,7 @@ decision with its date and reasons.
     (#1561), and the move after it (#1562, in `v100` by #1563); T032a's `v100` half too
     (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
-    is on `main` and has reached `v100` by merge. T033c on `main` any time; `results.ts`
+    is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572). T033c on `main` any time; `results.ts`
     takes it at the next sync after.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
