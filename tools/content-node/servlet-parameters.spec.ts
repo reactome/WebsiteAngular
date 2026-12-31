@@ -8,7 +8,7 @@
 // ones, '+', '=', '&', multi-byte characters and lone surrogates.
 import { describe, expect, it } from 'vitest';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
-import { servletParameter, servletParameters } from './spring.ts';
+import { servletParameter, servletParameters } from '../java-compat/servlet-parameters.ts';
 
 /** The decoder as it was before the one pass, kept to compare with. */
 function oldDecode(text: string): string | null {

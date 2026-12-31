@@ -10,7 +10,7 @@ import type { Request } from './endpoint.ts';
 import type { Failure } from './answers.ts';
 import { javaError } from './answers.ts';
 import type { SolrAnswer, SolrDoc, SolrValue } from './solr.ts';
-import { JavaNumberFormat, caseInsensitive, javaParseInt, javaTrimAll } from './java-text.ts';
+import { JavaNumberFormat, javaParseInt, javaTrimAll } from './java-text.ts';
 import { javaSplit } from '../java-compat/java-strings.ts';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { databaseVersion } from './release.ts';
@@ -23,6 +23,7 @@ import type {
   SearchEntryField,
   SearchEntryFields,
 } from '../../projects/contract/search.ts';
+import { caseInsensitive } from '../java-compat/java-case.ts';
 
 /**
  * The answer `work` makes from Solr, or the one Java makes when Solr cannot

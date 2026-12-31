@@ -41,13 +41,14 @@ import {
   queryValues,
   rawSegment,
   requiredString,
-  springBoolean,
   springIntegerWithDefault,
   springList,
   springScope,
 } from './spring.ts';
-import { javaError, javaJson, notFound, unexpectedFailure } from './answers.ts';
+import { javaError, notFound, unexpectedFailure } from './answers.ts';
 import { solr } from './solr.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
+import { javaJson } from '../java-compat/java-json.ts';
 
 /**
  * SearchController.checkIdentifiers: what is wrong with a diagram id and,

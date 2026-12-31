@@ -22,13 +22,7 @@ import {
   unexpected,
   unexpectedFailure,
 } from './answers.ts';
-import {
-  pathId,
-  queryValues,
-  rawSegment,
-  springBoolean,
-  springIntegerWithDefault,
-} from './spring.ts';
+import { pathId, queryValues, rawSegment, springIntegerWithDefault } from './spring.ts';
 import { javaTrim } from '../java-compat/java-strings.ts';
 import { present } from './java-text.ts';
 import { AnalysisServiceFailure, TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
@@ -42,6 +36,7 @@ import {
   speciesTaxId,
 } from './objects.ts';
 import { diagramResult } from './search-params.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
 
 /** The extensions ImageExporterController answers, pdf aside (its own 500). */
 const EXPORT_FORMATS = ['png', 'jpg', 'jpeg', 'svg', 'gif'];

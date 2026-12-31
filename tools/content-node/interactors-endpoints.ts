@@ -16,7 +16,6 @@ import {
   requiredString,
   resourceAnswer,
   servletRequestParameters,
-  springBoolean,
   springIntegerWithDefault,
   writerFor,
 } from './spring.ts';
@@ -31,7 +30,6 @@ import {
 } from './answers.ts';
 import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
-import { caseInsensitive } from './java-text.ts';
 import { javaSplit, javaTrim } from '../java-compat/java-strings.ts';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { psicquicResources, registryServices, setRegistryReading } from './psicquic.ts';
@@ -46,15 +44,17 @@ import type {
 } from '../../projects/contract/interactors.ts';
 import { settings } from './settings.ts';
 import { isTimeoutError } from './timeout-error.ts';
+import { plainIds } from './body.ts';
+import type { GraphNode } from './graph.ts';
+import { mapNodes, writeDomain } from './domain.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
+import { caseInsensitive } from '../java-compat/java-case.ts';
 import {
   consumesProblem,
-  plainIds,
   plainText,
   plainTextProblem,
   unreadableCharset,
-} from './body.ts';
-import type { GraphNode } from './graph.ts';
-import { mapNodes, writeDomain } from './domain.ts';
+} from '../java-compat/spring-text.ts';
 
 /**
  * graph-core's PathwayRepository.getLowerLevelPathways and

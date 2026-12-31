@@ -8,7 +8,7 @@
 import type { Props } from './objects.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { pathId, queryValues, rawSegment, springInteger, writerFor } from './spring.ts';
-import { cached, javaError, javaJson, neo4jFailureMessage, nonEmptyJson } from './answers.ts';
+import { cached, javaError, neo4jFailureMessage, nonEmptyJson } from './answers.ts';
 import {
   attributeTable,
   isSchemaClass,
@@ -23,6 +23,7 @@ import neo4j from 'neo4j-driver';
 import type { SimpleDatabaseObject } from '../../projects/contract/content.ts';
 import type { JsonWritten } from './answers.ts';
 import { isA, mapNodes, writeDomain } from './domain.ts';
+import { javaJson } from '../java-compat/java-json.ts';
 
 /** graph-core SchemaRepository.getSchemaClassCounts, as written. */
 export const schemaModelQuery =

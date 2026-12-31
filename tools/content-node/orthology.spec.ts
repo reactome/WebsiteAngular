@@ -13,9 +13,9 @@ import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { orthologyMap } from './mapping-species-endpoints.ts';
 import { orthologyIds } from './body.ts';
 import { springPathLong } from './spring.ts';
-import { plainText, plainTextProblem } from './body.ts';
 import { JsonMap, mapNodes, VIEW, writeDomain } from './domain.ts';
 import type { GraphNode } from './graph.ts';
+import { plainText, plainTextProblem } from '../java-compat/spring-text.ts';
 
 /** A found object, as far as orthologyMap reads one: whether it is there. */
 const node = (id: number | string): GraphNode => ({ id, labels: [], props: {} });

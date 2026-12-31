@@ -1,10 +1,11 @@
 /**
- * Node's charset decoding (body.ts's javaDecode, java-text's javaUtf8)
+ * Node's charset decoding (java-compat's java-charsets.ts javaDecode and
+ * java-decoding.ts javaUtf8)
  * against the JDK 11 the Java ContentService runs on (spec 033 T024's fourth
  * review): fixtures/DecodeProbe.java decodes each input as `new String`
  * (a form field: javaDecode), and as commons-io's IOUtils.toString (an
  * uploaded file) and Spring's StreamUtils.copyToString (a text/plain body:
- * plainText), both through an InputStreamReader, which must agree.
+ * spring-text.ts's plainText), both through an InputStreamReader, which must agree.
  *
  *   JAVA=<a JDK 11 java> JAVAC=<javac> LIB=<the service's WEB-INF/lib> \
  *     node tools/content-node/record-decoding.ts record
@@ -41,7 +42,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { javaDecode, plainText } from './body.ts';
 import {
   KINDS,
   type Kind,
@@ -51,11 +51,13 @@ import {
   samplesHash,
   unitBytes,
 } from './multibyte-samples.ts';
+import { javaDecode } from '../java-compat/java-charsets.ts';
+import { plainText } from '../java-compat/spring-text.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'fixtures/java-decoding.json');
 const SHORT = path.join(HERE, 'fixtures/java-decoding-short.jsonl.gz');
-const MULTIBYTE_DATA = path.join(HERE, 'charset-multibyte.json');
+const MULTIBYTE_DATA = path.join(HERE, '../java-compat/charset-multibyte.json');
 const MULTIBYTE_DIFFERENCES = path.join(HERE, 'fixtures/java-multibyte-differences.json.gz');
 const MULTIBYTE_FIXTURE = path.join(HERE, 'fixtures/java-multibyte.json');
 
@@ -166,7 +168,7 @@ const UTF16: [string, string, string][] = [
 
 /**
  * Multi-byte charsets outside the UTF family, and what Java makes of them:
- * node reads the units it and TextDecoder read alike (java-multibyte.ts)
+ * node reads the units it and TextDecoder read alike (java-compat's java-multibyte.ts)
  * and refuses the rest; ISO-2022-JP past ASCII.
  */
 const MULTI: [string, string, string][] = [
@@ -377,7 +379,7 @@ const replaced = (units: string) => {
 /** The multi-byte charsets TextDecoder reads as well as the JDK (by a name or alias), and its name. */
 function multibyteCharsets(): { name: string; decoder: string }[] {
   const { charsets } = JSON.parse(
-    readFileSync(path.join(HERE, 'charset-snapshot.json'), 'utf8')
+    readFileSync(path.join(HERE, '../java-compat/charset-snapshot.json'), 'utf8')
   ) as { charsets: { name: string; aliases: string[]; table?: string }[] };
   return charsets.flatMap((charset) => {
     if (charset.table) return [];
@@ -438,7 +440,7 @@ function howDiffer(r: Readings): string | undefined {
   return 'malformed, replaced otherwise';
 }
 
-/** The keys a unit list's runs hold (java-multibyte.ts). */
+/** The keys a unit list's runs hold (java-compat's java-multibyte.ts). */
 function keysOf(list: number[]): number[] {
   const keys: number[] = [];
   let key = 0;
@@ -663,7 +665,7 @@ if (mode === 'record') {
 } else if (mode === 'fuzz') {
   const next = random(Number(seedText));
   const { charsets } = JSON.parse(
-    readFileSync(path.join(HERE, 'charset-snapshot.json'), 'utf8')
+    readFileSync(path.join(HERE, '../java-compat/charset-snapshot.json'), 'utf8')
   ) as { charsets: { name: string }[] };
   const names = charsets.map((c) => c.name);
   const favoured = ['UTF-8', 'UTF-16', 'UTF-16BE', 'UTF-16LE', 'x-UTF-16LE-BOM', 'UTF-32'];
