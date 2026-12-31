@@ -348,13 +348,14 @@ export function answer() {
   it('refuses text given a directory in front of it, or one taken away, unless it names a file', () => {
     // The periodic review of 31 Dec 2026 (b): `x/EUC-KR` ends in `/EUC-KR`, and
     // passed as repathed.
-    for (const [from, to] of [
+    const edits: [from: string, to: string][] = [
       ["const VALUE = 'EUC-KR';", "const VALUE = 'x/EUC-KR';"],
       ["const VALUE = 'Not found';", "const VALUE = 'a/Not found';"],
       ["const VALUE = 'text/plain';", "const VALUE = 'plain';"],
       ["const VALUE = 'R-HSA-1.2';", "const VALUE = 'x/R-HSA-1.2';"],
       ["const VALUE = 'x.json';", "const VALUE = 'Not found: x/x.json';"],
-    ]) {
+    ];
+    for (const [from, to] of edits) {
       const { status, output } = edited(from, to);
       expect(output, to).toContain('rebound: VALUE, used by answer in tool.ts');
       expect(status, to).toBe(1);
