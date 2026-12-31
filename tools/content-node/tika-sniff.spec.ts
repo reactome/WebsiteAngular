@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { acceptedUpload, hasXmlRoot, sniffedType } from './tika-sniff.ts';
+import { acceptedUpload, hasXmlRoot, sniffedType } from '../java-compat/tika-sniff.ts';
 
 interface Case {
   label: string;

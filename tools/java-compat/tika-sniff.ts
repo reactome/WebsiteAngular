@@ -36,6 +36,11 @@
  * runs its SAX parser over the bytes; they agree on every case in
  * fixtures/tika-cases.json, and differ, if at all, only for a file that
  * begins as XML, which is no interactor file.
+ *
+ * Moved unchanged from tools/content-node, where its specs, its snapshot
+ * script and fixtures/tika-cases.json stay, to be shared with the analysis
+ * service (spec 040 T032a). It reads tika-magic.json beside it with node:fs,
+ * so it is not one of the browser-safe modules (boundaries.spec.ts).
  */
 import { readFileSync } from 'node:fs';
 

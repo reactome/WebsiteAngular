@@ -32,11 +32,11 @@ import {
   queryValues,
   rawSegment,
   requiredString,
-  springBoolean,
   stringContentType,
 } from './spring.ts';
-import { encodeText } from './body.ts';
 import { fetchFailure } from './user-address-fetch.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
+import { encodeText } from '../java-compat/java-charsets.ts';
 
 /**
  * CitationController.getEventCitationObject: an event's citation from its

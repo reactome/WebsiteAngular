@@ -532,7 +532,8 @@ These show up in comparisons but are not differences in what a reader gets.
 - **How `POST /contact` reads its body.** It reads a multipart body with
   undici's form parser and an urlencoded one with Node's own UTF-8 decoder, not
   as commons-fileupload and the JDK read them, which the custom interactors'
-  uploads now do (`multipart.ts`, `java-text`'s decoders; spec 033 R11). A
+  uploads now do (`tools/java-compat`'s `multipart.ts`, `java-charsets.ts` and
+  `java-decoding.ts`; spec 033 R11). A
   form with an unusual multipart layout, or bytes that are not well-formed
   UTF-8, may be read differently from Java. Left from before spec 033 T024, not
   a difference the uploads declare: whether the contact form, which is node's

@@ -16,7 +16,6 @@ import {
   compact,
   deepShare,
   javaError,
-  javaJson,
   neo4jFailureMessage,
   notFound,
   only,
@@ -32,10 +31,12 @@ import {
 } from './spring.ts';
 import type { Props } from './objects.ts';
 import type { Failure, Written } from './answers.ts';
-import { orthologyIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
+import { orthologyIds } from './body.ts';
 import { javaSplit, javaTrim } from '../java-compat/java-strings.ts';
 import { referenceEntityJson } from './reference-entities.ts';
 import { JsonMap, mapNodes, writeDomain } from './domain.ts';
+import { javaJson } from '../java-compat/java-json.ts';
+import { plainText, plainTextProblem, unreadableCharset } from '../java-compat/spring-text.ts';
 
 /**
  * getOrthologies' two HashMaps, given each id's orthologyOf: the service puts

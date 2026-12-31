@@ -38,10 +38,11 @@ import type { Props } from './objects.ts';
 import { databaseVersion } from './release.ts';
 import { cached, javaError, notFound } from './answers.ts';
 import { pathId, queryValues, rawSegment, springPrimitiveBoolean, writerFor } from './spring.ts';
-import { orthologyIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
+import { orthologyIds } from './body.ts';
 import { schemaClassOf } from './schema.ts';
 import type { InstanceReferrals, SimpleDatabaseObject } from '../../projects/contract/content.ts';
 import type { JsonWritten } from './answers.ts';
+import { plainText, plainTextProblem, unreadableCharset } from '../java-compat/spring-text.ts';
 
 /** graph-core's SchemaRepository.getByClass(Disease): the nodes alone, by displayName. */
 async function diseases() {

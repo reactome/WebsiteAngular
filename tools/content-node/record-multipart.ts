@@ -1,5 +1,5 @@
 /**
- * The multipart reader (multipart.ts) against the Java ContentService's own
+ * The multipart reader (java-compat's multipart.ts) against the Java ContentService's own
  * multipart resolver (spec 033 T024): fixtures/MultipartProbe.java, run on
  * JDK 11 with the deployed service's libraries and Tomcat's servlet API,
  * reads each request as WebConfig's CommonsMultipartResolver does.
@@ -689,6 +689,31 @@ const CASES: Case[] = [
     '\xa0multipart/form-data; boundary=XB',
     fileWith(`name="file"; filename="n.txt"`),
   ],
+  // Spec 040 T030b: the charset is the last parameter spelt exactly
+  // `charset`, kept where a later `Charset` replaces it among the parameters.
+  ...[
+    'charset=ISO-8859-1;Charset=UTF-8',
+    'Charset=UTF-8;charset=ISO-8859-1',
+    'charset=UTF-8;Charset=ISO-8859-1',
+    'Charset=ISO-8859-1',
+    'charset=ISO-8859-1;CHARSET=UTF-16;x=y',
+    'charset="ISO-8859-1";Charset=UTF-8',
+    'charset=ISO-8859-1;charset=UTF-8',
+    'charset=ISO-8859-1;Charset=bogus',
+    'charset=bogus;Charset=UTF-8',
+  ].map((parameters) => [
+    `a name field in text/plain;${parameters}`,
+    FORM,
+    utf8(
+      parts(
+        [
+          `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain;${parameters}`,
+          'café',
+        ],
+        [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+      )
+    ),
+  ]),
 ].map(([label = '', type = '', body = '', query = null]) => ({ label, type, query, body }));
 
 /** A small seeded generator (mulberry32), so a run can be repeated. */
@@ -797,6 +822,9 @@ const TYPES = [
   'text/plain; charset=windows-1252',
   'text/plain; charset=CESU-8',
   'text/plain; charset=bogus',
+  'text/plain; charset=ISO-8859-1; Charset=UTF-8',
+  'text/plain; Charset=UTF-16; charset=ISO-8859-1',
+  'text/plain; CHARSET=ISO-8859-1',
   'textplain',
   'multipart/mixed; boundary=YB',
   'multipart/mixed',

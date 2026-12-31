@@ -943,7 +943,7 @@ answering 501 first.
   - Done in #1558, on `main` (31 Dec 2026). A step after the checkout records whether the
     Dockerfile is in the commit; the leg's credentials, sign-in and build run only when it
     is, so on `main` the leg signs in to nothing. The `main`-tag job leaves `analysis-node`
-    out by the same test at the same pinned commit. `tag-release.sh`'s list and `tests.yml`
+    out by the same test at the same pinned commit. `tag-release.yml`'s `IMAGES` (which `tag-release.sh` reads) and `tests.yml`
     gain `analysis-node` with `v100`'s merge, as `v100` already names it; the spec holds
     both ways (naming it on `main` fails, leaving it out on the merged tree fails). The
     main→`v100` merge after it met one conflicting line in `tools/workflows.spec.ts`,
@@ -1055,7 +1055,7 @@ answering 501 first.
     answer or its error on each. Hex parsing matches JDK 11's `Double.valueOf` bits on
     20,031 texts; the tree bin matches JDK 11's `HashMap`. Seen failing on `main`'s code:
     3 cases in `media-type.spec.ts`, 2 in `java-hashmap.spec.ts`.
-- [ ] T030b **(main)** Two more of content-node's charset readers take `charset` from the
+- [x] T030b **(main)** (#1561) Two more of content-node's charset readers take `charset` from the
       case-insensitively merged parameters, where Spring takes the last parameter spelt
       exactly `charset` (#1555's review, measured on Spring 5.3.24 and JDK 11): a form
       part's charset (`multipart.ts`, where Spring's `determineEncoding` uses
@@ -1065,6 +1065,13 @@ answering 501 first.
       `charset=ISO-8859-1;Charset=UTF-16` the header differs, the body bytes do not). Both
       read through `givenParameters` (T030a), to be exported; each seen failing first. Rare;
       before or with T032a's move, which takes `multipart.ts`.
+  - Done in #1561, on `main` (31 Dec 2026). `givenParameters` is exported; a form part's
+    charset and an Accept part's charset (kept per negotiated type, so a type Spring
+    rebuilds resolves its charset again) read through it. Measured against Spring 5.3.24
+    in embedded Tomcat 9.0.69 on JDK 11: of 9 form parts, 4 split before and none after;
+    of 22 Accepts, 10 split before (one a 500 where Java answers 200) and none after; the
+    review's own probes, 19 part types and 28 Accepts none of them the author's, all
+    match. Nine form cases re-recorded from Java (`multipart-java.json`).
 - [x] T031 [US3] (#1550) Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
@@ -1378,6 +1385,20 @@ answering 501 first.
     `spring.ts`'s lowercased parameters, #1556's review): T030a fixed content-node's
     `plainTextCharset` (#1555), so once analysis-node reads the charset through it, the
     case turns green with the rest.
+  - **The move, done in #1562, on `main` (31 Dec 2026).** 127 declarations moved unchanged
+    into `tools/java-compat/`: `multipart.ts`, `tika-sniff.ts` (with `tika-magic.json`),
+    `java-multibyte.ts` (with `charset-multibyte.json`), `spring-text.ts` (media types,
+    `givenParameters`, `plainText` and its charset, `consumesProblem`), `java-charsets.ts`
+    (with `charset-snapshot.json`), `servlet-parameters.ts`, `spring-binding.ts`
+    (`springBoolean` and its editor), `java-case.ts` (with `case-snapshot.json`),
+    `java-json.ts`, and `isJavaWhitespace` into `java-strings.ts`; content-node imports
+    them all from there. `check-move.mjs`: 0 changed, missing, added or rebound, 9
+    repathed (data paths and comments in scripts that stay), 7 export changed. The same
+    PR made `check-move.mjs` tell those apart, without letting through a moved body that
+    changed, a string literal other than a path, or a directive comment (each a refusing
+    case in `check-move.spec.ts`). java-compat's boundaries spec names its nine Node
+    modules. Still owed: the `v100` half, analysis-node's `body.ts` reading through them,
+    Tika's 415 and the seen-failing cases above.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1594,8 +1615,9 @@ decision with its date and reasons.
 - [ ] T050a [US4] `deploy/release/deploy-release.sh` and its spec carry the chosen
       service:
   - its image in the list of published images measured and staged, and in the
-    image-cleanup pattern that removes old images (`deploy-release.sh` ~line 1630 leaves
-    `analysis-node` out, so its old images would pile up; #1558's review);
+    image-cleanup pattern that removes old images (`deploy-release.sh` leaves
+    `analysis-node` out both where it measures the previous release's images, ~line 390,
+    and where it removes old ones, ~line 1630, so they would pile up; #1558's review);
   - for Node, the flat file as release data beside `analysis-data`, with its key,
     size and checksum from the manifest;
   - the server record's rollback keys for both;

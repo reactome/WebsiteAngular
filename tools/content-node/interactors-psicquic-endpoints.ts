@@ -21,7 +21,7 @@
  * research R3, declared.
  */
 import { SERVICE_FAILED, UNEXPECTED, javaError, unexpectedFailure } from './answers.ts';
-import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
+import { plainIds } from './body.ts';
 import type { Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
 import {
@@ -40,6 +40,7 @@ import type { MitabInteraction } from './psicquic-mitab.ts';
 import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
 import { pathId, rawSegment } from './spring.ts';
+import { plainText, plainTextProblem, unreadableCharset } from '../java-compat/spring-text.ts';
 
 /**
  * `work` for each item, at most `limit` at once, results in the items' order.

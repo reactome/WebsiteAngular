@@ -30,13 +30,12 @@ import {
 import { PARSER_TYPES, SCOPE_FILTER, pair, searchParams, springFields } from './search-params.ts';
 import type { SearchQuery } from './search-params.ts';
 import { solr } from './solr.ts';
-import { javaError, javaJson, notFound, unexpectedFailure } from './answers.ts';
+import { javaError, notFound, unexpectedFailure } from './answers.ts';
 import {
   pathId,
   queryValues,
   rawSegment,
   requiredString,
-  springBoolean,
   springEnum,
   springInteger,
   springIntegerWithDefault,
@@ -45,6 +44,8 @@ import {
   springScope,
 } from './spring.ts';
 import { present } from './java-text.ts';
+import { javaJson } from '../java-compat/java-json.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
 
 /**
  * The collations of a Solr spellcheck answer, as SolrJ's
