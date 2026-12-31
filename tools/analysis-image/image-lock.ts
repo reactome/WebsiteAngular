@@ -3,10 +3,12 @@
  * The analysis-node image's own package.json and lockfile (spec 040 T032):
  * the packages the service imports, and everything they need, each at the
  * version, address and integrity the root lockfile holds, so that the image's
- * `npm ci` installs exactly what the repository tests, nothing resolved when
- * the image is built. image-lock.spec.ts holds the committed files to what
- * this writes from the root's, so a dependency bump at the root that leaves
- * them stale fails.
+ * `npm ci` installs exactly the versions the repository tests, no range
+ * resolved when the image is built. Where the root lockfile holds no address
+ * or integrity (48 entries of the image's closure today), npm fetches that
+ * version from the registry unchecked, as the root's own `npm ci` does.
+ * image-lock.spec.ts holds the committed files to what this writes from the
+ * root's, so a dependency bump at the root that leaves them stale fails.
  *
  * The packages are found from each one the service imports by Node's own
  * resolution over the root lockfile's paths (a dependency of

@@ -155,7 +155,8 @@ one p-value, and see it fail naming both.
 ### User Story 2 - A fixed Java AnalysisService (Priority: P2)
 
 A maintainer of analysis-core and analysis-service makes Java's answers correct: the five
-defects fixed and the p-value computed as a direct upper tail. Each fix is its own pull
+defects fixed, the expression averages too (T015a, research R12: the owner's decision of 30
+Dec 2026), and the p-value computed as a direct upper tail. Each fix is its own pull
 request in the right repository, shown failing first. The fixed service is what Release100
 ships if Node is not chosen, and its answers are the ones the Node service must match. It
 keeps today's design and today's speed. The design changes the trials measured (T016,
@@ -347,7 +348,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 
 **Fixed Java (Story 2)**
 
-- **FR-010**: analysis-core MUST fix defects (a) to (e). Each fix is a separate pull
+- **FR-010**: analysis-core MUST fix defects (a) to (e), and the expression averages
+  (research R12, T015a: the owner's decision of 30 Dec 2026). Each fix is a separate pull
   request with a test seen failing on the commit before it.
 - **FR-011**: analysis-core MUST compute the p-value as a direct upper tail with a
   maintained library, not as `1 - cdf` with Colt.

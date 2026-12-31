@@ -11,9 +11,10 @@ There are four pieces, in order.
 1. **A replay harness with golden statistics**, in `tools/analysis-gateway/replay/`. It
    replays one corpus against two base URLs and compares structured answers by stated
    rules (research R1–R3).
-2. **A fixed Java**: six pull requests to reactome/analysis-core, two to
+2. **A fixed Java**: seven pull requests to reactome/analysis-core, two to
    reactome/analysis-service, and one each to biomodels-mapper and release-biomodels. They
-   fix the five defects and compute the p-value as a direct tail (R4). Java keeps today's
+   fix the five defects and the expression averages (T015a, R12: the owner's decision of
+   30 Dec 2026), and compute the p-value as a direct tail (R4). Java keeps today's
    design and speed: its performance work (entity rows once, no hierarchy copy, a
    flat-file reader; T016, T017, T024) is parked: taken up only if the fixed Java ships,
    after Release100 (T049). It was parked on 23 Dec 2026. Everything is built from source
@@ -223,7 +224,7 @@ projects/contract/analysis.ts           # every answer of the 39, measured again
 documentation/declared-differences.md   # the AnalysisService rows
 docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later the chosen route
 
-reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail (no copy, entity rows, flat reader: parked)
+reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail, expression averages (no copy, entity rows, flat reader: parked)
 reactome/analysis-service (pull requests to main)  # Story 2: fixed core, error rules
 reactome/biomodels-mapper (pull requests)          # the fixed analysis-core for Release100; then HTTP (T051b)
 reactome/release-biomodels (pull requests)         # the builder pinned; the flat file's step

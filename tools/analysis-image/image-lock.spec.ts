@@ -23,16 +23,28 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
 const rootPackage = JSON.parse(read('package.json')) as RootPackage;
 const rootLock = JSON.parse(read('package-lock.json')) as Lockfile;
 
+/**
+ * What a failure says to do. The image's files are `v100`'s alone, so a
+ * Dependabot bump on `main` passes there and fails here at the next merge of
+ * `main` into `v100`: any package of the closure, express's or stdlib's, many
+ * shared with dev tools (`resolve`, `debug`, `hasown`), leaves them stale.
+ */
+const REGENERATE =
+  'stale against the root lockfile: run `node tools/analysis-image/image-lock.ts` and commit both files';
+
 describe('the analysis-node image’s lockfile', () => {
   // Seen failing: one version in the committed lockfile changed, as a root
-  // bump not regenerated leaves it.
+  // bump not regenerated leaves it; and a root lockfile with `resolve` and
+  // `is-core-module` moved by `npm update` (the periodic review of 31 Dec 2026).
   it('is what image-lock.ts writes from the root’s, byte for byte', () => {
-    expect(read('deploy/analysis-node/package.json')).toBe(
-      json(imagePackage(rootPackage, rootLock))
-    );
-    expect(read('deploy/analysis-node/package-lock.json')).toBe(
-      json(imageLock(rootPackage, rootLock))
-    );
+    expect(
+      read('deploy/analysis-node/package.json'),
+      `deploy/analysis-node/package.json ${REGENERATE}`
+    ).toBe(json(imagePackage(rootPackage, rootLock)));
+    expect(
+      read('deploy/analysis-node/package-lock.json'),
+      `deploy/analysis-node/package-lock.json ${REGENERATE}`
+    ).toBe(json(imageLock(rootPackage, rootLock)));
   });
 
   it('holds each package at the root lockfile’s version, address and integrity', () => {
@@ -51,11 +63,16 @@ describe('the analysis-node image’s lockfile', () => {
       expect(entry, at).not.toHaveProperty('dev');
     }
     // The audit's closure (research R5): stdlib's 212, each with its integrity
-    // (the root lockfile has none for some older entries, express's among them).
+    // (the root lockfile has none for some older entries: 48 in the image's
+    // closure, never express's own). A stdlib bump that changes the closure
+    // fails here even once regenerated: the new closure is audited first.
     const stdlib = Object.entries(packages).filter(([at]) =>
       /node_modules\/@stdlib\/[^/]+$/.test(at)
     );
-    expect(stdlib.length).toBe(212);
+    expect(
+      stdlib.length,
+      'stdlib’s closure changed: audit it as research R5 did, then the count'
+    ).toBe(212);
     for (const [at, entry] of stdlib) expect(entry, at).toHaveProperty('integrity');
   });
 
