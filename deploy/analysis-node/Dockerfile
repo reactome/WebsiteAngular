@@ -32,9 +32,9 @@ ENV ANALYSIS_NODE_PORT=4385
 # The data file, mounted read-only by compose; the release is compose's to give.
 ENV ANALYSIS_DATA_FILE=/data/analysis.flat
 # The results folder (spec 040 T033), the service's to write: a named volume in
-# compose, which takes this folder's owner when first mounted.
+# compose, which takes this folder's owner when first mounted. compose names
+# it (ANALYSIS_RESULTS_FOLDER); the service has no default on purpose.
 RUN mkdir /tokens && chown node:node /tokens
-ENV ANALYSIS_RESULTS_FOLDER=/tokens
 ENV NODE_ENV=production
 
 USER node

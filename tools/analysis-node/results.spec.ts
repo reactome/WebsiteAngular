@@ -392,6 +392,22 @@ describe('the results folder', () => {
   });
 });
 
+describe('a result discarded (T033b)', () => {
+  it('is no longer held: its file removed, its room freed, its key free for a new token', async () => {
+    const dir = folder();
+    const store = await ResultStore.open(dir, 1_000_000);
+    const token = await store.put(KEY, bytes(10));
+    await store.discard(token);
+    expect(results(dir)).toEqual([]);
+    expect(store.size).toBe(0);
+    expect(await store.find(KEY)).toBeUndefined();
+    expect(await store.put(KEY, bytes(10))).not.toBe(token);
+    // A token not held is left as it is.
+    await store.discard(token);
+    expect(results(dir)).toHaveLength(1);
+  });
+});
+
 describe('the counter', () => {
   /** The counter a token's name carries. */
   const counterIn = (token: string) => Number(tokenName(token).split('_')[1]);

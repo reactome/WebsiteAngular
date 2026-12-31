@@ -1497,7 +1497,12 @@ answering 501 first.
               until then answer this service's `501`. It needs Spring's `Integer` binding in
               `tools/java-compat` first: content-node's `javaParseInteger` and `javaTrimAll`
               (its `java-text.ts`) moved there on `main`, as T032a moved the rest, reaching
-              `v100` by merge.
+              `v100` by merge. A page that reaches a negative index (a negative `pageSize`,
+              or Java's int arithmetic wrapping) is Java's 500 (`List.get`), which
+              `result-summary.ts`'s `page` throws today: there it becomes a 4xx (FR-024).
+              Every recorded projection request (tools/analysis-types/recorded) carries
+              `page` and `pageSize`, so comparing the operations against the recordings waits
+              on this part.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1559,9 +1564,40 @@ answering 501 first.
       a blank first `pValue` taken as the default. The orders a HashMap gives and each
       Double's text were measured on JDK 11 with `setResourceSummary`'s and
       `setSpeciesSummary`'s own lines.
-    - Not covered by a spec: `getScore`'s tie-break in the stored order (the spec builder's
-      totals are 0); the bucket order of two resources first counted in one pathway follows
-      the data file's order, where Java's follows its build (as T031's B-L1).
+    - Not covered by a spec: the bucket order of two resources first counted in one pathway
+      follows the data file's order, where Java's follows its build (as T031's B-L1).
+    - **#1569's review** (31 Dec 2026), each finding reproduced and its spec seen failing
+      first on the reviewed head:
+      - A held file that does not decode (another `FORMAT`, as T037's bump will leave every
+        held result) was a 500 that stuck, as each `find()` made it the most recently used.
+        Now, as Java's `AnalysisHelper.analyse` analyses again on any failure to read the
+        result back, it is discarded (`ResultStore.discard`, new) and the input analysed
+        again under a new token.
+      - A held result of another release (the tokens volume outlives a data file) was
+        answered; now `stored.release` must be the data file's, or it is discarded likewise.
+        The restart row in the register says so.
+      - A repeated `sortBy`, `order` or `resource` took its first value; Spring binds a
+        String[] to a String joined by `,` (as content-node's exporters do), so
+        `sortBy=NAME&sortBy=NAME` sorts by p-value, `resource=UNIPROT&resource=NOPE` is 400,
+        and `resource=&resource=` names `,`.
+      - -0.0 in the expression bounds read back as 0.0: it is now stored by name, as a
+        non-finite double is.
+      - A held result lost (the bound, or by hand) is analysed again under a new token, where
+        Java's in-memory map gives the old one back: declared (a row added; the section 9,
+        the register 216).
+      - Specs added for the 503 of a refusing pool and of a service without its analyses, and
+        for what survived: `getScore` and the entities found in the stored order (the spec
+        builder takes totals now), the importable TOTAL's counts beside the combined
+        curated and interactor counts, the interactors share and entities total in
+        `genericCompare`, and `UNIPROTKB` (sorted on UniProt, filtered on TOTAL, no
+        statistics). The 501's message no longer names the task, and the image sets no
+        results folder (compose does; settings.ts has no default).
+      - Mutants, each from a kept copy, all caught (15): a decoding failure not caught; an
+        unreadable result not discarded; another release answered; a repeated String taken
+        first; `PoolUnavailable` not answered 503; no analyses thrown; -0.0 stored as 0;
+        `getScore` dropped; the entities-found tie dropped; curated counts read from the
+        importable slot; TOTAL fixed at slot 0; the interactors share dropped; the entities
+        total tie dropped; no equivalences; `discard` leaving the file.
     - **Owed**: T033b-2. Interactors counted in the analysis are T036's (with
       `interactors=true` the answer counts none found yet), expression values per pathway
       T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and

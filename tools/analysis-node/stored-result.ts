@@ -18,8 +18,9 @@
  *   service answers the same way. The sample name is the text's own header,
  *   so the key decides it.
  * - **The pathways** are `getUniqueHitPathways`'s: those with a TOTAL
- *   p-value, in the projection's target species alone when projected, ordered as `PathwayNode.compareTo` orders them (the TOTAL
- *   p-value, then `getScore` and the entities found, both descending). Java
+ *   p-value, in the projection's target species alone when projected,
+ *   ordered as `PathwayNode.compareTo` orders them (the TOTAL p-value, then
+ *   `getScore` and the entities found, both descending). Java
  *   takes them from a HashSet first, so its ties come in no fixed order; here
  *   they keep the data file's (research R2: tie order is information).
  * - **A counter** per slot the pathway has one in (`PathwayNodeData`'s
@@ -31,7 +32,9 @@
  *   auxiliary ones left out of the importable TOTAL.
  *
  * A double is kept as JSON writes it, which reads back as the same double; a
- * non-finite one as its name. Expression values per pathway are T037's.
+ * non-finite one, and -0.0 (which JSON writes 0), as its name. Expression
+ * values per pathway are T037's. A stored result is read only by a service
+ * of the same release (identifiers-endpoints.ts).
  */
 import type { AnalysisResult } from './core/analysis.ts';
 import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core/data.ts';
@@ -354,11 +357,17 @@ export function storedResult(
   };
 }
 
-/** The stored form's bytes: JSON, a non-finite double written as its name. */
+/** The stored form's bytes: JSON, a non-finite double and -0.0 written as their names. */
 export function encodeStored(result: StoredResult): Uint8Array {
   return new TextEncoder().encode(
     JSON.stringify(result, (_key, value: unknown) =>
-      typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
+      typeof value !== 'number'
+        ? value
+        : Object.is(value, -0)
+          ? '-0'
+          : Number.isFinite(value)
+            ? value
+            : String(value)
     )
   );
 }
@@ -367,11 +376,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 /** The columns of a counter that hold a Double. */
 const DOUBLES = [C.entitiesRatio, C.interactorsRatio, C.reactionsRatio, C.pValue, C.fdr] as const;
-/** A double as encodeStored writes it: a number, or a non-finite one's name. */
+/** A double as encodeStored writes it: a number, or a non-finite one's or -0.0's name. */
 const double = (value: unknown): number | null | undefined =>
   value === null || typeof value === 'number'
     ? value
-    : value === 'NaN' || value === 'Infinity' || value === '-Infinity'
+    : value === 'NaN' || value === 'Infinity' || value === '-Infinity' || value === '-0'
       ? Number(value)
       : undefined;
 const isCounter = (value: unknown): value is StoredCounter =>
@@ -403,7 +412,7 @@ const isStored = (value: unknown): value is StoredResult =>
 export function decodeStored(bytes: Uint8Array): StoredResult {
   const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!isStored(value)) throw new Error('not a stored result of this service');
-  // The doubles a counter or the expression summary may hold, non-finite ones by name.
+  // The doubles a counter or the expression summary may hold, by name where JSON has none.
   for (const pathway of value.pathways)
     for (const counter of pathway.counters)
       for (const at of DOUBLES) counter[at] = double(counter[at]) ?? null;

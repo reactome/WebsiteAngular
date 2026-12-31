@@ -32,6 +32,7 @@ interface Counts {
   total?: number;
   found?: number;
   reactions?: [total: number, found: number];
+  interactors?: [total: number, found: number];
   ratio?: number | null;
   pValue?: number | null;
   fdr?: number | null;
@@ -39,14 +40,15 @@ interface Counts {
 const counter = (slot: number, c: Counts = {}): StoredCounter => {
   const [total, found] = [c.total ?? 4, c.found ?? 1];
   const [rTotal, rFound] = c.reactions ?? [2, 1];
+  const [iTotal, iFound] = c.interactors ?? [0, 0];
   return [
     slot,
     total,
     found,
-    0,
-    0,
-    total,
-    found,
+    iTotal,
+    iFound,
+    total + iTotal,
+    found + iFound,
     rTotal,
     rFound,
     c.ratio === undefined ? 0.5 : c.ratio,
@@ -353,5 +355,56 @@ describe('getComparator and the page', () => {
     expect(page.pathwaysFound).toBe(3);
     expect(ids(parsed(result, { page: 0, pageSize: 1 }))).toHaveLength(3);
     expect(ids(parsed(result, { page: 3, pageSize: 2 }))).toEqual([]);
+  });
+});
+
+describe('the review of #1569', () => {
+  it('reads an importable TOTAL’s counts, and curated and interactor counts from the TOTAL itself', () => {
+    // EntityStatistics(d, interactors, importableOnly): total and found the importable
+    // counter's, curated* and interactors* PathwayNodeData's combined ones.
+    const result = stored(
+      [
+        pathway({
+          total: { total: 4, found: 2, interactors: [3, 1] },
+          importable: { total: 3, found: 1, interactors: [2, 0] },
+        }),
+      ],
+      { summary: { ...stored([]).summary, interactors: true } }
+    );
+    const entities = parsed(result, { importableOnly: true }).pathways[0]?.entities;
+    expect(entities).toMatchObject({
+      total: 5,
+      found: 1,
+      curatedTotal: 4,
+      curatedFound: 2,
+      interactorsTotal: 3,
+      interactorsFound: 1,
+    });
+  });
+
+  it('breaks a tie by the interactors found as a share, descending', () => {
+    const a = pathway({ total: { interactors: [2, 1] } });
+    const b = pathway({ total: { interactors: [2, 2] } });
+    expect(ids(parsed(stored([a, b])))).toEqual([b.stId, a.stId]);
+  });
+
+  it('breaks a tie in every share by the entities in the pathway, descending', () => {
+    const a = pathway({ total: { total: 4, found: 2 } });
+    const b = pathway({ total: { total: 8, found: 4 } });
+    expect(ids(parsed(stored([a, b])))).toEqual([b.stId, a.stId]);
+  });
+
+  it('takes UNIPROTKB as UniProt for the order, but filters on TOTAL and finds no statistics for it', () => {
+    // getResource applies ResourceFactory's equivalences; getMainResource and PathwaySummary do not.
+    const a = pathway({ total: { pValue: 0.1 }, resources: { UNIPROT: { pValue: 0.5 } } });
+    const b = pathway({ total: { pValue: 0.2 }, resources: { UNIPROT: { pValue: 0.05 } } });
+    const c = pathway({ total: { pValue: 0.3 } });
+    const answer = parsed(stored([a, b, c]), { resource: 'UniProtKB' });
+    expect(ids(answer)).toEqual([b.stId, a.stId, c.stId]);
+    expect(answer.pathways.map((p) => p.entities ?? p.reactions)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

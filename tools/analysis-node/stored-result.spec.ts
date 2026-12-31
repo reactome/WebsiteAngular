@@ -89,6 +89,77 @@ describe('the pathways kept', () => {
     expect(importable?.[C.combinedFound]).toBe(total?.[C.combinedFound]);
   });
 
+  /** Two pathways a single X1 (and X2, in the second) hits, with their TOTAL totals given. */
+  const tied = (
+    reactions: [number[], number[]],
+    totals: [[number, number], [number, number]],
+    ratio: number
+  ) => {
+    const model = dataFile({
+      resources: [['UNIPROT', 1]],
+      species: [48887],
+      pathways: [1, 2],
+      reactions: [101],
+      pathwayModels: totals.map(([entities, reactionTotal]) => ({
+        counters: { 0: [ratio, ratio, ratio], 1: [ratio, ratio, ratio] },
+        totals: {
+          0: [entities, 0, entities, reactionTotal],
+          1: [entities, 0, entities, reactionTotal],
+        },
+      })),
+      entities: [
+        {
+          species: 0,
+          resource: 0,
+          mainId: 'X1',
+          pathways: [
+            [0, reactions[0]],
+            [1, reactions[1]],
+          ],
+        },
+        { species: 0, resource: 0, mainId: 'X2', pathways: [[1, []]] },
+      ],
+      keys: { X1: [[0, 0]], X2: [[0, 1]] },
+      interactorKeys: {},
+      interactors: [],
+    });
+    return (identifiers: string[]) =>
+      storedResult(model, analyse(model, { identifiers }), {
+        identifiers,
+        summary: SUMMARY,
+        projectTo: null,
+        columnNames: [],
+        values: identifiers.map(() => []),
+        warnings: [],
+      }).pathways.map((p) => p.stId);
+  };
+
+  it('breaks a tie in p-value by getScore, descending: reactions found count three times entities', () => {
+    // Both p-values 0 (a ratio of 1); R-HSA-2 finds its one reaction of 2, R-HSA-1 none.
+    const ordered = tied(
+      [[], [0]],
+      [
+        [2, 2],
+        [2, 2],
+      ],
+      1
+    );
+    expect(ordered(['X1'])).toEqual(['R-HSA-2', 'R-HSA-1']);
+  });
+
+  it('breaks a tie in p-value and score by the entities found, descending', () => {
+    // Both p-values 0 and both scores 0.125 (1 of 2, and 2 of 4): R-HSA-2 found 2.
+    const ordered = tied(
+      [[], []],
+      [
+        [2, 1],
+        [4, 1],
+      ],
+      1
+    );
+    expect(ordered(['X1', 'X2'])).toEqual(['R-HSA-2', 'R-HSA-1']);
+  });
+
   it('sums foundTotal per resource: one identifier in two resources twice, an auxiliary one not in the importable', () => {
     // X1 is a UniProt and an EMBL (auxiliary) main identifier, both in pathway 0.
     const model = dataFile({
@@ -163,6 +234,12 @@ describe('the bytes', () => {
     expect(back).toEqual(stored);
     expect(back.identifiers[0]).toBe('NaN');
     expect(back.pathways[0]?.counters[0]?.[C.entitiesRatio]).toBeNaN();
+  });
+
+  it('reads -0.0 back as -0.0, which JSON alone writes 0', () => {
+    const stored = made(['P00001'], null, { columnNames: ['a'], values: [[-0]] });
+    expect(Object.is(stored.expression.min, -0)).toBe(true);
+    expect(Object.is(decodeStored(encodeStored(stored)).expression.min, -0)).toBe(true);
   });
 
   it('refuses what is not a stored result of this format', () => {

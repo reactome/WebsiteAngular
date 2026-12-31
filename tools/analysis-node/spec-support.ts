@@ -51,6 +51,13 @@ interface PathwayModel {
   readonly counters?: Readonly<
     Record<number, readonly [entities: number, interactors: number, reactions: number]>
   >;
+  /** A slot's totals (0 where not given). */
+  readonly totals?: Readonly<
+    Record<
+      number,
+      readonly [entities: number, interactors: number, combined: number, reactions: number]
+    >
+  >;
 }
 
 /** A data file's content, by rows of its tables. */
@@ -135,7 +142,9 @@ export function dataFile(model: Model): AnalysisData {
         ? PRESENT.counter | PRESENT.entities | PRESENT.interactors | PRESENT.reactions
         : 0,
     ]),
-    'pathways.totals': perSlot(() => TOTALS.map(() => 0)),
+    'pathways.totals': perSlot((p, slot) => [
+      ...(pathway(p).totals?.[slot] ?? TOTALS.map(() => 0)),
+    ]),
     'pathways.ratios': perSlot((p, slot) => [...(counter(p, slot) ?? RATIOS.map(() => 0))]),
     'reactions.dbId': model.reactions ?? [],
     'reactions.stId': (model.reactions ?? []).map((id) => string(`R-HSA-${id}`)),

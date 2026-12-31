@@ -135,7 +135,10 @@ as the fixed Java, except for the declared differences. "Task" names the
     message is this service's own, the fixed Java not yet having one).
   - The same input (the text, the projection's target, the interactors setting:
     results.ts's key) gets its held result back, read through the store, so a file removed
-    by hand is analysed again; otherwise the pool analyses it and the store keeps it. The
+    by hand is analysed again (under a new token: declared), and so is one that does not
+    decode or is another release's, which the store stops holding; otherwise the pool
+    analyses it and the store keeps it. A repeated String parameter is its values joined
+    by `,`, as Spring binds it. The
     stored form (tools/analysis-node/stored-result.ts) keeps the first submission's summary:
     a repeated input answers with its `includeDisease`, `text` and file name, filtered by
     the second's parameters, as Java answers its stored result. The sample name is the

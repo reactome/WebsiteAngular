@@ -22,8 +22,8 @@
  *    today's Java takes any text);
  * 4. `AnalysisHelper.analyse`: the same input -- the text, the projection's
  *    target and the interactors setting (results.ts's key) -- gets its held
- *    result back, read through the store (a file removed by hand is analysed
- *    again); otherwise it is analysed, projected to human (48887), and kept;
+ *    result back, read through the store (a file removed by hand, one that does
+ *    not decode, or another release's is analysed again); otherwise it is analysed, projected to human (48887), and kept;
  * 5. `filterPathways` and `getResultSummary` (result-summary.ts).
  *
  * The summary kept is the first submission's, as Java's (stored-result.ts).
@@ -72,36 +72,34 @@ function parameters(request: Request): Parameters | Answer {
   const url = String(request.originalUrl ?? '');
   const query = servletParameters(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
   const values = (name: string) => query.get(name) ?? [];
-  const first = (name: string) => values(name)[0] ?? null;
+  // A String: repeated values arrive joined by ',', as Spring binds a String[] to a
+  // String (content-node's exporters-endpoints.ts); absent or one empty value, the default.
+  const text = (name: string): string | null => {
+    const given = values(name);
+    return given.length > 1 ? given.join(',') : given[0] || null;
+  };
   const interactors = booleanWithDefault(values('interactors'));
   if (interactors === undefined) return springError(request, 400);
   for (const name of INTEGERS)
     if (hasText(values(name)))
-      return analysisError(501, [
-        `This service does not read ${name} yet (spec 040 T033b, its second part)`,
-      ]);
+      return analysisError(501, [`This service does not read ${name} yet`]);
   const pValue = doubleWithDefault(values('pValue'), 1);
   if (pValue === undefined) return springError(request, 400);
   const includeDisease = booleanWithDefault(values('includeDisease'), true);
   if (includeDisease === undefined) return springError(request, 400);
   const importableOnly = booleanWithDefault(values('importableOnly'));
   if (importableOnly === undefined) return springError(request, 400);
-  const resource = values('resource');
   return {
     interactors,
     includeDisease,
     importableOnly,
     query: {
-      // `defaultValue = "TOTAL"`: absent or one empty value.
-      resource:
-        resource.length === 0 || (resource.length === 1 && resource[0] === '')
-          ? 'TOTAL'
-          : (resource[0] ?? ''),
+      resource: text('resource') ?? 'TOTAL',
       pValue,
       min: null,
       max: null,
-      sortBy: first('sortBy'),
-      order: first('order'),
+      sortBy: text('sortBy'),
+      order: text('order'),
       page: null,
       pageSize: null,
     },
@@ -126,25 +124,45 @@ function serverName(request: Request): string | null {
   return `${ssl && !protocol.endsWith('s') ? `${protocol}s` : protocol}://${host}`;
 }
 
+/** A held result read back, or undefined where it is gone, cannot be read, or is another release's. */
+async function readHeld(analyses: Analyses, token: string, release: number) {
+  let bytes: Uint8Array;
+  try {
+    bytes = await analyses.results.read(token);
+  } catch (failure) {
+    // Removed meanwhile, or by hand: not held.
+    if (failure instanceof TokenRefused) return undefined;
+    throw failure;
+  }
+  try {
+    const stored = decodeStored(bytes);
+    if (stored.release === release) return stored;
+  } catch {
+    // Not a stored result of this format: as Java's analyse, which analyses again.
+  }
+  // The store stops holding it, so the input is analysed again under a new token.
+  await analyses.results.discard(token);
+  return undefined;
+}
+
 /**
  * The result held for `key`, read through the store, or a new analysis kept
  * under a new token. A result the store no longer has (removed by hand, or
- * by the bound since it was found) is analysed again.
+ * by the bound since it was found) is analysed again, and so is one it cannot
+ * read (another format) or of another release than the data file's, which
+ * the store stops holding.
  */
 async function held(
   analyses: Analyses,
+  release: number,
   key: string,
   analyse: () => Promise<StoredResult>
 ): Promise<{ token: string; stored: StoredResult }> {
   const found = await analyses.results.find(key);
-  if (found !== undefined)
-    try {
-      return { token: found, stored: decodeStored(await analyses.results.read(found)) };
-    } catch (failure) {
-      if (!(failure instanceof TokenRefused)) throw failure;
-    }
-  const stored = await analyse();
-  return { token: await analyses.results.put(key, encodeStored(stored)), stored };
+  const stored = found === undefined ? undefined : await readHeld(analyses, found, release);
+  if (found !== undefined && stored) return { token: found, stored };
+  const fresh = await analyse();
+  return { token: await analyses.results.put(key, encodeStored(fresh)), stored: fresh };
 }
 
 /** Posted text analysed (5, 6). */
@@ -199,6 +217,7 @@ const fromText =
     try {
       const { token, stored } = await held(
         analyses,
+        data.header.release,
         resultKey(text, projectTo, interactors),
         analyse
       );

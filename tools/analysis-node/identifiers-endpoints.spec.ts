@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,8 @@ import { replay } from '../analysis-gateway/replay/replay.ts';
 import { readData } from './core/data.ts';
 import type { DataState } from './data-state.ts';
 import { readDataFile } from './data-file.ts';
-import { AnalysisPool } from './pool.ts';
+import type { AnalysisData } from './core/data.ts';
+import { AnalysisPool, PoolUnavailable } from './pool.ts';
 import { ResultStore } from './results.ts';
 import { app } from './server.ts';
 import { doubleWithDefault } from './spring.ts';
@@ -29,6 +30,7 @@ const CORPUS = join(__dirname, '../analysis-gateway/replay/corpus');
 const scratch = mkdtempSync(join(tmpdir(), 'analysis-node-identifiers-'));
 
 let pool: AnalysisPool;
+let data: AnalysisData;
 const servers: Server[] = [];
 const bases: string[] = [];
 const folders: string[] = [];
@@ -36,7 +38,7 @@ const stores: ResultStore[] = [];
 
 beforeAll(async () => {
   const source = await readDataFile(FIXTURE);
-  const data = readData(source, 99);
+  data = readData(source, 99);
   pool = new AnalysisPool(source, 99, { size: 1 });
   await pool.ready;
   for (const side of ['a', 'b']) {
@@ -128,6 +130,8 @@ describe('POST /identifiers/projection', () => {
     expect(again.pathways.map((p) => p.stId)).toEqual(['R-HSA-3', 'R-HSA-1']);
   });
 
+  // Java's in-memory map gives the old token back and analyses again; the store
+  // cannot know an evicted name's key, so a new one (documentation/declared-differences.md).
   it('analyses again, under a new token, an input whose file was removed by hand', async () => {
     const before = result((await post('GENE1')).body).summary.token;
     const name = tokenName(before).name;
@@ -136,6 +140,59 @@ describe('POST /identifiers/projection', () => {
     const after = await post('GENE1');
     expect(after.status).toBe(200);
     expect(result(after.body).summary.token).not.toBe(before);
+  });
+
+  /** The held file for a token, in side a's folder. */
+  const fileOf = (token: string) => {
+    const name = tokenName(token).name;
+    const file = readdirSync(folders[0] ?? '').find((f) => f.startsWith(`${name}.`));
+    if (!file) throw new Error(`no file for ${name}`);
+    return join(folders[0] ?? '', file);
+  };
+
+  it('analyses again a held file it cannot read, and stops holding it', async () => {
+    // As Java's AnalysisHelper.analyse, which analyses again on any failure to read it back.
+    const before = result((await post('P00002 GENE1')).body).summary.token;
+    const file = fileOf(before);
+    writeFileSync(file, '{"format":0}');
+    const after = await post('P00002 GENE1');
+    expect(after.status).toBe(200);
+    const token = result(after.body).summary.token;
+    expect(token).not.toBe(before);
+    expect(readdirSync(folders[0] ?? '').map((f) => join(folders[0] ?? '', f))).not.toContain(file);
+    expect(result((await post('P00002 GENE1')).body).summary.token).toBe(token);
+  });
+
+  it('does not answer a result of another release', async () => {
+    const before = result((await post('Q00005 GENE1')).body).summary.token;
+    const file = fileOf(before);
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...stored, release: 98 }));
+    const after = await post('Q00005 GENE1');
+    expect(after.status).toBe(200);
+    expect(result(after.body).summary.token).not.toBe(before);
+  });
+
+  it('keeps an expression bound of -0.0 when the result is read back', async () => {
+    const input = '#id\tA\nP00001\t-0\nP00002\t1';
+    expect((await post(input)).body).toContain('"min":-0.0');
+    expect((await post(input)).body).toContain('"min":-0.0');
+  });
+
+  it('joins a repeated String parameter with commas, as Spring binds a String[] to a String', async () => {
+    const body = 'P00001\nQ00005\nNOPE';
+    const ids = async (query: string) =>
+      result((await post(body, query)).body).pathways.map((p) => p.stId);
+    const byPValue = await ids('');
+    expect(await ids('?sortBy=NAME')).not.toEqual(byPValue);
+    // NAME,NAME is no sort type: ENTITIES_PVALUE.
+    expect(await ids('?sortBy=NAME&sortBy=NAME')).toEqual(byPValue);
+    // DESC,DESC is not DESC.
+    expect(await ids('?sortBy=NAME&order=DESC&order=DESC')).toEqual(await ids('?sortBy=NAME'));
+    expect((await post(body, '?resource=UNIPROT&resource=NOPE')).status).toBe(400);
+    const empty = await post(body, '?resource=&resource=');
+    expect(empty.status).toBe(400);
+    expect(JSON.parse(empty.body)).toMatchObject({ messages: ["',' is not a resource"] });
   });
 
   it('keeps only the target species’ pathways, though a small molecule is in every species', async () => {
@@ -175,6 +232,47 @@ describe('POST /identifiers/projection', () => {
     const parsed = await post('#a\tb\nP00001\t1\t2');
     expect(parsed.status).toBe(400);
     expect(JSON.parse(parsed.body)).toMatchObject({ code: 400, reason: 'Bad Request' });
+  });
+});
+
+describe('when the analyses cannot run', () => {
+  const serve = async (state: DataState) => {
+    const server = await new Promise<Server>((resolve) => {
+      const started = app(() => state).listen(0, '127.0.0.1', () => resolve(started));
+    });
+    servers.push(server);
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+
+  it('answers a pool that refuses the analysis with the service’s 503, and Retry-After', async () => {
+    const results = await ResultStore.open(mkdtempSync(join(scratch, 'refused-')), 1_000_000);
+    const refusing = {
+      analyse: () => Promise.reject(new PoolUnavailable('64 analyses are waiting already')),
+      close: () => Promise.resolve(),
+      health: { available: true, workers: 1, waiting: 64 },
+    };
+    const base = await serve({ kind: 'ready', data, analyses: { pool: refusing, results } });
+    const response = await fetch(`${base}/AnalysisService/identifiers/projection`, {
+      method: 'POST',
+      body: 'P00001',
+      headers: { 'content-type': 'text/plain' },
+    });
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('10');
+    expect(JSON.parse(await response.text())).toMatchObject({
+      code: 503,
+      messages: ['64 analyses are waiting already'],
+    });
+  });
+
+  it('answers 503 on a service started without its analyses', async () => {
+    const base = await serve({ kind: 'ready', data });
+    const response = await fetch(`${base}/AnalysisService/identifiers/projection`, {
+      method: 'POST',
+      body: 'P00001',
+      headers: { 'content-type': 'text/plain' },
+    });
+    expect(response.status).toBe(503);
   });
 });
 

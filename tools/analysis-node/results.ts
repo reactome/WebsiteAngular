@@ -413,6 +413,20 @@ export class ResultStore {
   }
 
   /**
+   * Stops holding the result a token names, and removes its file: for a
+   * result its reader cannot use (another format, another release), which
+   * would otherwise be found, and so kept, for ever. A token not held is
+   * left as it is.
+   */
+  async discard(token: string): Promise<void> {
+    const name = tokenName(token);
+    const entry = this.held.get(name);
+    if (!entry) return;
+    this.forget(name);
+    await rm(path.join(this.folder, fileOf(name, entry.key)), { force: true });
+  }
+
+  /**
    * The result a token names (TokenUtils.getFromToken), marked used; or the
    * refusal: 400 when it cannot be decoded, 410 when it is not held and its
    * date is within 7 days, 404 otherwise.

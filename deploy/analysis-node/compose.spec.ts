@@ -193,7 +193,8 @@ describe('the Node AnalysisService and its gateway in compose', () => {
     expect(tokens).toMatchObject({ type: 'volume', source: 'analysis-node-tokens' });
     expect(tokens?.source).not.toBe('analysis-java-tokens');
     expect(node.environment?.['ANALYSIS_RESULTS_FOLDER']).toBe('/tokens');
-    expect(env(NODE_IMAGE, 'ANALYSIS_RESULTS_FOLDER')).toBe('/tokens');
+    // compose names it; the image sets no default, as settings.ts has none.
+    expect(env(NODE_IMAGE, 'ANALYSIS_RESULTS_FOLDER')).toBeUndefined();
     expect(NODE_IMAGE).toMatch(/^RUN mkdir \/tokens && chown node:node \/tokens$/m);
     // The bound unset is the service's default (settings.ts); the slot may set it.
     expect(node.environment?.['ANALYSIS_RESULTS_BOUND']).toBe('');
