@@ -387,10 +387,39 @@ describe('when the analyses cannot run', () => {
 });
 
 describe('two requests for one input at once', () => {
+  const serve = async (state: DataState) =>
+    new Promise<string>((resolve) => {
+      const server = app(() => state).listen(0, '127.0.0.1', () =>
+        resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+      );
+      servers.push(server);
+    });
+
+  // #1573's review: the other request's result gone or unreadable by the time it
+  // is read, the input is put again, and answered under a token the store holds.
+  it('puts the input again when what the other kept cannot be read', async () => {
+    const results = await ResultStore.open(mkdtempSync(join(scratch, 'gone-')), 1_000_000);
+    const put = results.put.bind(results);
+    // A token in Java's format that the store does not hold (20261231000000_999).
+    const elsewhere = 'MjAyNjEyMzEwMDAwMDBfOTk5';
+    let first = true;
+    results.put = async (key, bytes) => {
+      if (!first) return put(key, bytes);
+      first = false;
+      return { token: elsewhere, wrote: false };
+    };
+    const base = await serve({ kind: 'ready', data, analyses: { pool, results } });
+    const answer = await post('P00001\nQ00005', '', base);
+    expect(answer.status).toBe(200);
+    const { token } = result(answer.body).summary;
+    expect(token).not.toBe(elsewhere);
+    expect((await results.read(token)).byteLength).toBeGreaterThan(0);
+  });
+
   // The periodic review of 31 Dec 2026 (c): the second's put gave the first's
   // token, but the second was answered with its own analysis, so its summary
   // (`includeDisease` here) was its own where a later read of the token gives
-  // the first's.
+  // the first's. Java answers each its own, the last writer's kept (declared).
   it('are answered with what the first kept, as a later read of the token is', async () => {
     const results = await ResultStore.open(mkdtempSync(join(scratch, 'together-')), 1_000_000);
     // Each analysis waits until both have been asked for, so neither finds the other's result.
@@ -409,13 +438,7 @@ describe('two requests for one input at once', () => {
         return pool.health;
       },
     };
-    const state: DataState = { kind: 'ready', data, analyses: { pool: gated, results } };
-    const base = await new Promise<string>((resolve) => {
-      const server = app(() => state).listen(0, '127.0.0.1', () =>
-        resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
-      );
-      servers.push(server);
-    });
+    const base = await serve({ kind: 'ready', data, analyses: { pool: gated, results } });
     const input = 'P00002\nQ00005\nGENE1';
     const [a, b] = await Promise.all([
       post(input, '', base),

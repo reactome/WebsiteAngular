@@ -1518,13 +1518,16 @@ answering 501 first.
           get, and a worker's start failure can name a path (a module not found): as
           `data-state.ts`'s `unreadable` does, the whole failure goes to the log and
           Node's code alone to `/health` and the caller, with a case that no path of the
-          host is said. **Split in two** (31 Dec 2026, for its size), each a pull request: - [x] **T033b-2a** (#1573) Operation 6's Integer parameters, the negative
-          page's 400 with its row, and the three owed above. - [ ] **T033b-2b** Operations 3–5, 7 and 8: the identifier in the path
-          (`GET /identifier/{id}` and its projection), posted text unprojected with
-          its `species` list, and the uploads (form and address, projected and not)
-          with their file name in the summary; each with the Integer parameters
-          T033b-2a binds, and each compared against its recorded request's
-          parameters as operation 6 is.
+          host is said. **Split in two** (31 Dec 2026, for its size), each a pull request:
+          - [x] **T033b-2a** (#1573) Operation 6's Integer parameters, the negative
+                page's 400 with its row, the three owed above, and the declared answer
+                to two requests for one input at once.
+          - [ ] **T033b-2b** Operations 3–5, 7 and 8: the identifier in the path
+                (`GET /identifier/{id}` and its projection), posted text unprojected
+                with its `species` list, and the uploads (form and address, projected
+                and not) with their file name in the summary; each with the Integer
+                parameters T033b-2a binds, and each compared against its recorded
+                request's parameters as operation 6 is.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1658,11 +1661,13 @@ answering 501 first.
       write, answers what the held result holds, read through `readHeld` (a result gone
       or unreadable meanwhile is put again, three times at most, then the service's 500).
     - (3) `pool.ts` exports `codeOf` (data-state.ts's, moved): `health.problem` and the
-      `PoolUnavailable` say `the analysis workers could not start (CODE)` or `no analysis
-worker could be started (CODE)`; `data-state.ts`'s `pool` problem likewise, with the
-      whole failure to the log. A worker's data-file refusal posts the core's refusal
-      (`magic`, `checksum`) as its code, which `health` keeps saying. `pool-start.spec.ts`
-      (new) stands a `Worker` in that fails as a module not found, naming a path.
+      `PoolUnavailable` say
+      `the analysis workers could not start (CODE)` or
+      `no analysis worker could be started (CODE)`; `data-state.ts`'s `pool` problem
+      likewise, with the whole failure to the log. A worker's data-file refusal posts the
+      core's refusal (`magic`, `checksum`) as its code, which `health` keeps saying.
+      `pool-start.spec.ts` (new) stands a `Worker` in that fails as a module not found,
+      naming a path.
     - The recordings: every recorded operation 6 request's parameters are answered (200);
       comparing the answers waits for T045: they are today's Java's on a full release
       (its defects with them, and pathways the fixture does not have), and that release's
@@ -1677,6 +1682,19 @@ worker could be started (CODE)`; `data-state.ts`'s `pool` problem likewise, with
       (two); the worker's refusal code not posted; `doubleWithDefault` trimming its first
       value with `String.trim` (caught once `['0 .5', 'abc']` was added; the spec's other
       Double cases left it alive) and its joined values not trimmed.
+    - **#1573's review** (31 Dec 2026):
+      - Under a race Java (`AnalysisHelper.analyse`, `Tokenizer.getOrCreateToken`
+        unsynchronised, `TokenUtils.saveResult` overwriting) answers each request its own
+        analysis and keeps the last writer's; this service answers both from the first
+        writer's. Declared (a row; the section 11, the register 218), and the comments
+        that called it Java's corrected.
+      - The retry in `held()` had no spec: a case where the other request's kept result
+        cannot be read (a token the store does not hold) is put again and answered under
+        a token the store reads. Seen failing on two mutants that survived the file:
+        one attempt only (500), and answering its own analysis under the unreadable
+        token.
+      - `PageOutOfRange`'s comment said a negative `pageSize` causes it; it is a start
+        that is negative and before the end, as the register says.
   - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
     `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
     `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's

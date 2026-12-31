@@ -142,7 +142,9 @@ as the fixed Java, except for the declared differences. "Task" names the
     stored form (tools/analysis-node/stored-result.ts) keeps the first submission's summary:
     a repeated input answers with its `includeDisease`, `text` and file name, filtered by
     the second's parameters, as Java answers its stored result. The sample name is the
-    text's own.
+    text's own. Two requests for one input analysed at once are both answered from what
+    the first to write kept (declared: Java answers each its own analysis, and keeps the
+    last).
   - `filterPathways`, then `getResultSummary` (tools/analysis-node/result-summary.ts):
     `resourceSummary` and `speciesSummary` in a Java HashMap's order, by count; every
     Double as JDK 11's `Double.toString` writes it; Jackson's member order, nulls left out.

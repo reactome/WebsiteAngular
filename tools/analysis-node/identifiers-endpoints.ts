@@ -29,9 +29,12 @@
  *    that would start before the first pathway, Java's 500 (`List.get`),
  *    is the caller's 400 here (FR-024; declared).
  *
- * The summary kept is the first submission's, as Java's (stored-result.ts),
- * even for a second request analysed while the first was: it is answered
- * from what the first kept.
+ * The summary kept is the first submission's, as Java's (stored-result.ts).
+ * Two requests for one input analysed at once differ (declared): Java
+ * answers each with its own analysis and summary, and the last to write
+ * overwrites the result under their one token; here the first to write
+ * keeps it, and the other is answered from what it kept, so an answer is
+ * always what its token holds.
  * A pool that cannot take the analysis is the service's 503.
  */
 import { analysisError, jsonAnswer, springError } from './answers.ts';
@@ -187,7 +190,8 @@ async function held(
   const fresh = await analyse();
   const bytes = encodeStored(fresh);
   // Another request for the same input may have kept its result meanwhile: `put` then
-  // gives its token, and the answer is what it kept, whose summary a later read gives.
+  // gives its token, and the answer is what it kept, as a later read of the token is
+  // (Java answers its own analysis here; declared). Gone or unreadable, it is put again.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { token, wrote } = await analyses.results.put(key, bytes);
     if (wrote) return { token, stored: fresh };

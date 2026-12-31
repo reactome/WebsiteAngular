@@ -345,8 +345,11 @@ function pathwayJson(result: StoredResult, pathway: StoredPathway, query: Result
 }
 
 /**
- * A page that starts before the first pathway: a negative `pageSize`, or
- * `pageSize * (page - 1)` past Java's int, wrapping. The caller's 400.
+ * A page whose start, `pageSize * (page - 1)` in Java's int arithmetic, is
+ * negative and before its end, `min(pageSize * page, size)`: where Java's
+ * loop would `List.get` a negative index (`pageSize=-2147483648&page=2`, or
+ * `pageSize=2&page=1073741825`, wrapping). A page that ends before it starts
+ * (`pageSize=-5&page=2`) is no pathway, as Java's. The caller's 400.
  */
 export class PageOutOfRange extends Error {
   constructor(from: number) {
