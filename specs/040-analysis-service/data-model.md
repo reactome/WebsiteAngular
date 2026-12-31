@@ -122,6 +122,16 @@ folder passes its size bound, least recently used first; each service starts Rel
 with an empty folder. A token dated within the last 7 days whose result is gone is 410;
 any other unknown token is 404; one that cannot be decoded is 400.
 
+**The Node service's stored form** (`tools/analysis-node/stored-result.ts`, T033b) is
+JSON carrying its own format and the release it was analysed on, and the projection's
+target as a database id (48887 for human, null when not projected; the answered summary
+leaves it out for human, T051a). Its key (results.ts) is kept in the file's name, so a
+held result outlives a restart. The identifiers operations do not answer a held result
+they cannot read, of another format or of another release: they discard it and analyse
+the input again under a new token (declared). What the token and download operations
+(T034, T035, T041) answer for a token whose result is of another release is theirs to
+decide (T034).
+
 ## Decision record
 
 `specs/040-analysis-service/decision.md`:

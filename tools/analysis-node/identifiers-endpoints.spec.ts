@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -162,6 +162,52 @@ describe('POST /identifiers/projection', () => {
     expect(readdirSync(folders[0] ?? '').map((f) => join(folders[0] ?? '', f))).not.toContain(file);
     expect(result((await post('P00002 GENE1')).body).summary.token).toBe(token);
   });
+
+  // Root reads a file whatever its mode, so the case means nothing there.
+  it.skipIf(process.getuid?.() === 0)(
+    'analyses again a held file the folder will not let it read, and stops holding it',
+    async () => {
+      // The periodic review of 31 Dec 2026 (c): a read failure other than a
+      // missing file (EACCES here) was the service's 500, and stuck, as each
+      // find() kept the result the most recently used. Java's analyse
+      // analyses again on any failure to read the result back.
+      const before = result((await post('P00001 Q00005')).body).summary.token;
+      const file = fileOf(before);
+      chmodSync(file, 0o000);
+      const after = await post('P00001 Q00005');
+      expect(after.status).toBe(200);
+      const token = result(after.body).summary.token;
+      expect(token).not.toBe(before);
+      expect(readdirSync(folders[0] ?? '').map((f) => join(folders[0] ?? '', f))).not.toContain(
+        file
+      );
+      expect(result((await post('P00001 Q00005')).body).summary.token).toBe(token);
+    }
+  );
+
+  // #1570's review: only a file that is itself unusable is discarded. A failure
+  // of the moment (EMFILE under load), or this service's own bug, is its 500,
+  // and the result stays held for whoever holds its token.
+  for (const [what, failure] of [
+    ['too many open files (EMFILE)', Object.assign(new Error('EMFILE'), { code: 'EMFILE' })],
+    ['its own bug (a TypeError)', new TypeError('not a function')],
+  ] as const)
+    it(`answers a held result's read failing for ${what} with its 500, and keeps it`, async () => {
+      const input = `P00002 Q00005 ${what.length}`;
+      const before = result((await post(input)).body).summary.token;
+      const file = fileOf(before);
+      const store = stores[0];
+      if (!store) throw new Error('no store');
+      const read = store.read;
+      store.read = () => Promise.reject(failure);
+      try {
+        expect((await post(input)).status).toBe(500);
+      } finally {
+        store.read = read;
+      }
+      expect(readFileSync(file).byteLength).toBeGreaterThan(0);
+      expect(result((await post(input)).body).summary.token).toBe(before);
+    });
 
   it('does not answer a result of another release', async () => {
     const before = result((await post('Q00005 GENE1')).body).summary.token;

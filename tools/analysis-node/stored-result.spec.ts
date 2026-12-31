@@ -7,6 +7,7 @@ import {
   C,
   compareDoubles,
   decodeStored,
+  NotStored,
   encodeStored,
   storedResult,
   type StoredSummary,
@@ -247,6 +248,9 @@ describe('the bytes', () => {
     expect(() => decodeStored(bytes({ ...made(['P00001']), format: 2 }))).toThrow();
     expect(() => decodeStored(bytes({ format: 1 }))).toThrow();
     expect(() => decodeStored(new TextEncoder().encode('not json'))).toThrow();
+    // NotStored, which alone the operation takes for a result to analyse again (#1570's review).
+    expect(() => decodeStored(bytes({ format: 1 }))).toThrow(NotStored);
+    expect(() => decodeStored(new TextEncoder().encode('not json'))).toThrow(NotStored);
   });
 });
 

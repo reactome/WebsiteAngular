@@ -137,6 +137,9 @@ describe('the 7-day rule', () => {
     try {
       // The clocks go forward on 29 Mar 2026: 8 local days back is 8 days less an hour.
       const after = new Date(2026, 2, 29, 12, 0, 0);
+      // The zone took: in UTC both rules agree, and the case would prove nothing.
+      expect(after.getTimezoneOffset()).toBe(-60);
+      expect(new Date(2026, 2, 21, 12, 0, 0).getTimezoneOffset()).toBe(0);
       expect(shouldBeAlive('20260321120000_1', after)).toBe(false);
       expect(shouldBeAlive('20260321120001_1', after)).toBe(true);
     } finally {
@@ -246,8 +249,13 @@ describe('the results folder', () => {
     const store = await ResultStore.open(dir, 20);
     const small = await store.put(resultKey('small', null, false), bytes(10));
     const large = await store.put(resultKey('large', null, false), bytes(30));
+    // Past the put, too: the clean-up put off until puts have answered (the
+    // periodic review of 31 Dec 2026, c: it removed this one, a race the
+    // pre-push run lost under load).
+    await store.settled();
     expect(await store.read(large)).toEqual(bytes(30));
     expect(await refusal(store.read(small))).toBe(410);
+    expect(onDisk(dir)).toBe(30);
   });
 
   it('keeps its use order across a restart, by the files’ times', async () => {

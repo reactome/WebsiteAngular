@@ -8,9 +8,9 @@
  * says why, rather than restarting into the same refusal.
  *
  * Asked for its analyses too (T033b), it is ready only once the results
- * folder is open (results.ts: `results` when it cannot be, or is not set)
- * and every worker of the pool holds the file (pool.ts: `pool` when one
- * refuses it).
+ * folder is open (results.ts: `results` when it cannot be opened, `settings`
+ * when ANALYSIS_RESULTS_FOLDER is not set) and every worker of the pool holds
+ * the file (pool.ts: `pool` when one refuses it).
  */
 import { DataFileError, readData } from './core/data.ts';
 import type { AnalysisData, Refusal } from './core/data.ts';
