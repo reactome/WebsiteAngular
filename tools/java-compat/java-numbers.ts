@@ -4,8 +4,8 @@
  * Character.digit, with Spring's StringUtils.trimAllWhitespace they read
  * through, and `present`, which the Spring bindings over them use. Moved
  * unchanged from tools/content-node/java-text.ts. Browser-safe
- * (boundaries.spec.ts): the analysis service binds its Integer parameters
- * with these too.
+ * (boundaries.spec.ts), so the analysis service can bind its Integer
+ * parameters with them as well (spec 040 T033b-2).
  */
 import { JAVA_WHITESPACE_RANGES, asciiDigits } from './java-strings.ts';
 
