@@ -10,14 +10,8 @@
 import neo4j from 'neo4j-driver';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { javaError, neo4jFailureMessage, notFound, only } from './answers.ts';
-import {
-  pathId,
-  queryValues,
-  rawSegment,
-  springInteger,
-  springPrimitiveBoolean,
-  writerFor,
-} from './spring.ts';
+import { pathId, queryValues, rawSegment, springPrimitiveBoolean, writerFor } from './spring.ts';
+import { springInteger } from '../java-compat/spring-binding.ts';
 import { mapNodes, writeDomain } from './domain.ts';
 import { graphCoreId } from './objects.ts';
 import { read } from './graph.ts';

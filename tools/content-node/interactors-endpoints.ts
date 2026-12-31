@@ -16,7 +16,6 @@ import {
   requiredString,
   resourceAnswer,
   servletRequestParameters,
-  springIntegerWithDefault,
   writerFor,
 } from './spring.ts';
 import {
@@ -47,7 +46,7 @@ import { isTimeoutError } from './timeout-error.ts';
 import { plainIds } from './body.ts';
 import type { GraphNode } from './graph.ts';
 import { mapNodes, writeDomain } from './domain.ts';
-import { springBoolean } from '../java-compat/spring-binding.ts';
+import { springBoolean, springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 import { caseInsensitive } from '../java-compat/java-case.ts';
 import {
   consumesProblem,

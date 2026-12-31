@@ -7,15 +7,14 @@
  */
 import { randomInt } from 'node:crypto';
 import type { Answer, Request } from './endpoint.ts';
+import { javaParseDouble, javaTrim } from '../java-compat/java-strings.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import {
   JavaNumberFormat,
   javaParseInt,
   javaParseInteger,
   javaTrimAll,
-  present,
-} from './java-text.ts';
-import { javaParseDouble, javaTrim } from '../java-compat/java-strings.ts';
-import { javaUtf8 } from '../java-compat/java-decoding.ts';
+} from '../java-compat/java-numbers.ts';
 import { VIEW } from './domain.ts';
 import { givenParameters, mediaType, mediaTypeText } from '../java-compat/spring-text.ts';
 import type { MediaType } from '../java-compat/spring-text.ts';
@@ -64,52 +63,6 @@ export function rawSegment(request: { originalUrl?: unknown }, index: number): s
 }
 
 /**
- * An `Integer` request parameter as Spring binds it, given its values as the
- * servlet reads them (queryValues). Measured against Java case by case:
- *
- * - none is Spring's "not present" 400; an empty first value converts to null,
- *   which is its "present but converted to null" 400.
- * - the ConversionService reads the first value with NumberUtils.parseNumber:
- *   every Java whitespace character removed (anywhere, not just the ends),
- *   then `0x`, `0X` or `#` after an optional '-' is Integer.decode's hex, and
- *   anything else Integer.valueOf -- a '+' sign, leading zeros and digits of
- *   any script accepted.
- * - when that fails Spring tries again with the CustomNumberEditor, on the
- *   value -- or all of them joined by ',' -- which reads blank as null and
- *   otherwise parses the same way. The NumberFormatException of that second
- *   attempt is the 400's message, naming String or String[].
- */
-export function springInteger(values: string[], name: string): Bound<number> {
-  const required = `Required request parameter '${name}' for method parameter type Integer`;
-  if (values.length === 0) return { error: `${required} is not present` };
-  const empty = { error: `${required} is present but converted to null` };
-  const attempt = (text: string): { value: number } | { failure: string } => {
-    try {
-      return { value: javaParseInteger(text) };
-    } catch (failure) {
-      if (failure instanceof JavaNumberFormat) return { failure: failure.message };
-      throw failure;
-    }
-  };
-
-  const first = present(values[0]);
-  if (first === '') return empty;
-  const converted = attempt(first);
-  if ('value' in converted) return converted;
-
-  const text = values.join(',');
-  if (javaTrimAll(text) === '') return empty;
-  const retried = attempt(text);
-  if ('value' in retried) return retried;
-  const type = values.length > 1 ? 'java.lang.String[]' : 'java.lang.String';
-  return {
-    error:
-      `Failed to convert value of type '${type}' to required type 'java.lang.Integer'; ` +
-      `nested exception is java.lang.NumberFormatException: ${retried.failure}`,
-  };
-}
-
-/**
  * A primitive `boolean` request parameter with a default, as Spring reads it:
  * absent or empty takes the default; otherwise as springBoolean reads a
  * Boolean, except that blank is no longer "absent" but a value Spring cannot
@@ -130,69 +83,6 @@ export function springPrimitiveBoolean(values: string[], fallback: boolean): Bou
     error:
       `Failed to convert value of type '${type}' to required type 'boolean'; ` +
       `nested exception is java.lang.IllegalArgumentException: Invalid boolean value [${values.join(',')}]`,
-  };
-}
-
-/**
- * A primitive `int` request parameter with a default, as Spring reads it:
- * absent or empty takes the default; otherwise the first value parsed as
- * NumberUtils.parseNumber does (see springInteger), then all of them joined;
- * failing both, the 400 names `int` and the second attempt's message.
- */
-export function springIntWithDefault(values: string[], fallback: number): Bound<number> {
-  // Only one empty value is Spring's "absent": repeated, the array is converted.
-  if (values.length === 0 || (values.length === 1 && values[0] === '')) return { value: fallback };
-  const attempt = (text: string): { value: number } | { failure: string } => {
-    try {
-      return { value: javaParseInteger(text) };
-    } catch (failure) {
-      if (failure instanceof JavaNumberFormat) return { failure: failure.message };
-      throw failure;
-    }
-  };
-  const converted = attempt(present(values[0]));
-  if ('value' in converted) return converted;
-  const retried = attempt(values.join(','));
-  if ('value' in retried) return retried;
-  const type = values.length > 1 ? 'java.lang.String[]' : 'java.lang.String';
-  return {
-    error:
-      `Failed to convert value of type '${type}' to required type 'int'; ` +
-      `nested exception is java.lang.NumberFormatException: ${retried.failure}`,
-  };
-}
-
-/**
- * An `Integer` request parameter with a default, as Spring binds it: none, or
- * one empty value, is the default; otherwise the first value converts -- an
- * empty one to null -- and failing that, all of them joined, which with no
- * text is null too. A null is the caller's to answer.
- */
-export function springIntegerWithDefault(
-  values: string[],
-  fallback: number | null
-): Bound<number | null> {
-  if (values.length === 0 || (values.length === 1 && values[0] === '')) return { value: fallback };
-  if (values[0] === '') return { value: null };
-  const attempt = (text: string): { value: number } | { failure: string } => {
-    try {
-      return { value: javaParseInteger(text) };
-    } catch (failure) {
-      if (failure instanceof JavaNumberFormat) return { failure: failure.message };
-      throw failure;
-    }
-  };
-  const converted = attempt(present(values[0]));
-  if ('value' in converted) return converted;
-  const text = values.join(',');
-  if (javaTrimAll(text) === '') return { value: null };
-  const retried = attempt(text);
-  if ('value' in retried) return retried;
-  const type = values.length > 1 ? 'java.lang.String[]' : 'java.lang.String';
-  return {
-    error:
-      `Failed to convert value of type '${type}' to required type 'java.lang.Integer'; ` +
-      `nested exception is java.lang.NumberFormatException: ${retried.failure}`,
   };
 }
 
