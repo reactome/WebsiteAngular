@@ -2060,6 +2060,155 @@
      "message": "Failed to parse multipart servlet request; nested exception is org.apache.commons.fileupload.FileUploadBase$InvalidContentTypeException: the request doesn't contain a multipart/form-data or multipart/mixed stream, content type header is  multipart/form-data; boundary=XB"
     }
    }
+  },
+  {
+   "label": "a name field in text/plain;charset=ISO-8859-1;Charset=UTF-8",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9SVNPLTg4NTktMTtDaGFyc2V0PVVURi04DQoNCmNhZsOpDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "cafÃ©",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;Charset=UTF-8;charset=ISO-8859-1",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO0NoYXJzZXQ9VVRGLTg7Y2hhcnNldD1JU08tODg1OS0xDQoNCmNhZsOpDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "cafÃ©",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=UTF-8;Charset=ISO-8859-1",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9VVRGLTg7Q2hhcnNldD1JU08tODg1OS0xDQoNCmNhZsOpDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "café",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;Charset=ISO-8859-1",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO0NoYXJzZXQ9SVNPLTg4NTktMQ0KDQpjYWbDqQ0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "café",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=ISO-8859-1;CHARSET=UTF-16;x=y",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9SVNPLTg4NTktMTtDSEFSU0VUPVVURi0xNjt4PXkNCg0KY2Fmw6kNCi0tWEINCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0iZmlsZSI7IGZpbGVuYW1lPSJhLnR4dCINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "cafÃ©",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=\"ISO-8859-1\";Charset=UTF-8",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9IklTTy04ODU5LTEiO0NoYXJzZXQ9VVRGLTgNCg0KY2Fmw6kNCi0tWEINCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0iZmlsZSI7IGZpbGVuYW1lPSJhLnR4dCINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "cafÃ©",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=ISO-8859-1;charset=UTF-8",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9SVNPLTg4NTktMTtjaGFyc2V0PVVURi04DQoNCmNhZsOpDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "café",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=ISO-8859-1;Charset=bogus",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9SVNPLTg4NTktMTtDaGFyc2V0PWJvZ3VzDQoNCmNhZsOpDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "cafÃ©",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in text/plain;charset=bogus;Charset=UTF-8",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluO2NoYXJzZXQ9Ym9ndXM7Q2hhcnNldD1VVEYtOA0KDQpjYWbDqQ0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": {
+     "class": "org.springframework.http.InvalidMediaTypeException",
+     "message": "Invalid mime type \"text/plain;charset=bogus;Charset=UTF-8\": unsupported charset 'bogus'"
+    }
+   }
   }
  ]
 }
