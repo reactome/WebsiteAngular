@@ -1,5 +1,14 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -34,9 +43,12 @@ function clock(start: Date) {
   return { now: () => new Date(at), advance: (ms: number) => (at += ms) };
 }
 
-/** The bytes the folder's files take on disk. */
+/** The folder's results, its own files (the counter's) apart. */
+const results = (dir: string) => readdirSync(dir).filter((file) => file.endsWith('.res'));
+
+/** The bytes the folder's results take on disk. */
 const onDisk = (dir: string) =>
-  readdirSync(dir).reduce((sum, file) => sum + statSync(join(dir, file)).size, 0);
+  results(dir).reduce((sum, file) => sum + statSync(join(dir, file)).size, 0);
 
 const refusal = async (promise: Promise<unknown>) => {
   try {
@@ -53,7 +65,13 @@ const bytes = (n: number, fill = 1) => new Uint8Array(n).fill(fill);
 
 describe('a token', () => {
   it("is Tokenizer.getToken's: yyyyMMddHHmmss_N in local time, Base64, URL-encoded", () => {
-    // The corpus's token-old-not-held, a token Java's format makes for 1 Jan 2020, counter 1.
+    // A token Java minted, recorded from today's Java (tools/analysis-types/recorded/expression.json):
+    // a counter above 9, so one padding character.
+    expect(tokenFor(tokenNameAt(new Date(2026, 9, 19, 19, 52, 57), 33))).toBe(
+      'MjAyNjEwMTkxOTUyNTdfMzM%3D'
+    );
+    expect(tokenName('MjAyNjEwMTkxOTUyNTdfMzM%3D')).toBe('20261019195257_33');
+    // The corpus's token-old-not-held, made by hand in Java's format for 1 Jan 2020, counter 1.
     expect(tokenFor(tokenNameAt(new Date(2020, 0, 1, 0, 0, 0), 1))).toBe(
       'MjAyMDAxMDEwMDAwMDBfMQ%3D%3D'
     );
@@ -170,7 +188,7 @@ describe('the same input again', () => {
     const store = await ResultStore.open(dir, 1_000_000);
     const [a, b] = await Promise.all([store.put(KEY, bytes(10)), store.put(KEY, bytes(10))]);
     expect(a).toBe(b);
-    expect(readdirSync(dir)).toHaveLength(1);
+    expect(results(dir)).toHaveLength(1);
   });
 
   it('is found again, and read, after a restart', async () => {
@@ -181,7 +199,7 @@ describe('the same input again', () => {
     const again = await ResultStore.open(dir, 1_000_000, at);
     expect(await again.find(KEY)).toBe(token);
     expect(await again.read(token)).toEqual(bytes(10));
-    // Within the same second, the counter starting again at 1 writes over nothing.
+    // Within the same second, a restarted store writes over nothing.
     const other = await again.put(resultKey('Q9Y6K9\n', null, false), bytes(5));
     expect(other).not.toBe(token);
     expect(await again.read(token)).toEqual(bytes(10));
@@ -254,5 +272,107 @@ describe('the results folder', () => {
     const store = await ResultStore.open(dir, 100);
     expect(readdirSync(dir)).toEqual(['README']);
     expect(store.size).toBe(0);
+  });
+
+  it('holds each result when its put answers, however many are written at once', async () => {
+    const store = await ResultStore.open(folder(), 100);
+    await store.put(resultKey('held', null, false), bytes(60));
+    const keys = [1, 2, 3, 4].map((i) => resultKey(String(i), null, false));
+    // Each put's result looked up as soon as it answers, before anything else runs.
+    const found = await Promise.all(
+      keys.map(async (key, i) => {
+        const token = await store.put(key, bytes(60, i + 1));
+        return [token, await store.find(key)];
+      })
+    );
+    for (const [token, again] of found) expect(again).toBe(token);
+  });
+
+  it('holds a folder exactly at its bound', async () => {
+    const store = await ResultStore.open(folder(), 60);
+    const a = await store.put(resultKey('a', null, false), bytes(30));
+    await store.put(resultKey('b', null, false), bytes(30));
+    expect(await store.read(a)).toEqual(bytes(30));
+  });
+
+  it('counts a result found again as used', async () => {
+    const time = clock(new Date(2026, 11, 31, 12, 0, 0));
+    const store = await ResultStore.open(folder(), 60, time.now);
+    const a = await store.put(resultKey('a', null, false), bytes(30));
+    time.advance(1000);
+    const b = await store.put(resultKey('b', null, false), bytes(30));
+    time.advance(1000);
+    expect(await store.find(resultKey('a', null, false))).toBe(a);
+    await store.put(resultKey('c', null, false), bytes(30));
+    expect(await refusal(store.read(b))).toBe(410);
+    expect(await store.read(a)).toEqual(bytes(30));
+  });
+
+  it('forgets a result whose file was removed by hand, and frees its room', async () => {
+    const dir = folder();
+    const store = await ResultStore.open(dir, 100);
+    const token = await store.put(KEY, bytes(30));
+    rmSync(join(dir, results(dir)[0] as string));
+    expect(await refusal(store.read(token))).toBe(410);
+    expect(store.size).toBe(0);
+    expect(await store.find(KEY)).toBeUndefined();
+  });
+
+  it('opens past what is not a result: a folder or a link under a result’s name, a stray .tmp folder', async () => {
+    const dir = folder();
+    const key = '1'.repeat(32);
+    mkdirSync(join(dir, `20261231120000_1.${key}.res`));
+    mkdirSync(join(dir, `20261231120000_2.${key}.tmp`));
+    const outside = join(folder(), 'outside');
+    writeFileSync(outside, 'not the store’s');
+    symlinkSync(outside, join(dir, `20261231120000_3.${'2'.repeat(32)}.res`));
+    const store = await ResultStore.open(dir, 100);
+    expect(store.size).toBe(0);
+    expect(await store.find('2'.repeat(32))).toBeUndefined();
+    expect(await refusal(store.read(tokenFor('20261231120000_3')))).not.toBe('read');
+  });
+
+  it('takes the later of two files for one key, and counts it alone', async () => {
+    const dir = folder();
+    const key = '3'.repeat(32);
+    writeFileSync(join(dir, `20261231120000_1.${key}.res`), bytes(10));
+    utimesSync(join(dir, `20261231120000_1.${key}.res`), 1000, 1000);
+    writeFileSync(join(dir, `20261231120000_2.${key}.res`), bytes(20));
+    utimesSync(join(dir, `20261231120000_2.${key}.res`), 2000, 2000);
+    const store = await ResultStore.open(dir, 100);
+    expect(await store.find(key)).toBe(tokenFor('20261231120000_2'));
+    expect(store.size).toBe(20);
+  });
+
+  it('applies its bound when opened', async () => {
+    const dir = folder();
+    const time = clock(new Date(2026, 11, 31, 12, 0, 0));
+    const before = await ResultStore.open(dir, 100, time.now);
+    const a = await before.put(resultKey('a', null, false), bytes(40));
+    time.advance(1000);
+    const b = await before.put(resultKey('b', null, false), bytes(40));
+    const lowered = await ResultStore.open(dir, 50, time.now);
+    expect(lowered.size).toBe(40);
+    expect(onDisk(dir)).toBe(40);
+    expect(await refusal(lowered.read(a))).toBe(410);
+    expect(await lowered.read(b)).toEqual(bytes(40));
+  });
+
+  it('never mints a name again, after a restart in the same second or the clock set back', async () => {
+    const dir = folder();
+    let at = new Date(2026, 11, 31, 12, 0, 0);
+    const first = await ResultStore.open(dir, 10, () => at);
+    const minted = [await first.put(resultKey('a', null, false), bytes(10))];
+    minted.push(await first.put(resultKey('b', null, false), bytes(10)));
+    // a removed to make room for b, and b then by hand: no result left to count from.
+    for (const file of results(dir)) rmSync(join(dir, file));
+    const again = await ResultStore.open(dir, 10, () => at);
+    minted.push(await again.put(resultKey('c', null, false), bytes(10)));
+    at = new Date(2026, 11, 31, 11, 59, 59);
+    const back = await ResultStore.open(dir, 10, () => at);
+    minted.push(await back.put(resultKey('d', null, false), bytes(10)));
+    at = new Date(2026, 11, 31, 12, 0, 0);
+    minted.push(await back.put(resultKey('e', null, false), bytes(10)));
+    expect(new Set(minted).size).toBe(minted.length);
   });
 });

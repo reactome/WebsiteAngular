@@ -4,11 +4,16 @@
  * format, for the token and download operations to read back.
  *
  * - **The token** is analysis-core's (Tokenizer.getToken, 74e3ffe): the
- *   name `yyyyMMddHHmmss_N` -- the minute it was made, in local time, and a
- *   counter from 1 -- Base64-encoded and then URL-encoded, so content-node's
+ *   name `yyyyMMddHHmmss_N` -- the second it was made, in local time, and a
+ *   counter -- Base64-encoded and then URL-encoded, so content-node's
  *   `analysis-token.ts`, the render service and pdf-export read it as they
  *   read Java's. Its characters (digits and `_`) never give a Base64 `+` or
- *   `/`, so the URL encoding writes only the padding, as `%3D`.
+ *   `/`, so the URL encoding writes only the padding, as `%3D`. Tokenizer's
+ *   counter starts again at 1 with each process, so a restart within the
+ *   second, or a clock set back, could mint a name again and hand its holder
+ *   another's result; here the counter is reserved on disk a block at a time
+ *   (the folder's `counter`) and never goes back, so no name is minted twice
+ *   in one folder. Any positive counter is a token every reader takes.
  * - **Reading one** follows Tokenizer.getName, then TokenUtils.getFromToken:
  *   URL-decoded until it no longer changes, then Base64-decoded; a token
  *   that cannot be decoded is 400 (research R4, T020's rule; today's Java
@@ -26,7 +31,9 @@
  * - **Bounded in size, least recently used first.** Once a result is written
  *   and the folder holds more than its bound, the results least recently
  *   written or read are removed until it no longer does; the one just written
- *   is never removed to make room. Java's checker (reactome-utils 1.1.5,
+ *   is never removed to make room, nor any other whose put has not yet
+ *   answered, so writes at once may hold the folder past its bound until the
+ *   next. The bound is applied when the store opens, too. Java's checker (reactome-utils 1.1.5,
  *   LruFolderContentChecker, as analysis-service's WebConfig sets it: 2.5 GB,
  *   500 MB below it, every 10 s) removes, least recently accessed first, only
  *   files not accessed for a week, so a week's busy traffic grows its folder
@@ -34,9 +41,11 @@
  *   7 days is the 410 its rule provides for.
  *
  * What a result's bytes hold is the caller's; the store keeps them as given.
+ * One process holds a folder: two stores over one folder would neither see
+ * the other's results nor share its counter's reservations.
  */
 import { createHash } from 'node:crypto';
-import { readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { javaUrlDecode } from '../java-compat/java-decoding.ts';
 import { javaBase64Decode } from '../java-compat/java-strings.ts';
@@ -87,9 +96,12 @@ export function tokenName(token: string): string {
 /**
  * Tokenizer.shouldBeAlive: whether a name starts with a date, yyyyMMddHHmmss
  * before an underscore, at most 7 whole days before `now` -- Joda's
- * Days.daysBetween, counted in local time and truncated. Read as fourteen
- * digits, as content-node's `analysis-token.ts` reads it, a month or day past
- * its end carried on as SimpleDateFormat's lenient reading carries it.
+ * Days.daysBetween, counted in local time and truncated. The date is read as
+ * exactly fourteen digits, a month or day past its end carried on as
+ * SimpleDateFormat's lenient reading carries it; SimpleDateFormat.parse also
+ * takes thirteen digits, fifteen, or digits followed by anything, which no
+ * token analysis-core mints has, and which are read here as no date (404
+ * where Java's 410; declared with T033b).
  */
 export function shouldBeAlive(name: string, now: Date): boolean {
   if (!name.includes('_')) return false;
@@ -117,6 +129,10 @@ export function resultKey(text: string, projectTo: number | null, interactors: b
 
 /** A result's file: `<name>.<key>.res`, written aside as `.tmp` first. */
 const FILE = /^(\d{14}_\d+)\.([0-9a-f]{32})\.res$/;
+const TMP = /^\d{14}_\d+\.[0-9a-f]{32}\.tmp$/;
+/** The file holding the first counter not yet reserved, and the counters reserved at a time. */
+const COUNTER = 'counter';
+const BLOCK = 1000;
 const fileOf = (name: string, key: string) => `${name}.${key}.res`;
 
 interface Held {
@@ -132,8 +148,13 @@ export class ResultStore {
   private readonly byKey = new Map<string, string>();
   /** The results being written, by key, so that one input written twice at once is written once. */
   private readonly writing = new Map<string, Promise<string>>();
+  /** Names whose put has not yet answered: never removed to make room. */
+  private readonly fresh = new Set<string>();
   private total = 0;
+  /** The next counter to mint, and the first not yet reserved on disk. */
   private counter = 1;
+  private reservedTo = 1;
+  private reserving: Promise<void> | undefined;
 
   private readonly folder: string;
   private readonly maxBytes: number;
@@ -158,24 +179,32 @@ export class ResultStore {
   ): Promise<ResultStore> {
     const store = new ResultStore(folder, maxBytes, now);
     const found: { name: string; key: string; bytes: number; used: number }[] = [];
+    let highest = 0;
     for (const file of await readdir(folder)) {
-      if (/^\d{14}_\d+\.[0-9a-f]{32}\.tmp$/.test(file)) {
-        await rm(path.join(folder, file), { force: true });
+      // An entry that vanishes, or is not what its name says, is passed over.
+      try {
+        if (TMP.test(file)) {
+          await rm(path.join(folder, file), { force: true });
+          continue;
+        }
+        const match = FILE.exec(file);
+        if (!match) continue;
+        // A link is not a result, whatever it points at.
+        const info = await lstat(path.join(folder, file));
+        if (!info.isFile()) continue;
+        const name = match[1] as string;
+        highest = Math.max(highest, Number(name.split('_')[1]));
+        found.push({ name, key: match[2] as string, bytes: info.size, used: info.mtimeMs });
+      } catch {
         continue;
       }
-      const match = FILE.exec(file);
-      if (!match) continue;
-      const info = await stat(path.join(folder, file));
-      if (!info.isFile()) continue;
-      found.push({
-        name: match[1] as string,
-        key: match[2] as string,
-        bytes: info.size,
-        used: info.mtimeMs,
-      });
     }
     found.sort((a, b) => a.used - b.used);
     for (const { name, key, bytes } of found) store.add(name, key, bytes);
+    const reserved = Number(await readFile(path.join(folder, COUNTER), 'utf8').catch(() => '0'));
+    store.counter = Math.max(highest + 1, Number.isSafeInteger(reserved) ? reserved : 0, 1);
+    store.reservedTo = store.counter;
+    await store.makeRoom();
     return store;
   }
 
@@ -236,11 +265,9 @@ export class ResultStore {
   }
 
   private async write(key: string, bytes: Uint8Array): Promise<string> {
+    const counter = await this.nextCounter();
     const when = this.now();
-    let name = tokenNameAt(when, this.counter++);
-    // Tokenizer's counter starts again at 1 when the process does; a name
-    // already held (a restart within the second) is never written over.
-    while (this.held.has(name)) name = tokenNameAt(when, this.counter++);
+    const name = tokenNameAt(when, counter);
     const aside = path.join(this.folder, `${name}.${key}.tmp`);
     try {
       await writeFile(aside, bytes, { flag: 'wx' });
@@ -251,19 +278,47 @@ export class ResultStore {
       await rm(aside, { force: true });
       throw caught;
     }
-    this.add(name, key, bytes.byteLength);
-    await this.makeRoom(name);
+    this.fresh.add(name);
+    try {
+      this.add(name, key, bytes.byteLength);
+      await this.makeRoom();
+    } finally {
+      this.fresh.delete(name);
+    }
     return tokenFor(name);
   }
 
-  /** Removes the least recently used results, never `keep`, until the store is within its bound. */
-  private async makeRoom(keep: string) {
-    for (const [name, entry] of this.held) {
-      if (this.total <= this.maxBytes) return;
-      if (name === keep) continue;
-      this.forget(name);
-      await rm(path.join(this.folder, fileOf(name, entry.key)), { force: true });
+  /** A counter no name in this folder has had, reserving more on disk first when they run out. */
+  private async nextCounter(): Promise<number> {
+    while (this.counter >= this.reservedTo) {
+      this.reserving ??= this.reserve().finally(() => (this.reserving = undefined));
+      await this.reserving;
     }
+    return this.counter++;
+  }
+
+  private async reserve() {
+    const to = this.reservedTo + BLOCK;
+    const aside = path.join(this.folder, `${COUNTER}.tmp`);
+    await writeFile(aside, String(to));
+    await rename(aside, path.join(this.folder, COUNTER));
+    this.reservedTo = to;
+  }
+
+  /**
+   * Removes the least recently used results, never one whose put has not
+   * answered, until the store is within its bound: chosen all at once, so
+   * that what is added while the files are removed is never among them.
+   */
+  private async makeRoom() {
+    const gone: string[] = [];
+    for (const [name, entry] of this.held) {
+      if (this.total <= this.maxBytes) break;
+      if (this.fresh.has(name)) continue;
+      this.forget(name);
+      gone.push(fileOf(name, entry.key));
+    }
+    for (const file of gone) await rm(path.join(this.folder, file), { force: true });
   }
 
   /**
