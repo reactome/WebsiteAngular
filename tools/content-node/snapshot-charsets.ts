@@ -1,5 +1,5 @@
 /**
- * Write charset-snapshot.json: every charset the content service's JVM
+ * Write java-compat's charset-snapshot.json: every charset the content service's JVM
  * knows, by its name and aliases, and how it reads and writes text, as
  * measured on that JVM -- for the charset a Content-Type or Accept names
  * (body.ts: mediaType, plainText, encodeText).
@@ -36,7 +36,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'charset-snapshot.json');
+const OUT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../java-compat/charset-snapshot.json'
+);
 const JAVA = process.env['JAVA'];
 if (!JAVA) {
   console.error('JAVA: the java executable the content service runs on');

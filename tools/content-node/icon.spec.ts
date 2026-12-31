@@ -9,8 +9,8 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { app } from './server.ts';
 import { searchEntry } from './search-core.ts';
-import { javaJson } from './answers.ts';
-import { caseInsensitive } from './java-text.ts';
+import { javaJson } from '../java-compat/java-json.ts';
+import { caseInsensitive } from '../java-compat/java-case.ts';
 
 const icon = {
   dbId: '013428',

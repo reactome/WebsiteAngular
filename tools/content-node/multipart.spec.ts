@@ -1,13 +1,13 @@
 // @vitest-environment node
 //
-// The multipart reader (multipart.ts) against the Java ContentService's own
+// The multipart reader (java-compat's multipart.ts) against the Java ContentService's own
 // multipart resolver (spec 033 T024): every case in
 // fixtures/multipart-java.json, each with the verdict
 // fixtures/MultipartProbe.java gave on the deployed libraries, recorded by
 // record-multipart.ts, which also runs the differential fuzz.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { multipartBoundary, readForm, readMultipart } from './multipart.ts';
+import { multipartBoundary, readForm, readMultipart } from '../java-compat/multipart.ts';
 import { type ProbeView, nodeView } from './multipart-java-view.ts';
 
 const recorded = JSON.parse(

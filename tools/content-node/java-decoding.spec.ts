@@ -12,8 +12,8 @@ import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import { javaDecode, plainText } from './body.ts';
-import type * as Body from './body.ts';
+import type * as Charsets from '../java-compat/java-charsets.ts';
+import type * as SpringText from '../java-compat/spring-text.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import {
   type Kind,
@@ -22,6 +22,8 @@ import {
   samplesHash,
   unitBytes,
 } from './multibyte-samples.ts';
+import { javaDecode } from '../java-compat/java-charsets.ts';
+import { plainText } from '../java-compat/spring-text.ts';
 
 type JavaText = { string: string; stream?: string } | null;
 interface Case {
@@ -148,9 +150,12 @@ describe('the multi-byte charsets TextDecoder also reads (java-multibyte.ts)', (
     Object.defineProperty(process.versions, 'icu', { ...icu, value: '0.0' });
     try {
       vi.resetModules();
-      const fresh: typeof Body = await import('./body.ts');
+      const fresh: typeof Charsets = await import('../java-compat/java-charsets.ts');
+      const freshText: typeof SpringText = await import('../java-compat/spring-text.ts');
       expect(fresh.javaDecode(Buffer.from([0xd6, 0xd0]), 'GBK')).toBeUndefined();
-      expect(fresh.plainText(Buffer.from('c4e3', 'hex'), 'text/plain;charset=GBK')).toBeUndefined();
+      expect(
+        freshText.plainText(Buffer.from('c4e3', 'hex'), 'text/plain;charset=GBK')
+      ).toBeUndefined();
       expect(fresh.javaDecode(Buffer.from('R-HSA-1'), 'GBK')).toBe('R-HSA-1');
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
@@ -161,7 +166,9 @@ describe('the multi-byte charsets TextDecoder also reads (java-multibyte.ts)', (
   });
 
   const data = (
-    JSON.parse(readFileSync(new URL('charset-multibyte.json', import.meta.url), 'utf8')) as {
+    JSON.parse(
+      readFileSync(new URL('../java-compat/charset-multibyte.json', import.meta.url), 'utf8')
+    ) as {
       charsets: Record<string, { singles: string; units: Record<string, number[]> }>;
     }
   ).charsets;
@@ -318,9 +325,10 @@ describe('a 50 MB text, the most an upload may hold', () => {
         `
         const { parentPort } = require('node:worker_threads');
         (async () => {
-          const { javaDecode, plainText } = await import(${JSON.stringify(new URL('body.ts', import.meta.url).href)});
+          const { javaDecode } = await import(${JSON.stringify(new URL('../java-compat/java-charsets.ts', import.meta.url).href)});
+          const { plainText } = await import(${JSON.stringify(new URL('../java-compat/spring-text.ts', import.meta.url).href)});
           const { javaUtf8 } = await import(${JSON.stringify(new URL('../java-compat/java-decoding.ts', import.meta.url).href)});
-          const { readForm } = await import(${JSON.stringify(new URL('multipart.ts', import.meta.url).href)});
+          const { readForm } = await import(${JSON.stringify(new URL('../java-compat/multipart.ts', import.meta.url).href)});
           const MB50 = ${String(MB50)};
           const started = performance.now();
           const length = ${code};

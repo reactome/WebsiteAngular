@@ -79,7 +79,9 @@ export interface Sample {
 /** `count` random bodies in `charset` (a canonical Java name in charset-multibyte.json), from `seed`. */
 export function multibyteSamples(charset: string, count: number, seed: number): Sample[] {
   const recorded = (
-    JSON.parse(readFileSync(new URL('./charset-multibyte.json', import.meta.url), 'utf8')) as {
+    JSON.parse(
+      readFileSync(new URL('../java-compat/charset-multibyte.json', import.meta.url), 'utf8')
+    ) as {
       charsets: Record<string, Recorded>;
     }
   ).charsets[charset];

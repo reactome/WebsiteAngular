@@ -43,11 +43,10 @@ const SHARED: Record<string, string[]> = {
   'reference-entities': ['java-text', 'body', 'spring', 'answers', 'objects'],
   'search-params': ['java-text', 'body', 'spring', 'answers', 'objects'],
   release: ['java-text', 'body', 'spring', 'answers', 'objects'],
-  // A multipart body as Spring's resolver reads it, in Java's charsets
-  // (spec 033 T024), and the custom interactors' worker, which reads a
-  // form's body with it off the service's thread.
-  multipart: ['java-text', 'body'],
-  'custom-interactors-worker': ['java-text', 'body', 'multipart'],
+  // The custom interactors' worker, which reads a form's body off the
+  // service's thread (spec 033 T024), with java-compat's multipart reader
+  // (spec 040 T032a).
+  'custom-interactors-worker': ['java-text', 'body'],
   // A person and their four lists (spec 031 T010): the person family and
   // the ORCID router both read them.
   'person-lists': ['java-text', 'answers'],

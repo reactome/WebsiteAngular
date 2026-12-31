@@ -10,7 +10,7 @@
 // literal its primitive. Tuple lengths and flag values are checked at run
 // time below.
 import { describe, expect, it } from 'vitest';
-import caseFile from './case-snapshot.json' with { type: 'json' };
+import caseFile from '../java-compat/case-snapshot.json' with { type: 'json' };
 import domainFile from './domain-snapshot.json' with { type: 'json' };
 import graphNamesFile from './graph-names.json' with { type: 'json' };
 import jsoupFile from './jsoup-tables.json' with { type: 'json' };
@@ -21,9 +21,9 @@ import type { StoredSnapshot } from './domain.ts';
 import type { JsoupTables } from './jsoup-text.ts';
 import type { GraphNames } from './parameters.ts';
 import type { SchemaSnapshot } from './schema.ts';
-import type { CaseSnapshot } from './java-text.ts';
 import type { RfdSnapshot } from './server.ts';
 import type { OpenApiSnapshot } from './snapshot-openapi.ts';
+import type { CaseSnapshot } from '../java-compat/java-case.ts';
 
 /**
  * T as a JSON import types it: every tuple an array of its elements' union,

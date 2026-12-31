@@ -1,57 +1,14 @@
 /**
  * Java's text and number semantics, as the content service reproduces them
- * (spec 014, research R1 layer 1): case folding by Java's own table, Spring's
- * whitespace trim, Integer and Long parsing, the hashes Java's collections
- * order by. Moved unchanged from service.ts. String.trim and split, Double's
- * grammar, and Base64, UTF-8 and URL decoding, which an analysis needs too,
- * moved on to tools/java-compat (spec 040 T025).
+ * (spec 014, research R1 layer 1): Spring's whitespace trim, Integer and
+ * Long parsing, the hashes Java's collections order by. Moved unchanged from
+ * service.ts. String.trim and split, Double's grammar, and Base64, UTF-8 and
+ * URL decoding, which an analysis needs too, moved on to tools/java-compat
+ * (spec 040 T025), and so did case folding by Java's own table and
+ * Character.isWhitespace (T032a).
  */
-import { readFileSync } from 'node:fs';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
-import { asciiDigits } from '../java-compat/java-strings.ts';
-
-/**
- * case-snapshot.json: each UTF-16 unit whose upper (or lower) case differs,
- * then that case -- unit, case, unit, case, ... (snapshot-case.ts).
- */
-export interface CaseSnapshot {
-  upper: number[];
-  lower: number[];
-}
-
-/** case-snapshot.json, as two maps from a UTF-16 unit to its case, read on first use. */
-let javaCase: { upper: Map<number, number>; lower: Map<number, number> } | undefined;
-
-/**
- * String.CASE_INSENSITIVE_ORDER: per UTF-16 unit, equal if their upper cases
- * are, else ordered by the lower cases of those upper cases (so the long s, ſ,
- * sorts as s) -- each the JVM's Character mapping
- * (case-snapshot.json; snapshot-case.ts says why not JavaScript's).
- */
-export function caseInsensitive(a: string, b: string): number {
-  if (!javaCase) {
-    const { upper, lower } = JSON.parse(
-      readFileSync(new URL('./case-snapshot.json', import.meta.url), 'utf8')
-    ) as CaseSnapshot;
-    const pairs = (flat: number[]) =>
-      new Map(
-        flat.flatMap((unit, at) => (at % 2 ? [] : [[unit, flat[at + 1]] as [number, number]]))
-      );
-    javaCase = { upper: pairs(upper), lower: pairs(lower) };
-  }
-  const length = Math.min(a.length, b.length);
-  for (let at = 0; at < length; at += 1) {
-    const x = a.charCodeAt(at);
-    const y = b.charCodeAt(at);
-    if (x === y) continue;
-    const upperX = javaCase.upper.get(x) ?? x;
-    const upperY = javaCase.upper.get(y) ?? y;
-    const lowerX = javaCase.lower.get(upperX) ?? upperX;
-    const lowerY = javaCase.lower.get(upperY) ?? upperY;
-    if (lowerX !== lowerY) return lowerX - lowerY;
-  }
-  return a.length - b.length;
-}
+import { JAVA_WHITESPACE_RANGES, asciiDigits } from '../java-compat/java-strings.ts';
 
 /** Long.hashCode, as an int: the value's two halves XORed. */
 function longHash(value: number) {
@@ -111,32 +68,12 @@ export function databaseObjectSet<T extends { properties: Record<string, unknown
 /** A java.lang.NumberFormatException, carrying Java's message. */
 export class JavaNumberFormat extends Error {}
 
-/**
- * Character.isWhitespace as the service's JVM has it: the space,
- * line and paragraph separators but the no-break ones, and the ASCII controls
- * \t-\r and \u001C-\u001F.
- */
-const JAVA_WHITESPACE_RANGES: [number, number][] = [
-  [0x09, 0x0d],
-  [0x1c, 0x20],
-  [0x1680, 0x1680],
-  [0x2000, 0x2006],
-  [0x2008, 0x200a],
-  [0x2028, 0x2029],
-  [0x205f, 0x205f],
-  [0x3000, 0x3000],
-];
 const JAVA_WHITESPACE = new RegExp(
   `[${JAVA_WHITESPACE_RANGES.map(
     ([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`
   ).join('')}]`,
   'g'
 );
-
-/** Character.isWhitespace(char) for one UTF-16 code unit, as JAVA_WHITESPACE. */
-export function isJavaWhitespace(code: number): boolean {
-  return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
-}
 
 /**
  * An element a loop's bound says is there, which noUncheckedIndexedAccess

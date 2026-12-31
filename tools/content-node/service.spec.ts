@@ -40,16 +40,17 @@ import {
 import { personWhere } from './person-lists.ts';
 import { referenceEntityJson } from './reference-entities.ts';
 import { inDepthId, resolveId, speciesFilter } from './objects.ts';
-import { javaError, javaJson, neo4jFailureMessage, notFound, timedOut } from './answers.ts';
+import { javaError, neo4jFailureMessage, notFound, timedOut } from './answers.ts';
 import {
   pathId,
-  servletParameter,
-  springBoolean,
   springIntWithDefault,
   springInteger,
   springPrimitiveBoolean,
   writerFor,
 } from './spring.ts';
+import { javaJson } from '../java-compat/java-json.ts';
+import { servletParameter } from '../java-compat/servlet-parameters.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
 
 let base: string;
 let server: Server;

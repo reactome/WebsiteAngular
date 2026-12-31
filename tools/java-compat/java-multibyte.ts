@@ -28,6 +28,11 @@
  * a sequence cut short at the end -- is undefined: node's own 415. The walk is linear,
  * each unit found by its bytes in a bitmap. java-decoding.spec.ts holds
  * every unit, in one body per charset, and random bodies to the JDK's text.
+ *
+ * Moved unchanged from tools/content-node, where record-decoding.ts and the
+ * specs stay, with java-charsets.ts, which reads through it (spec 040
+ * T032a). It reads charset-multibyte.json beside it with node:fs, so it is
+ * not one of the browser-safe modules (boundaries.spec.ts).
  */
 import { readFileSync } from 'node:fs';
 

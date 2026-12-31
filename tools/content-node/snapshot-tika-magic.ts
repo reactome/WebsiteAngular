@@ -1,8 +1,8 @@
 /**
- * Write tika-magic.json: the magics Apache Tika's MimeTypes tries, in its
+ * Write java-compat's tika-magic.json: the magics Apache Tika's MimeTypes tries, in its
  * order, as tika-core 2.0.0 holds them once it has read its own
  * tika-mimetypes.xml -- what the content service's uploads sniff a file's
- * type with (tika-sniff.ts, spec 033 T023), as the Java ContentService's
+ * type with (java-compat's tika-sniff.ts, spec 033 T023), as the Java ContentService's
  * CustomInteractorManager does.
  *
  *   JAVA=<a JDK 11 java> JAVAC=<javac> LIB=<the service's WEB-INF/lib> \
@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(HERE, 'tika-magic.json');
+const OUT = path.join(HERE, '../java-compat/tika-magic.json');
 const { JAVA, JAVAC, LIB } = process.env;
 if (!JAVA || !JAVAC || !LIB) {
   console.error('JAVA (a JDK 11 java), JAVAC and LIB (the service WEB-INF/lib) are needed');

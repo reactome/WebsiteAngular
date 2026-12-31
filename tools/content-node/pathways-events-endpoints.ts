@@ -10,7 +10,6 @@
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import {
   javaError,
-  javaJson,
   nonEmptyJson,
   notFound,
   only,
@@ -56,16 +55,17 @@ import {
   pathId,
   queryValues,
   rawSegment,
-  springBoolean,
   springIntWithDefault,
   springList,
   writerFor,
 } from './spring.ts';
-import type { Bound } from './spring.ts';
 import type { Props } from './objects.ts';
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { schemaClassOf } from './schema.ts';
 import type { SimpleDatabaseObject } from '../../projects/contract/content.ts';
+import { javaJson } from '../java-compat/java-json.ts';
+import { springBoolean } from '../java-compat/spring-binding.ts';
+import type { Bound } from '../java-compat/spring-binding.ts';
 
 /** One step of locationsQuery: an event's fields, its labels, the edge's order. */
 type LocationStep = [

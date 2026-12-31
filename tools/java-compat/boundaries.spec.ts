@@ -13,8 +13,24 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { scanModule } from '../browser-safe.ts';
 
-/** The modules that may use Node: their own `node:` imports and globals. */
-const NODE = new Set(['java-decoding']);
+/**
+ * The modules that may use Node: their own `node:` imports and globals. The
+ * readers of Java's charsets, case table and Tika's magics read their
+ * snapshots with node:fs; the decoders and the upload reader use Buffer; and
+ * Spring's text body, Boolean binding and Tomcat's parameters read through
+ * those (spec 040 T032a).
+ */
+const NODE = new Set([
+  'java-decoding',
+  'java-charsets',
+  'java-multibyte',
+  'java-case',
+  'spring-text',
+  'spring-binding',
+  'servlet-parameters',
+  'multipart',
+  'tika-sniff',
+]);
 
 const BUILT_IN = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
 
@@ -67,6 +83,8 @@ describe('java-compat', () => {
   it('holds its rules as it is, with the parser’s helpers in a browser-safe module', () => {
     expect(Object.keys(real)).toContain('java-strings');
     expect(NODE.has('java-strings')).toBe(false);
+    expect(Object.keys(real)).toContain('java-json');
+    expect(NODE.has('java-json')).toBe(false);
     for (const name of NODE) expect(Object.keys(real)).toContain(name);
     expect(violations(real)).toEqual([]);
   });

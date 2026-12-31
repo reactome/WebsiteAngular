@@ -7,9 +7,9 @@
 import { inDepthId } from './objects.ts';
 import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
-import type { Bound } from './spring.ts';
 import { javaTrim } from '../java-compat/java-strings.ts';
 import { present } from './java-text.ts';
+import type { Bound } from '../java-compat/spring-binding.ts';
 
 /** DIAGRAM_RESULT_*: the diagram an event is drawn in, and where. */
 type DiagramResult = {
