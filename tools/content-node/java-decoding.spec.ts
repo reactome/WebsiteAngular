@@ -349,8 +349,8 @@ describe('a 50 MB text, the most an upload may hold', () => {
     const tail = Buffer.from('\\r\\n--B--\\r\\n');
     const unit = Buffer.from(${JSON.stringify(fill)}, 'hex');
     const body = Buffer.concat([head, Buffer.alloc(Math.floor(MB50 / unit.length) * unit.length, unit), tail]);
-    const read = readForm(body, 'multipart/form-data; boundary=B');
-    return read.form.names[0].length;
+    const read = readForm(body, 'multipart/form-data; boundary=B', ['name']);
+    return read.form.fields.get('name')[0].length;
   })()`;
 
   // The review's case: 49 MB of ASCII ran a 1,664 MB worker out of heap

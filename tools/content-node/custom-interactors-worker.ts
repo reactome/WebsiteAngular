@@ -364,7 +364,7 @@ function holder(hold: HoldPoint[], port: MessagePort) {
  */
 function formText(form: FormUpload): TextUpload {
   const body = Buffer.from(form.body.buffer, form.body.byteOffset, form.body.length);
-  const read = readForm(body, form.contentType);
+  const read = readForm(body, form.contentType, ['name']);
   if ('failure' in read)
     throw new UploadRefusal(
       'org.springframework.web.multipart.MultipartException',
@@ -373,7 +373,7 @@ function formText(form: FormUpload): TextUpload {
   if ('thrown' in read) throw new UploadRefusal(read.thrown.exception, read.thrown.message);
   if (!form.consumes) throw new FormRefusal('consumes');
   if ('unreadable' in read) throw new FormRefusal({ unreadable: read.unreadable });
-  const names = [...read.form.names, ...form.queryNames];
+  const names = [...(read.form.fields.get('name') ?? []), ...form.queryNames];
   if (names.length === 0) throw new FormRefusal('name');
   const { file } = read.form;
   if (file === null) throw new FormRefusal('file');
