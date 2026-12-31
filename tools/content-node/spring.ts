@@ -7,7 +7,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { Answer, Request } from './endpoint.ts';
-import { mediaType, mediaTypeText } from './body.ts';
+import { givenParameters, mediaType, mediaTypeText } from './body.ts';
 import type { MediaType } from './body.ts';
 import {
   JavaNumberFormat,
@@ -491,10 +491,26 @@ function acceptedTypes(header: string | undefined): MediaType[] | string {
     if (javaTrimAll(part) === '') continue;
     const media = mediaType(part);
     if (typeof media === 'string') return media;
+    const charset = givenParameters(part, part.indexOf(';')).get('charset');
+    if (charset !== undefined) givenCharsets.set(media, charset);
     accepted.push(media);
   }
   if (accepted.length === 0) accepted.push({ type: '*', subtype: '*', parameters: [] });
   return accepted;
+}
+
+/**
+ * The charset MimeType resolved as it read each type acceptedTypes gives:
+ * the last parameter given spelt exactly `charset` (givenParameters), kept
+ * where a later `Charset` then replaces it among the parameters. A type made
+ * from another (removeQualityValue, getMostSpecificMediaType's copy) is a
+ * new MimeType, resolving its own from the parameters it is given.
+ */
+const givenCharsets = new WeakMap<MediaType, string>();
+
+/** MimeType.getCharset's value, as given: the type's own, or its parameter spelt exactly `charset`. */
+function resolvedCharset(media: MediaType): string | undefined {
+  return givenCharsets.get(media) ?? media.parameters.find(([name]) => name === 'charset')?.[1];
 }
 
 /**
@@ -834,16 +850,19 @@ function tomcatUnquote(text: string) {
 /**
  * The type StringHttpMessageConverter writes a String under, and the
  * charset it encodes it in: the chosen type with UTF-8 put in as its last
- * parameter unless it names a `charset` (by that exact name, as Spring reads
- * it). Spring then reads that type back from the response's headers, as
- * mediaType reads it, and encodes in the charset it finds there; a type that
- * does not read back -- a value holding an escaped quote, which then takes
- * the added charset into it -- is its 500, the failure's message.
+ * parameter unless it has a charset (getCharset, resolvedCharset: for
+ * `charset=ISO-8859-1;Charset=UTF-16` it has, and Spring sets the type as
+ * it stands, `Charset=UTF-16`, which Tomcat sends as the charset). Spring
+ * then reads that type back from the response's headers, as mediaType reads
+ * it, and encodes in the charset it finds there, spelt exactly `charset`
+ * (UTF-8 for that one); a type that does not read back -- a value holding an
+ * escaped quote, which then takes the added charset into it -- is its 500,
+ * the failure's message.
  */
 export function stringContentType(
   media: MediaType
 ): { type: string; charset: string } | { failure: string } {
-  const own = media.parameters.some(([name]) => name === 'charset');
+  const own = resolvedCharset(media) !== undefined;
   const text = mediaTypeText(
     own
       ? media

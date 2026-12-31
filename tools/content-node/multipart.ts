@@ -52,7 +52,7 @@
  * reading is linear in the body; only the parts' places are given back,
  * never their bytes.
  */
-import { type MediaType, javaCharsetName, javaDecode, mediaType } from './body.ts';
+import { type MediaType, givenParameters, javaCharsetName, javaDecode, mediaType } from './body.ts';
 import { isJavaWhitespace } from './java-text.ts';
 import { javaTrim } from '../java-compat/java-strings.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
@@ -613,7 +613,8 @@ export function readForm(body: Buffer, contentType: string): FormRead {
             };
             return;
           }
-          const named = media.parameters.find(([name]) => name === 'charset')?.[1];
+          // MediaType.getCharset: the last parameter spelt exactly `charset`.
+          const named = givenParameters(type, type.indexOf(';')).get('charset');
           if (named !== undefined) charset = javaCharsetName(unquoted(named)) ?? charset;
         }
         if (part.field !== 'name') return;

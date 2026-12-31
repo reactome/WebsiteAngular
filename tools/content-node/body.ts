@@ -118,9 +118,11 @@ export function mediaType(text: string): MediaType | string {
  * given again in exactly the same spelling taking the later value in the
  * earlier place (a LinkedHashMap, case-sensitive). With no ';' at all the
  * whole text is read once as a parameter, as Spring reads it; a '=' there is
- * in the type or subtype, refused as a token by mediaType.
+ * in the type or subtype, refused as a token by mediaType. Its `charset` is
+ * the one MimeType.getCharset gives, which a later `Charset` replacing it
+ * among mediaType's parameters does not change.
  */
-function givenParameters(text: string, index: number): Map<string, string> {
+export function givenParameters(text: string, index: number): Map<string, string> {
   const given = new Map<string, string>();
   do {
     let next = index + 1;

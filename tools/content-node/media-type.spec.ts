@@ -336,6 +336,65 @@ describe('stringContentType and encodeText, a String as StringHttpMessageConvert
     expect(string('text/plain;Q=0.5').type).toBe('text/plain;q=0.5;charset=UTF-8');
   });
 
+  it('keeps a charset given exactly where a later Charset replaces it, as MimeType does (T030b)', () => {
+    // Measured on Spring 5.3.24, JDK 11 and Tomcat 9.0.69 (DispatcherServlet,
+    // a String under produces = "text/plain"): the Content-Type on the wire
+    // and the charset of the body's bytes. Spring keeps the charset it read
+    // and sets the type as it stands, `Charset=UTF-16`; Tomcat sends that as
+    // the charset, though the body is in UTF-8. A type made anew -- a quality
+    // removed, `Q` too -- resolves its charset from its own parameters.
+    const cases: [accept: string, type: string, charset: string][] = [
+      ['text/plain;charset=ISO-8859-1;Charset=UTF-16', 'text/plain;charset=UTF-16', 'UTF-8'],
+      ['text/plain;charset=UTF-16;Charset=ISO-8859-1', 'text/plain;charset=ISO-8859-1', 'UTF-8'],
+      [
+        'text/plain;charset=ISO-8859-1;CHARSET=UTF-16;x=y',
+        'text/plain;x=y;charset=UTF-16',
+        'UTF-8',
+      ],
+      ['text/plain;charset="ISO-8859-1";Charset=UTF-16', 'text/plain;charset=UTF-16', 'UTF-8'],
+      ['text/plain;charset=ISO-8859-1;Charset="UTF-16"', 'text/plain;charset=UTF-16', 'UTF-8'],
+      ['text/plain;charset=ISO-8859-1;Charset=bogus', 'text/plain;charset=bogus', 'UTF-8'],
+      [
+        'text/plain;charset=ISO-8859-1;Charset=ISO-2022-CN',
+        'text/plain;charset=ISO-2022-CN',
+        'UTF-8',
+      ],
+      [
+        'text/plain;charset=UTF-16;Charset=x-UTF-16LE-BOM',
+        'text/plain;charset=x-UTF-16LE-BOM',
+        'UTF-8',
+      ],
+      [
+        'text/plain;charset=ISO-8859-1;Charset=UTF-16, application/json',
+        'text/plain;charset=UTF-16',
+        'UTF-8',
+      ],
+      // With the charset kept, no UTF-8 is added to an escaped quote: no 500.
+      [
+        'text/plain;charset=ISO-8859-1;Charset=UTF-16;x="a\\"b"',
+        'text/plain;x="a\\"b";charset=UTF-16',
+        'UTF-8',
+      ],
+      // The neighbours, the same before T030b.
+      [
+        'text/plain;Charset=UTF-16;charset=ISO-8859-1',
+        'text/plain;charset=ISO-8859-1',
+        'ISO-8859-1',
+      ],
+      ['text/plain;charset=ISO-8859-1;charset=UTF-16', 'text/plain;charset=UTF-16', 'UTF-16'],
+      ['text/plain;charset=ISO-8859-1;Charset=UTF-16;q=0.5', 'text/plain;charset=UTF-8', 'UTF-8'],
+      [
+        'text/plain;charset=ISO-8859-1;Charset=UTF-16;Q=0.5',
+        'text/plain;q=0.5;charset=UTF-8',
+        'UTF-8',
+      ],
+      ['text/plain;q=0.5;charset=ISO-8859-1;Charset=UTF-16', 'text/plain;charset=UTF-8', 'UTF-8'],
+      ['text/*;charset=ISO-8859-1;Charset=UTF-16', 'text/plain;charset=UTF-8', 'UTF-8'],
+    ];
+    for (const [accept, type, charset] of cases)
+      expect([accept, string(accept)]).toEqual([accept, { type, charset }]);
+  });
+
   it("encodes as the JDK's encoders do", () => {
     const hex = (charset: string) => encodeText('"N', charset)?.toString('hex');
     expect(hex('utf-16')).toBe('feff0022004e');
