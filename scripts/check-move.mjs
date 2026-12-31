@@ -21,21 +21,25 @@
  *    is now -- a receiving module's own declaration of that name, or a
  *    global where the original had a declaration or an import.
  *
- * Three more are reported without failing, each on a line of its own so a
+ * Two more are reported without failing, each on a line of its own so a
  * reviewer reads it:
- *  - repathed: a rebound whose two declarations differ only in their string
- *    literals and comments -- a tool's path to a data file that moved with
- *    the code, or a comment naming the module's new home. Any other
- *    difference stays a rebound;
+ *  - repathed: a rebound whose two declarations, token by token, differ only
+ *    in string literals that end in the same path (`x.json` and
+ *    `../java-compat/x.json`) and in comments -- a tool's path to a data
+ *    file that moved with the code, or a comment naming the module's new
+ *    home. Every other literal is compared exactly, and so is a comment that
+ *    is a directive (`@ts-ignore`, `eslint-disable`, `prettier-ignore`,
+ *    `istanbul`, `c8`). Any other difference stays a rebound;
  *  - exported, unexported: a declaration whose `export` changed, moved or
  *    not -- a private helper exported for the module it moved away from;
- *  - replaced: a declaration a module dropped for an import of that name
- *    from a module that declares it, a copy given up for the shared one.
- *    Where the two differ, the line says so; the module's own uses of the
- *    name are reported under it, not as rebound.
+ *
+ * A copy a module gives up for an import of the same name from another of
+ * these modules that declared it already at the base is a move into that
+ * module when the texts are the same; with another text it is "changed",
+ * and the module's own uses of the name are not reported again as rebound.
  *
  * It exits 1 on anything changed, missing, added or rebound, and 0 when all
- * else is moved, repathed, exported or replaced.
+ * else is moved, repathed or exported.
  *
  *   node scripts/check-move.mjs [base]        # base defaults to origin/main
  *
@@ -81,14 +85,14 @@ const now = SHARED_DIRS.flatMap((dir) =>
     : []
 );
 
-/** The tokens a path is written in, which `masked` canonical text leaves out, with comments. */
+/** The literals a path can be written in, which repathed compares by path. */
 const STRING_KINDS = new Set([
   ts.SyntaxKind.StringLiteral,
   ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-  ts.SyntaxKind.TemplateHead,
-  ts.SyntaxKind.TemplateMiddle,
-  ts.SyntaxKind.TemplateTail,
 ]);
+
+/** A comment that tells a tool what to do, which repathed never sets aside. */
+const DIRECTIVE = /@ts-|eslint-|prettier-ignore|istanbul|c8/;
 
 /**
  * A node as a move may not change it: its tokens, literals exactly, the
@@ -96,19 +100,18 @@ const STRING_KINDS = new Set([
  * attached above it -- those after the last blank line before it, not a
  * module header and not the previous line's trailing comment.
  */
-function canonical(sf, node, masked = false) {
+function canonical(sf, node, asTokens = false) {
   const text = sf.text;
-  const out = [];
+  const out = []; // { kind: 'comment' | 'string' | 'token', text, value? }
   const comment = (range) => {
-    // Masked: what a declaration does, its comments left out with its strings.
-    if (masked) return;
-    out.push(
-      text
+    out.push({
+      kind: 'comment',
+      text: text
         .slice(range.pos, range.end)
         .split('\n')
         .map((line) => line.trim())
-        .join('\n')
-    );
+        .join('\n'),
+    });
   };
   // Leading comments attached to the statement.
   const leading = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
@@ -147,7 +150,11 @@ function canonical(sf, node, masked = false) {
         for (const range of ts.getLeadingCommentRanges(text, child.getFullStart()) ?? [])
           comment(range);
       first = false;
-      out.push(masked && STRING_KINDS.has(child.kind) ? '<string>' : child.getText(sf));
+      out.push(
+        STRING_KINDS.has(child.kind)
+          ? { kind: 'string', text: child.getText(sf), value: child.text }
+          : { kind: 'token', text: child.getText(sf) }
+      );
       // A comment after a token on its own line is TypeScript's "trailing"
       // comment, which the next token's leading comments leave out.
       for (const range of ts.getTrailingCommentRanges(text, child.getEnd()) ?? []) comment(range);
@@ -156,8 +163,40 @@ function canonical(sf, node, masked = false) {
     for (const grandchild of child.getChildren(sf)) walk(grandchild);
   };
   walk(node);
-  return out.join(' ');
+  return asTokens ? out : out.map((part) => part.text).join(' ');
 }
+
+/**
+ * Two literals' values that name the same file, one perhaps from further off:
+ * equal once a leading `./` is set aside, or one ending in `/` and the other.
+ */
+function samePath(one, other) {
+  const [a, b] = [one, other].map((value) => value.replace(/^\.\//, ''));
+  return a === b || (a !== '' && b !== '' && (a.endsWith(`/${b}`) || b.endsWith(`/${a}`)));
+}
+
+/** Whether two token lists (canonical's) differ at most in paths and in comments. */
+function repathedTokens(was, is) {
+  const kept = (list) =>
+    list.filter((part) => part.kind !== 'comment' || DIRECTIVE.test(part.text));
+  const x = kept(was);
+  const y = kept(is);
+  return (
+    x.length === y.length &&
+    x.every((part, at) => {
+      const other = y[at];
+      if (part.kind !== other.kind) return false;
+      return part.kind === 'string' ? samePath(part.value, other.value) : part.text === other.text;
+    })
+  );
+}
+
+/** Whether two declarations' lists of token lists are repathed, one statement by one. */
+const repathedLists = (was, is) =>
+  was !== undefined &&
+  is !== undefined &&
+  was.length === is.length &&
+  was.every((tokens, at) => repathedTokens(tokens, is[at]));
 
 /** The array literal an endpoint list is, through `satisfies`, `as` or parentheses. */
 function arrayOf(expression) {
@@ -174,7 +213,7 @@ function arrayOf(expression) {
 function pieces(file, text) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const declarations = new Map();
-  const masked = new Map(); // key -> its texts with every string literal and comment left out
+  const tokens = new Map(); // key -> each of its statements as canonical's token list
   const exported = new Set(); // keys of declarations the module exports
   const endpoints = new Map();
   const imports = new Map(); // local name -> [specifier, imported name: a name, 'default' or '*']
@@ -193,9 +232,9 @@ function pieces(file, text) {
     const list = map.get(key) ?? [];
     list.push(canonical(sf, node));
     if (map === declarations) {
-      const hidden = masked.get(key) ?? [];
-      hidden.push(canonical(sf, node, true));
-      masked.set(key, hidden);
+      const held = tokens.get(key) ?? [];
+      held.push(canonical(sf, node, true));
+      tokens.set(key, held);
       if (node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) exported.add(key);
     }
     map.set(key, list);
@@ -306,7 +345,7 @@ function pieces(file, text) {
         exported.add((element.propertyName ?? element.name).text);
   return {
     declarations,
-    masked,
+    tokens,
     exported,
     endpoints,
     imports,
@@ -416,16 +455,44 @@ function spreadList(modules, file, name, seen) {
  * What a name is bound to at the top of a module: its declaration there,
  * what it imports (followed to a declaration), or a global.
  */
-function bindingOf(modules, file, name, masked = false) {
+function bindingOf(modules, file, name) {
   const module = modules.get(file);
   if (module?.declarations.has(name))
-    return `declared: ${(masked ? module.masked : module.declarations).get(name).join('\n')}`;
+    return `declared: ${module.declarations.get(name).join('\n')}`;
   if (module?.lists.has(name)) return `declared: ${listIdentity(modules, file, name)}`;
-  if (module?.imports.has(name)) {
-    const [spec, imported] = module.imports.get(name);
-    return `imported: ${identity(modules, spec, imported, new Set(), masked)}`;
-  }
+  if (module?.imports.has(name))
+    return `imported: ${identity(modules, ...module.imports.get(name))}`;
   return 'global';
+}
+
+/**
+ * The token lists of the declaration a name is bound to at the top of a
+ * module, declared there or imported from another of these modules; else
+ * undefined (an endpoint list, a package, a global), which is never repathed.
+ */
+function tokensOf(modules, file, name) {
+  const module = modules.get(file);
+  if (module?.declarations.has(name)) return module.tokens.get(name);
+  if (module?.imports.has(name)) return importedTokens(modules, ...module.imports.get(name));
+  return undefined;
+}
+
+/** As identity, the token lists of the declaration `name` exported by a module is. */
+function importedTokens(modules, spec, name, seen = new Set()) {
+  if (!spec.startsWith('local:')) return undefined;
+  const key = `${spec}#${name}`;
+  if (seen.has(key)) return undefined;
+  seen.add(key);
+  const module = modules.get(`${spec.slice(6)}.ts`);
+  if (!module) return undefined;
+  if (module.declarations.has(name)) return module.tokens.get(name);
+  const again = module.reexports.get(name) ?? module.imports.get(name);
+  if (again) return importedTokens(modules, again[0], again[1], seen);
+  for (const star of module.stars) {
+    const found = importedTokens(modules, star, name, seen);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -446,20 +513,20 @@ function specifier(text, file) {
  * declaration, following re-exports through this service's modules, or a
  * package's name and specifier. Undefined when it cannot be followed.
  */
-function identity(modules, spec, name, seen = new Set(), masked = false) {
+function identity(modules, spec, name, seen = new Set()) {
   if (!spec.startsWith('local:')) return `${spec}#${name}`;
   const key = `${spec}#${name}`;
   if (seen.has(key)) return undefined;
   seen.add(key);
   const module = modules.get(`${spec.slice(6)}.ts`);
   if (!module) return undefined;
-  const declared = (masked ? module.masked : module.declarations).get(name);
+  const declared = module.declarations.get(name);
   if (declared) return declared.join('\n');
   if (module.lists.has(name)) return listIdentity(modules, `${spec.slice(6)}.ts`, name);
   const again = module.reexports.get(name) ?? module.imports.get(name);
-  if (again) return identity(modules, again[0], again[1], seen, masked);
+  if (again) return identity(modules, again[0], again[1], seen);
   for (const star of module.stars) {
-    const found = identity(modules, star, name, seen, masked);
+    const found = identity(modules, star, name, seen);
     if (found) return found;
   }
   return undefined;
@@ -481,7 +548,7 @@ const moved = { declarations: 0, endpoints: 0 };
 const receivers = new Set();
 /** Where each moved declaration came from, for checking what its imports resolve to. */
 const origins = new Map(); // `${file}#${name}` now -> base file
-/** Declarations a module dropped for an import of the same name: `${file}#${name}`. */
+/** Declarations a module dropped for an import of another text: `${file}#${name}`. */
 const replaced = new Set();
 for (const kind of ['declarations', 'endpoints']) {
   for (const [file, { [kind]: was }] of before) {
@@ -494,15 +561,21 @@ for (const kind of ['declarations', 'endpoints']) {
           continue;
         }
         const same = elsewhere.filter(([, p]) => p[kind].get(key).includes(text));
-        // Not moved but given up: the module imports the name now, from a
-        // module that declares it (another text, or it would be a move).
+        // Given up for an import of another text from another of these
+        // modules that declared it already at the base: a change, whose
+        // uses here are not reported again. (The same text is a move.)
         const imported = kind === 'declarations' ? after.get(file)?.imports.get(key) : undefined;
-        const shared = imported && identity(after, ...imported);
-        if (!same.length && shared !== undefined) {
+        const sharedFile = imported?.[0].startsWith('local:') && `${imported[0].slice(6)}.ts`;
+        if (
+          !same.length &&
+          sharedFile &&
+          sharedFile !== file &&
+          before.get(sharedFile)?.declarations.has(key) &&
+          after.get(sharedFile)?.declarations.has(key)
+        ) {
           replaced.add(`${file}#${key}`);
           problems.push(
-            `replaced: ${key} in ${file} by its import from ${imported[0].replace(/^local:/, '')}` +
-              (shared === text ? ' (the same text)' : ', whose text differs: review the two')
+            `changed: ${key} in ${file} replaced by its import from ${sharedFile}, whose text differs`
           );
           continue;
         }
@@ -581,15 +654,10 @@ for (const file of receivers) {
     }
     for (const [f, was] of expected) {
       if (was === actual) continue;
-      const wasMasked = before.get(f).declarations.has(local)
-        ? before.get(f).masked.get(local).join('\n')
-        : before.get(f).imports.has(local)
-          ? identity(before, ...before.get(f).imports.get(local), new Set(), true)
-          : was;
-      const isMasked = identity(after, spec, name, new Set(), true);
+      const repathed = repathedLists(tokensOf(before, f, local), importedTokens(after, spec, name));
       problems.push(
-        wasMasked === isMasked
-          ? `repathed: ${local} in ${file} is the ${local} ${f} had at ${base} but for its string literals and comments`
+        repathed
+          ? `repathed: ${local} in ${file} is the ${local} ${f} had at ${base} but for its paths and comments`
           : `rebound: ${local} in ${file} is not the ${local} ${f} had at ${base}`
       );
     }
@@ -625,12 +693,12 @@ for (const [where, from] of [...origins, ...stayed]) {
     if (was.startsWith('imported: ') && is === `declared: ${was.slice(10)}`) continue;
     if (was.startsWith('declared: ') && is === `imported: ${was.slice(10)}`) continue;
     if (kind === 'declarations' && name === key) continue; // its own name
-    // A copy given up for an import is reported once, as replaced.
+    // A copy given up for an import is reported once, as changed.
     if (to === from && replaced.has(`${from}#${name}`)) continue;
-    const repathed = bindingOf(before, from, name, true) === bindingOf(after, to, name, true);
+    const repathed = repathedLists(tokensOf(before, from, name), tokensOf(after, to, name));
     problems.push(
       repathed
-        ? `repathed: ${name}, used by ${key} in ${to}: only string literals or comments differ from its ${was.split(':')[0]} ${name} in ${from} at ${base}`
+        ? `repathed: ${name}, used by ${key} in ${to}: only paths or comments differ from its ${was.split(':')[0]} ${name} in ${from} at ${base}`
         : `rebound: ${name}, used by ${key} in ${to}, is ${is.split(':')[0]} there; in ${from} at ${base} it was ${was.split(':')[0]}${was.split(':')[0] === is.split(':')[0] ? ' as something else' : ''}`
     );
   }
@@ -658,7 +726,7 @@ const count = (prefix) => problems.filter((p) => p.startsWith(`${prefix}: `)).le
 console.log(
   `moved ${moved.declarations} declarations and ${moved.endpoints} endpoints, ` +
     `${count('changed')} changed; ${count('missing')} missing; ${count('added')} added; ${count('rebound')} rebound; ` +
-    `${count('repathed')} repathed; ${count('exported') + count('unexported')} export changed; ${count('replaced')} replaced`
+    `${count('repathed')} repathed; ${count('exported') + count('unexported')} export changed`
 );
 for (const problem of problems) console.log(`  ${problem}`);
 const FAILING = ['changed', 'missing', 'added', 'rebound'];

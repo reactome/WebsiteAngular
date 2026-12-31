@@ -44,10 +44,17 @@ import { fileURLToPath } from 'node:url';
 import { AJC_CLOSURE_NAMES, attributeTable, referralsTable, SCHEMA_CLASSES } from './schema.ts';
 import type { SchemaTables } from './schema.ts';
 import type { SchemaAttribute } from '../../projects/contract/content.ts';
-import { javaJson } from '../java-compat/java-json.ts';
 
 const JAVA = process.env['JAVA_CONTENT_SERVICE'] || 'http://localhost:8080';
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'schema-snapshot.json');
+
+/** As answers.ts's javaJson; repeated so this script needs no graph. */
+const javaJson = (value: unknown) =>
+  JSON.stringify(value).replace(
+    /(\\+)u00([0-9a-f]{2})/g,
+    (match: string, slashes: string, hex: string) =>
+      slashes.length % 2 ? `${slashes}u00${hex.toUpperCase()}` : match
+  );
 
 /** One of Java's answers, as the type the caller reads it as. */
 async function get<T = unknown>(pathname: string): Promise<T> {

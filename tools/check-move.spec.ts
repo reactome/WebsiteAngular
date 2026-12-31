@@ -262,7 +262,7 @@ export function record() {
     const { status, output } = check(base, moved(tool('../java-compat/charsets.json')));
     expect(output).toContain('0 changed; 0 missing; 0 added; 0 rebound; 1 repathed');
     expect(output).toContain(
-      'repathed: OUT, used by charsets in tool.ts: only string literals or comments differ'
+      'repathed: OUT, used by charsets in tool.ts: only paths or comments differ'
     );
     expect(status).toBe(0);
   });
@@ -315,21 +315,93 @@ export function serve() {
     expect(status).toBe(0);
   });
 
-  it('reports a copy given up for the shared one as replaced, its uses not as rebound', () => {
-    const shared = `export function javaJson(value: unknown) {
+  // A tool that stays, using a declaration edited in one way or another.
+  const using = (declaration: string) => `${declaration}
+export function answer() {
+  return [VALUE];
+}
+`;
+  const edited = (from: string, to: string) =>
+    check(
+      { 'service.ts': javaTrim, 'tool.ts': using(from) },
+      { '../java-compat/java-strings.ts': javaTrim, 'tool.ts': using(to) }
+    );
+
+  it('refuses an answer’s text edited beside a move, which is no path', () => {
+    const { status, output } = edited("const VALUE = 'Not found';", "const VALUE = 'Not Found';");
+    expect(output).toContain('rebound: VALUE, used by answer in tool.ts');
+    expect(status).toBe(1);
+  });
+
+  it('refuses a pattern’s text or an object key edited, which are no paths', () => {
+    const pattern = edited(
+      "const VALUE = new RegExp('^R-HSA-\\\\d+$');",
+      "const VALUE = new RegExp('.*');"
+    );
+    expect(pattern.output).toContain('rebound: VALUE, used by answer in tool.ts');
+    expect(pattern.status).toBe(1);
+    const key = edited("const VALUE = { 'stId': 1 };", "const VALUE = { 'dbId': 1 };");
+    expect(key.output).toContain('rebound: VALUE, used by answer in tool.ts');
+    expect(key.status).toBe(1);
+  });
+
+  it('refuses a directive comment added, which tells a tool to look away', () => {
+    const { status, output } = edited('const VALUE = 1;', '// @ts-ignore\nconst VALUE = 1;');
+    expect(output).toContain('rebound: VALUE, used by answer in tool.ts');
+    expect(status).toBe(1);
+  });
+
+  it('refuses a moved helper edited, though its old module imports it back', () => {
+    // #1562's review, case 5c: this passed as "replaced".
+    const { status, output } = check(
+      {
+        '../java-compat/x.ts': 'export function other() {\n  return 1;\n}\n',
+        'service.ts': `function helper(s: string) {
+  return s.trim();
+}
+export function serve(s: string) {
+  return helper(s);
+}
+`,
+      },
+      {
+        '../java-compat/x.ts': `export function other() {
+  return 1;
+}
+export function helper(s: string) {
+  return s.trimStart();
+}
+`,
+        'service.ts': `import { helper } from '../java-compat/x.ts';
+export function serve(s: string) {
+  return helper(s);
+}
+`,
+      }
+    );
+    expect(output).toContain('changed: helper');
+    expect(output).not.toContain('replaced');
+    expect(status).toBe(1);
+  });
+
+  // A copy in a tool of a helper java-compat already had at the base.
+  const shared = `export function javaJson(value: unknown) {
   return JSON.stringify(value);
 }
 `;
-    const { status, output } = check(
+  const replacing = (copy: string) =>
+    check(
       {
-        'service.ts': shared,
-        'tool.ts': `const javaJson = (value: unknown) => JSON.stringify(value);
+        'service.ts': javaTrim,
+        '../java-compat/java-json.ts': shared,
+        'tool.ts': `${copy}
 export function get(value: unknown) {
   return javaJson(value);
 }
 `,
       },
       {
+        '../java-compat/java-strings.ts': javaTrim,
         '../java-compat/java-json.ts': shared,
         'tool.ts': `import { javaJson } from '../java-compat/java-json.ts';
 export function get(value: unknown) {
@@ -338,10 +410,46 @@ export function get(value: unknown) {
 `,
       }
     );
-    expect(output).toContain('0 rebound');
-    expect(output).toContain(
-      'replaced: javaJson in tool.ts by its import from ../java-compat/java-json, whose text differs'
-    );
+
+  it('passes a copy given up for the same shared text as a move into that module', () => {
+    const { status, output } = replacing(shared.replace('export ', ''));
+    expect(output).toContain('moved 2 declarations');
+    expect(output).toContain('0 changed; 0 missing; 0 added; 0 rebound');
     expect(status).toBe(0);
+  });
+
+  it('refuses a copy given up for a shared one of another text', () => {
+    const { status, output } = replacing(
+      'const javaJson = (value: unknown) => JSON.stringify(value);'
+    );
+    expect(output).toContain(
+      'changed: javaJson in tool.ts replaced by its import from ../java-compat/java-json.ts, whose text differs'
+    );
+    expect(status).toBe(1);
+  });
+
+  it('refuses a copy given up for a package’s export of that name', () => {
+    const { status, output } = check(
+      {
+        'service.ts': javaTrim,
+        '../java-compat/fmt.ts': 'export function format(x: unknown) {\n  return `${x}`;\n}\n',
+        'tool.ts': `const format = (x: unknown) => String(x);
+export function show(x: unknown) {
+  return format(x);
+}
+`,
+      },
+      {
+        '../java-compat/java-strings.ts': javaTrim,
+        '../java-compat/fmt.ts': 'export function format(x: unknown) {\n  return `${x}`;\n}\n',
+        'tool.ts': `import { format } from 'node:util';
+export function show(x: unknown) {
+  return format(x);
+}
+`,
+      }
+    );
+    expect(output).toContain('changed: format');
+    expect(status).toBe(1);
   });
 });
