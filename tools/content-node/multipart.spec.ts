@@ -54,16 +54,76 @@ describe('a multipart body, as the Java service’s multipart resolver reads it'
       if (!found) throw new Error(`no case ${label}`);
       return readForm(Buffer.from(found.body, 'base64'), found.type, ['name']);
     };
-    expect(named('node refuses: file names in two charsets it cannot read')).toMatchObject({
-      unreadable: 'x-Johab',
+    // The refusal, and the form beside it with its file: nothing else.
+    for (const [label, charset] of [
+      ['node refuses: file names in two charsets it cannot read', 'x-Johab'],
+      ['node refuses: a name field in GBK and a file name in EUC-KR it cannot read', 'EUC-KR'],
+      ['node refuses: a name field in GBK, a byte the JDK reads otherwise', 'GBK'],
+    ] as const) {
+      const read = named(label);
+      expect(Object.keys(read).sort(), label).toEqual(['form', 'unreadable']);
+      expect('unreadable' in read && read.unreadable, label).toBe(charset);
+      expect('form' in read && read.form.file, label).toBeTruthy();
+    }
+  });
+
+  describe('the fields asked for', () => {
+    const TYPE = 'multipart/form-data; boundary=B';
+    const field = (name: string, value: Buffer, charset?: string) =>
+      Buffer.concat([
+        Buffer.from(
+          `--B\r\nContent-Disposition: form-data; name="${name}"\r\n` +
+            (charset ? `Content-Type: text/plain; charset=${charset}\r\n` : '') +
+            '\r\n'
+        ),
+        value,
+        Buffer.from('\r\n'),
+      ]);
+    const file = Buffer.from(
+      '--B\r\nContent-Disposition: form-data; name="file"; filename="f.txt"\r\n\r\nP00001\r\n'
+    );
+    const end = Buffer.from('--B--\r\n');
+    // Bytes GBK's decoder in the JDK reads otherwise than node can show it does.
+    const gbk = Buffer.from([0x81, 0x30]);
+
+    it('decodes only the fields asked for: one not asked for is neither read nor refused', () => {
+      const body = Buffer.concat([field('x', gbk, 'GBK'), end]);
+      expect(readForm(body, TYPE, ['name'])).toEqual({ form: { fields: new Map(), file: null } });
     });
-    expect(
-      named('node refuses: a name field in GBK and a file name in EUC-KR it cannot read')
-    ).toMatchObject({ unreadable: 'EUC-KR' });
-    expect(
-      named('node refuses: a name field in GBK, a byte the JDK reads otherwise')
-    ).toMatchObject({
-      unreadable: 'GBK',
+
+    it('gives the form with the refusal, the file found and the readable values in order', () => {
+      const body = Buffer.concat([
+        field('name', Buffer.from('a')),
+        field('name', gbk, 'GBK'),
+        field('name', Buffer.from('b')),
+        file,
+        end,
+      ]);
+      const start = body.indexOf('P00001');
+      expect(readForm(body, TYPE, ['name'])).toEqual({
+        unreadable: 'GBK',
+        form: {
+          fields: new Map([['name', ['a', 'b']]]),
+          file: { fileName: 'f.txt', start, end: start + 6 },
+        },
+      });
+    });
+
+    it('decodes each field asked for in its own part’s charset', () => {
+      const body = Buffer.concat([
+        field('name', Buffer.from('é', 'latin1'), 'ISO-8859-1'),
+        field('x', Buffer.from('é', 'utf8'), 'UTF-8'),
+        end,
+      ]);
+      expect(readForm(body, TYPE, ['name', 'x'])).toEqual({
+        form: {
+          fields: new Map([
+            ['name', ['é']],
+            ['x', ['é']],
+          ]),
+          file: null,
+        },
+      });
     });
   });
 
