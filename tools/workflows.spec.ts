@@ -595,12 +595,16 @@ describe('publish-images.yml', () => {
     // is not there, as docker does.
     const AWS = `#!/usr/bin/env bash
 echo "aws $*" >> "$STUB_LOG"
-[ "$2" = get-login-password ] && { echo token; exit 0; }
+# A token longer than a pipe holds, so a sign-in that never reads it fails every
+# time rather than now and then (aws writing into a closed pipe).
+[ "$2" = get-login-password ] && { head -c 70000 /dev/zero | tr '\\0' t; echo; exit 0; }
 echo "An error occurred (ImageNotFoundException) when calling the DescribeImages operation: none" >&2
 exit 254
 `;
     const DOCKER = `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB_LOG"
+# docker login reads the password from its input, as --password-stdin does.
+if [ "$1" = login ]; then cat > /dev/null; fi
 if [ "$1" = build ] && [ ! -f "$3" ]; then exit 1; fi
 `;
     let root = '';
