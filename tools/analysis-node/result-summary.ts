@@ -24,7 +24,9 @@
  *   `genericCompare`; `DESC` (any case) reverses the comparator, which leaves
  *   ties in order.
  * - **A page** when `page` is above 0: `pageSize` (20 by default) from
- *   `pageSize * (page - 1)`, in Java's int arithmetic.
+ *   `pageSize * (page - 1)`, in Java's int arithmetic. One that would start
+ *   at a negative index, which Java's `List.get` refuses with its 500, is
+ *   refused with a `PageOutOfRange`, the caller's 400 (FR-024; declared).
  * - **The resource** names three things, as Java reads it three ways:
  *   `getMainResource` for the filter (upper-cased, white space made `_`,
  *   trimmed, one of `ResourceFactory.MAIN`), `getResource` for the order (the
@@ -342,6 +344,17 @@ function pathwayJson(result: StoredResult, pathway: StoredPathway, query: Result
   ]);
 }
 
+/**
+ * A page that starts before the first pathway: a negative `pageSize`, or
+ * `pageSize * (page - 1)` past Java's int, wrapping. The caller's 400.
+ */
+export class PageOutOfRange extends Error {
+  constructor(from: number) {
+    super(`pageSize * (page - 1) is ${from}: a page cannot start before the first pathway`);
+    this.name = 'PageOutOfRange';
+  }
+}
+
 /** `getResultSummary`'s page: all of them, or `pageSize` from `pageSize * (page - 1)` when `page` is above 0. */
 function page<T>(items: T[], query: ResultQuery): T[] {
   if (query.page === null || query.page <= 0) return items;
@@ -349,7 +362,7 @@ function page<T>(items: T[], query: ResultQuery): T[] {
   const end = Math.min(Math.imul(size, query.page), items.length);
   const from = Math.imul(size, query.page - 1);
   // Java's list.get(i) of a negative index: an IndexOutOfBoundsException, its 500.
-  if (from < 0 && from < end) throw new RangeError(`no pathway at ${from}`);
+  if (from < 0 && from < end) throw new PageOutOfRange(from);
   return items.slice(Math.max(from, 0), Math.max(end, 0));
 }
 

@@ -17,7 +17,7 @@ import type { AnalysisData, Refusal } from './core/data.ts';
 import type { DataSource } from './core/source.ts';
 import { readDataFile } from './data-file.ts';
 import type { Analyses } from './endpoint.ts';
-import { AnalysisPool, type PoolOptions } from './pool.ts';
+import { AnalysisPool, codeOf, type PoolOptions } from './pool.ts';
 import { ResultStore } from './results.ts';
 
 /** Why the service is not ready: the core's refusal, or what came before it. */
@@ -39,12 +39,6 @@ export type DataState =
       readonly problem: Problem;
       readonly message: string;
     };
-
-/** Node's code for a failure (ENOENT, EACCES), never its message, which names the path. */
-const codeOf = (failure: unknown) =>
-  failure instanceof Error && 'code' in failure && typeof failure.code === 'string'
-    ? ` (${failure.code})`
-    : '';
 
 /**
  * The data file at `file`, read and checked for `release`: ready, or why not.
@@ -94,7 +88,8 @@ export async function loadData(
     await pool.ready;
   } catch (failure) {
     await pool.close();
-    return notReady('pool', `the analysis workers could not start: ${String(failure)}`);
+    console.error(`the analysis workers: ${String(failure)}`);
+    return notReady('pool', `the analysis workers could not start${codeOf(failure)}`);
   }
   return { kind: 'ready', data, analyses: { pool, results } };
 }

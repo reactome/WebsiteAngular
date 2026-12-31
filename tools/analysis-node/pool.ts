@@ -18,6 +18,10 @@
  * - A worker that answers a task it was not given fails the task it holds and
  *   is replaced, as its state is not known.
  * - At the start, a worker that refuses the data file fails `ready`.
+ *
+ * What `health` and a `PoolUnavailable` say of a worker's failure is its code
+ * alone (`codeOf`), as data-state.ts says of the data file: a failure's message
+ * can name a path of the host (a module not found), so it goes to the log.
  */
 import { Worker } from 'node:worker_threads';
 import type { AnalysisRequest, AnalysisResult } from './core/analysis.ts';
@@ -44,6 +48,16 @@ export interface PoolOptions {
   /** The first delay before a replacement is tried again, in milliseconds. */
   readonly retryDelay?: number;
 }
+
+/**
+ * Node's code for a failure (`ENOENT`, `ERR_MODULE_NOT_FOUND`), or the core's
+ * refusal a worker gave (`magic`), in brackets; never its message, which can
+ * name a path. Empty when it has neither.
+ */
+export const codeOf = (failure: unknown) =>
+  failure instanceof Error && 'code' in failure && typeof failure.code === 'string'
+    ? ` (${failure.code})`
+    : '';
 
 /** An analysis refused because the pool cannot take it now: the service's 503. */
 export class PoolUnavailable extends Error {
@@ -113,7 +127,10 @@ export class AnalysisPool {
     threads.set(this, this.slots);
     this.ready = Promise.all(Array.from({ length: size }, () => this.start())).then(() => {});
     // A refused file is the caller's to hear through `ready`; never an unhandled rejection.
-    this.ready.catch((failure: unknown) => this.unavailable(String(failure)));
+    // Its whole failure is the caller's to log (data-state.ts).
+    this.ready.catch((failure: unknown) =>
+      this.unavailable(`the analysis workers could not start${codeOf(failure)}`)
+    );
   }
 
   /** Analyses waiting for a worker. */
@@ -173,7 +190,8 @@ export class AnalysisPool {
           slot.started = true;
           resolve();
           this.dispatch();
-        } else if (message.kind === 'refused') failed(new Error(message.message));
+        } else if (message.kind === 'refused')
+          failed(Object.assign(new Error(message.message), { code: message.refusal }));
         else this.settle(slot, message);
       });
       worker.on('error', (failure: unknown) => {
@@ -242,7 +260,7 @@ export class AnalysisPool {
         }
         console.error(`an analysis worker could not be started: ${String(failure)}`);
         if (this.slots.length === 0 && this.restarting === 0)
-          this.unavailable(`no analysis worker could be started: ${String(failure)}`);
+          this.unavailable(`no analysis worker could be started${codeOf(failure)}`);
       }
     );
   }

@@ -5,13 +5,14 @@
  * analysis runs on the service's event loop.
  *
  * It reads the file with the core's checks (`readData`) and says it is ready,
- * or refused and why. Each answer is posted with its typed arrays transferred,
- * not copied. Loaded outside a worker thread (tools/load.spec.ts), it does
+ * or refused and why, with the core's refusal (`magic`, `checksum`) apart as
+ * its code. Each answer is posted with its typed arrays transferred, not
+ * copied. Loaded outside a worker thread (tools/load.spec.ts), it does
  * nothing.
  */
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { analyse, type AnalysisRequest, type AnalysisResult } from './core/analysis.ts';
-import { readData } from './core/data.ts';
+import { DataFileError, readData } from './core/data.ts';
 import type { DataSource } from './core/source.ts';
 
 /** What the pool gives a worker when it starts it. */
@@ -29,7 +30,7 @@ export interface WorkerTask {
 /** What a worker posts back. */
 export type WorkerMessage =
   | { readonly kind: 'ready' }
-  | { readonly kind: 'refused'; readonly message: string }
+  | { readonly kind: 'refused'; readonly message: string; readonly refusal?: string }
   | { readonly kind: 'done'; readonly id: number; readonly result: AnalysisResult }
   | { readonly kind: 'failed'; readonly id: number; readonly message: string };
 
@@ -67,6 +68,7 @@ if (!isMainThread && port) {
     });
     post({ kind: 'ready' });
   } catch (failure) {
-    post({ kind: 'refused', message: String(failure) });
+    const refusal = failure instanceof DataFileError ? failure.refusal : undefined;
+    post({ kind: 'refused', message: String(failure), ...(refusal && { refusal }) });
   }
 }

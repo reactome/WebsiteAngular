@@ -309,21 +309,21 @@ export class ResultStore {
   }
 
   /**
-   * Keeps `bytes` under a new token for `key`, and answers the token; if a
-   * result for `key` is held already (written meanwhile), its token instead,
-   * and nothing is written. Then removes the least recently used results
+   * Keeps `bytes` under a new token for `key`, and answers the token, `wrote`
+   * true; if a result for `key` is held already (written meanwhile), or is
+   * being written, its token instead, `wrote` false, and nothing is written. Then removes the least recently used results
    * until the folder is within its bound, never this one nor another whose put
    * has not answered; once the last of those has, what is still past the bound
    * is removed after it answers (settled).
    */
-  async put(key: string, bytes: Uint8Array): Promise<string> {
+  async put(key: string, bytes: Uint8Array): Promise<{ token: string; wrote: boolean }> {
     const found = await this.find(key);
-    if (found !== undefined) return found;
+    if (found !== undefined) return { token: found, wrote: false };
     const under = this.writing.get(key);
-    if (under) return under;
+    if (under) return { token: await under, wrote: false };
     const write = this.write(key, bytes).finally(() => this.writing.delete(key));
     this.writing.set(key, write);
-    return write;
+    return { token: await write, wrote: true };
   }
 
   private async write(key: string, bytes: Uint8Array): Promise<string> {

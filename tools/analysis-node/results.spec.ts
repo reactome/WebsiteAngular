@@ -52,6 +52,10 @@ const results = (dir: string) => readdirSync(dir).filter((file) => file.endsWith
 const onDisk = (dir: string) =>
   results(dir).reduce((sum, file) => sum + statSync(join(dir, file)).size, 0);
 
+/** A result kept, its token alone. */
+const put = async (store: ResultStore, key: string, data: Uint8Array) =>
+  (await store.put(key, data)).token;
+
 const refusal = async (promise: Promise<unknown>) => {
   try {
     await promise;
@@ -89,7 +93,7 @@ describe('a token', () => {
       1_000_000,
       () => new Date(2026, 11, 31, 9, 5, 7)
     );
-    const token = await store.put(KEY, bytes(10));
+    const token = await put(store, KEY, bytes(10));
     expect(token).toBe(tokenFor('20261231090507_1'));
     const read = contentNodeTokenName(token);
     expect(read.name).toBe('20261231090507_1');
@@ -158,7 +162,7 @@ describe('the 7-day rule', () => {
     expect(await refusal(store.read('%21%21%21%21'))).toBe(400);
     expect(await refusal(store.read(tokenFor('not a date')))).toBe(404);
     // One minted here and gone: 410 for its 7 days, then 404.
-    const token = await store.put(KEY, bytes(10));
+    const token = await put(store, KEY, bytes(10));
     rmSync(join(dir, readdirSync(dir)[0] as string));
     expect(await refusal(store.read(token))).toBe(410);
     time.advance(8 * 86_400_000);
@@ -169,15 +173,16 @@ describe('the 7-day rule', () => {
 describe('the same input again', () => {
   it('gets the earlier token back while its result is held', async () => {
     const store = await ResultStore.open(folder(), 1_000_000);
-    const token = await store.put(KEY, bytes(10));
-    expect(await store.find(resultKey('P04637\n', 48887, false))).toBe(token);
-    expect(await store.put(KEY, bytes(10, 2))).toBe(token);
-    expect(await store.read(token)).toEqual(bytes(10));
+    const first = await store.put(KEY, bytes(10));
+    expect(first.wrote).toBe(true);
+    expect(await store.find(resultKey('P04637\n', 48887, false))).toBe(first.token);
+    expect(await store.put(KEY, bytes(10, 2))).toEqual({ token: first.token, wrote: false });
+    expect(await store.read(first.token)).toEqual(bytes(10));
   });
 
   it('is the same text, projection target and interactors setting', async () => {
     const store = await ResultStore.open(folder(), 1_000_000);
-    await store.put(KEY, bytes(10));
+    await put(store, KEY, bytes(10));
     expect(await store.find(resultKey('P04637\n', null, false))).toBeUndefined();
     // Projected to another species than human: another key (T051a).
     expect(await store.find(resultKey('P04637\n', 68323, false))).toBeUndefined();
@@ -192,7 +197,8 @@ describe('the same input again', () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 1_000_000);
     const [a, b] = await Promise.all([store.put(KEY, bytes(10)), store.put(KEY, bytes(10))]);
-    expect(a).toBe(b);
+    expect(b).toEqual({ token: a.token, wrote: false });
+    expect(a.wrote).toBe(true);
     expect(results(dir)).toHaveLength(1);
   });
 
@@ -200,23 +206,23 @@ describe('the same input again', () => {
     const dir = folder();
     const at = () => new Date(2026, 11, 31, 12, 0, 0);
     const first = await ResultStore.open(dir, 1_000_000, at);
-    const token = await first.put(KEY, bytes(10));
+    const token = await put(first, KEY, bytes(10));
     const again = await ResultStore.open(dir, 1_000_000, at);
     expect(await again.find(KEY)).toBe(token);
     expect(await again.read(token)).toEqual(bytes(10));
     // Within the same second, a restarted store writes over nothing.
-    const other = await again.put(resultKey('Q9Y6K9\n', null, false), bytes(5));
+    const other = await put(again, resultKey('Q9Y6K9\n', null, false), bytes(5));
     expect(other).not.toBe(token);
     expect(await again.read(token)).toEqual(bytes(10));
   });
 
   it('is not found once its result is removed, and is then given a new token', async () => {
     const store = await ResultStore.open(folder(), 25);
-    const token = await store.put(KEY, bytes(10));
-    await store.put(resultKey('a', null, false), bytes(10));
-    await store.put(resultKey('b', null, false), bytes(10));
+    const token = await put(store, KEY, bytes(10));
+    await put(store, resultKey('a', null, false), bytes(10));
+    await put(store, resultKey('b', null, false), bytes(10));
     expect(await store.find(KEY)).toBeUndefined();
-    const again = await store.put(KEY, bytes(10));
+    const again = await put(store, KEY, bytes(10));
     expect(again).not.toBe(token);
   });
 });
@@ -228,7 +234,7 @@ describe('the results folder', () => {
     const store = await ResultStore.open(dir, 100, time.now);
     const tokens: string[] = [];
     for (let i = 0; i < 5; i++) {
-      tokens.push(await store.put(resultKey(String(i), null, false), bytes(30, i)));
+      tokens.push(await put(store, resultKey(String(i), null, false), bytes(30, i)));
       time.advance(1000);
       expect(onDisk(dir)).toBeLessThanOrEqual(100);
       expect(store.size).toBe(onDisk(dir));
@@ -238,7 +244,7 @@ describe('the results folder', () => {
     expect(await refusal(store.read(tokens[1] as string))).toBe(410);
     expect(await store.read(tokens[2] as string)).toEqual(bytes(30, 2));
     // 2 read just now, so 3 goes next.
-    await store.put(resultKey('5', null, false), bytes(30, 5));
+    await put(store, resultKey('5', null, false), bytes(30, 5));
     expect(await store.read(tokens[2] as string)).toEqual(bytes(30, 2));
     expect(await refusal(store.read(tokens[3] as string))).toBe(410);
     expect(onDisk(dir)).toBeLessThanOrEqual(100);
@@ -247,8 +253,8 @@ describe('the results folder', () => {
   it('keeps the result just written, even one larger than the bound', async () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 20);
-    const small = await store.put(resultKey('small', null, false), bytes(10));
-    const large = await store.put(resultKey('large', null, false), bytes(30));
+    const small = await put(store, resultKey('small', null, false), bytes(10));
+    const large = await put(store, resultKey('large', null, false), bytes(30));
     // Past the put, too: the clean-up put off until puts have answered (the
     // periodic review of 31 Dec 2026, c: it removed this one, a race the
     // pre-push run lost under load).
@@ -262,15 +268,15 @@ describe('the results folder', () => {
     const dir = folder();
     const time = clock(new Date(2026, 11, 31, 12, 0, 0));
     const first = await ResultStore.open(dir, 100, time.now);
-    const a = await first.put(resultKey('a', null, false), bytes(30));
+    const a = await put(first, resultKey('a', null, false), bytes(30));
     time.advance(1000);
-    const b = await first.put(resultKey('b', null, false), bytes(30));
+    const b = await put(first, resultKey('b', null, false), bytes(30));
     time.advance(1000);
     await first.read(a);
     const again = await ResultStore.open(dir, 100, time.now);
     time.advance(1000);
-    await again.put(resultKey('c', null, false), bytes(30));
-    await again.put(resultKey('d', null, false), bytes(30));
+    await put(again, resultKey('c', null, false), bytes(30));
+    await put(again, resultKey('d', null, false), bytes(30));
     expect(await refusal(again.read(b))).toBe(410);
     expect(await again.read(a)).toEqual(bytes(30));
   });
@@ -286,12 +292,12 @@ describe('the results folder', () => {
 
   it('holds each result when its put answers, however many are written at once', async () => {
     const store = await ResultStore.open(folder(), 100);
-    await store.put(resultKey('held', null, false), bytes(60));
+    await put(store, resultKey('held', null, false), bytes(60));
     const keys = [1, 2, 3, 4].map((i) => resultKey(String(i), null, false));
     // Each put's result looked up as soon as it answers, before anything else runs.
     const found = await Promise.all(
       keys.map(async (key, i) => {
-        const token = await store.put(key, bytes(60, i + 1));
+        const token = await put(store, key, bytes(60, i + 1));
         return [token, await store.find(key)];
       })
     );
@@ -300,20 +306,20 @@ describe('the results folder', () => {
 
   it('holds a folder exactly at its bound', async () => {
     const store = await ResultStore.open(folder(), 60);
-    const a = await store.put(resultKey('a', null, false), bytes(30));
-    await store.put(resultKey('b', null, false), bytes(30));
+    const a = await put(store, resultKey('a', null, false), bytes(30));
+    await put(store, resultKey('b', null, false), bytes(30));
     expect(await store.read(a)).toEqual(bytes(30));
   });
 
   it('counts a result found again as used', async () => {
     const time = clock(new Date(2026, 11, 31, 12, 0, 0));
     const store = await ResultStore.open(folder(), 60, time.now);
-    const a = await store.put(resultKey('a', null, false), bytes(30));
+    const a = await put(store, resultKey('a', null, false), bytes(30));
     time.advance(1000);
-    const b = await store.put(resultKey('b', null, false), bytes(30));
+    const b = await put(store, resultKey('b', null, false), bytes(30));
     time.advance(1000);
     expect(await store.find(resultKey('a', null, false))).toBe(a);
-    await store.put(resultKey('c', null, false), bytes(30));
+    await put(store, resultKey('c', null, false), bytes(30));
     expect(await refusal(store.read(b))).toBe(410);
     expect(await store.read(a)).toEqual(bytes(30));
   });
@@ -321,7 +327,7 @@ describe('the results folder', () => {
   it('forgets a result whose file was removed by hand, and frees its room', async () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 100);
-    const token = await store.put(KEY, bytes(30));
+    const token = await put(store, KEY, bytes(30));
     rmSync(join(dir, results(dir)[0] as string));
     expect(await refusal(store.read(token))).toBe(410);
     expect(store.size).toBe(0);
@@ -360,9 +366,9 @@ describe('the results folder', () => {
     const dir = folder();
     const time = clock(new Date(2026, 11, 31, 12, 0, 0));
     const before = await ResultStore.open(dir, 100, time.now);
-    const a = await before.put(resultKey('a', null, false), bytes(40));
+    const a = await put(before, resultKey('a', null, false), bytes(40));
     time.advance(1000);
-    const b = await before.put(resultKey('b', null, false), bytes(40));
+    const b = await put(before, resultKey('b', null, false), bytes(40));
     const lowered = await ResultStore.open(dir, 50, time.now);
     expect(lowered.size).toBe(40);
     expect(onDisk(dir)).toBe(40);
@@ -374,17 +380,17 @@ describe('the results folder', () => {
     const dir = folder();
     let at = new Date(2026, 11, 31, 12, 0, 0);
     const first = await ResultStore.open(dir, 10, () => at);
-    const minted = [await first.put(resultKey('a', null, false), bytes(10))];
-    minted.push(await first.put(resultKey('b', null, false), bytes(10)));
+    const minted = [await put(first, resultKey('a', null, false), bytes(10))];
+    minted.push(await put(first, resultKey('b', null, false), bytes(10)));
     // a removed to make room for b, and b then by hand: no result left to count from.
     for (const file of results(dir)) rmSync(join(dir, file));
     const again = await ResultStore.open(dir, 10, () => at);
-    minted.push(await again.put(resultKey('c', null, false), bytes(10)));
+    minted.push(await put(again, resultKey('c', null, false), bytes(10)));
     at = new Date(2026, 11, 31, 11, 59, 59);
     const back = await ResultStore.open(dir, 10, () => at);
-    minted.push(await back.put(resultKey('d', null, false), bytes(10)));
+    minted.push(await put(back, resultKey('d', null, false), bytes(10)));
     at = new Date(2026, 11, 31, 12, 0, 0);
-    minted.push(await back.put(resultKey('e', null, false), bytes(10)));
+    minted.push(await put(back, resultKey('e', null, false), bytes(10)));
     expect(new Set(minted).size).toBe(minted.length);
   });
 
@@ -392,7 +398,7 @@ describe('the results folder', () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 100);
     await Promise.all(
-      Array.from({ length: 50 }, (_, i) => store.put(resultKey(String(i), null, false), bytes(30)))
+      Array.from({ length: 50 }, (_, i) => put(store, resultKey(String(i), null, false), bytes(30)))
     );
     await store.settled();
     expect(onDisk(dir)).toBeLessThanOrEqual(100);
@@ -404,12 +410,12 @@ describe('a result discarded (T033b)', () => {
   it('is no longer held: its file removed, its room freed, its key free for a new token', async () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 1_000_000);
-    const token = await store.put(KEY, bytes(10));
+    const token = await put(store, KEY, bytes(10));
     await store.discard(token);
     expect(results(dir)).toEqual([]);
     expect(store.size).toBe(0);
     expect(await store.find(KEY)).toBeUndefined();
-    expect(await store.put(KEY, bytes(10))).not.toBe(token);
+    expect(await put(store, KEY, bytes(10))).not.toBe(token);
     // A token not held is left as it is.
     await store.discard(token);
     expect(results(dir)).toHaveLength(1);
@@ -426,10 +432,10 @@ describe('the counter', () => {
   it('is reserved on disk before a counter is minted, across blocks, puts at once among them', async () => {
     const dir = folder();
     const store = await ResultStore.open(dir, 1_000_000, at, { block: 2 });
-    const first = await store.put(resultKey('first', null, false), bytes(1));
+    const first = await put(store, resultKey('first', null, false), bytes(1));
     expect(reserved(dir)).toBeGreaterThan(counterIn(first));
     const tokens = await Promise.all(
-      Array.from({ length: 7 }, (_, i) => store.put(resultKey(String(i), null, false), bytes(1)))
+      Array.from({ length: 7 }, (_, i) => put(store, resultKey(String(i), null, false), bytes(1)))
     );
     const counters = [first, ...tokens].map(counterIn);
     expect(new Set(counters).size).toBe(8);
@@ -439,10 +445,10 @@ describe('the counter', () => {
   it('starts past the highest on disk when the counter file is gone', async () => {
     const dir = folder();
     const before = await ResultStore.open(dir, 1_000_000, at);
-    const a = await before.put(resultKey('a', null, false), bytes(1));
+    const a = await put(before, resultKey('a', null, false), bytes(1));
     rmSync(join(dir, 'counter'));
     const after = await ResultStore.open(dir, 1_000_000, at);
-    const b = await after.put(resultKey('b', null, false), bytes(1));
+    const b = await put(after, resultKey('b', null, false), bytes(1));
     expect(b).not.toBe(a);
     expect(await after.read(a)).toEqual(bytes(1));
   });
@@ -452,9 +458,9 @@ describe('the counter', () => {
     const store = await ResultStore.open(dir, 1_000_000, at);
     // The reservation's file aside cannot be written: a folder is in its way.
     mkdirSync(join(dir, 'counter.tmp'));
-    await expect(store.put(resultKey('a', null, false), bytes(1))).rejects.toThrow();
+    await expect(put(store, resultKey('a', null, false), bytes(1))).rejects.toThrow();
     rmSync(join(dir, 'counter.tmp'), { recursive: true });
-    const b = await store.put(resultKey('b', null, false), bytes(1));
+    const b = await put(store, resultKey('b', null, false), bytes(1));
     expect(reserved(dir)).toBeGreaterThan(counterIn(b));
   });
 
@@ -465,7 +471,7 @@ describe('the counter', () => {
       const store = await ResultStore.open(dir, 1_000_000, at);
       expect(store.size).toBe(0);
       const tokens = await Promise.all(
-        ['a', 'b', 'c'].map((key) => store.put(resultKey(key, null, false), bytes(1)))
+        ['a', 'b', 'c'].map((key) => put(store, resultKey(key, null, false), bytes(1)))
       );
       expect(new Set(tokens).size).toBe(3);
     }
@@ -475,7 +481,7 @@ describe('the counter', () => {
     const dir = folder();
     writeFileSync(join(dir, 'counter'), String(Number.MAX_SAFE_INTEGER - 1));
     const store = await ResultStore.open(dir, 1_000_000, at);
-    await expect(store.put(resultKey('a', null, false), bytes(1))).rejects.toThrow(/counter/);
+    await expect(put(store, resultKey('a', null, false), bytes(1))).rejects.toThrow(/counter/);
   });
 
   it('refuses to open on a counter file it cannot read, or one that is not a counter', async () => {
@@ -499,6 +505,6 @@ describe('the counter', () => {
     writeFileSync(join(linked, 'elsewhere'), '5000');
     symlinkSync(join(linked, 'elsewhere'), join(linked, 'counter'));
     const store = await ResultStore.open(linked, 100, at);
-    expect(counterIn(await store.put(resultKey('a', null, false), bytes(1)))).toBe(5000);
+    expect(counterIn(await put(store, resultKey('a', null, false), bytes(1)))).toBe(5000);
   });
 });

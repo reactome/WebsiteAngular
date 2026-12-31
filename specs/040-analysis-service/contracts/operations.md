@@ -146,9 +146,14 @@ as the fixed Java, except for the declared differences. "Task" names the
   - `filterPathways`, then `getResultSummary` (tools/analysis-node/result-summary.ts):
     `resourceSummary` and `speciesSummary` in a Java HashMap's order, by count; every
     Double as JDK 11's `Double.toString` writes it; Jackson's member order, nulls left out.
-  - Done in T033b's first part: operation 6. Its second part: operations 3–5, 7 and 8, the
-    `species` list, and the Integer parameters (`page`, `pageSize`, `min`, `max`), which
-    until then are this service's `501`. Interactors counted in an analysis are T036's, the
+  - The Integer parameters (`page`, `pageSize`, `min`, `max`: `required = false`, no
+    default) as Spring binds an `Integer` (java-compat's `springIntegerWithDefault`): absent
+    or converted to null, null; one Spring cannot convert, its 400. `min` and `max` bound
+    the size only when both are given; a page is `pageSize` (20 unless given) from
+    `pageSize * (page - 1)` in Java's int arithmetic when `page` is above 0. A page that
+    would start before the first pathway, Java's 500 (`List.get`), is a 400 here (declared).
+  - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters. T033b-2b: operations
+    3–5, 7 and 8 and the `species` list. Interactors counted in an analysis are T036's, the
     expression values per pathway T037's.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make

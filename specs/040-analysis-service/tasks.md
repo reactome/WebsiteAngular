@@ -30,7 +30,8 @@
   2026, by #1547's review; T032a on 30 Dec 2026, by #1550; T030a on 30 Dec 2026, by the
   periodic review of that day (#1551); T030b on 30 Dec 2026, by #1555's review; T033a
   and T033b (T033b-1, T033b-2) on 31 Dec 2026, when T033 was split; T033c and T033d on
-  31 Dec 2026, by the periodic review of that day (c).
+  31 Dec 2026, by the periodic review of that day (c); T033b-2a and T033b-2b on 31 Dec
+  2026, when T033b-2 was split.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1493,32 +1494,37 @@ answering 501 first.
               rule); the answer through T026's types; the `@public` tags; the settings for the
               folder and its bound with the server's readiness; `same-input-twice`; the three
               rows above.
-        - [ ] **T033b-2** Operations 3–5, 7 and 8 (the identifier in the path, posted text
-              unprojected with its `species` list, the uploads with their file name in the
-              summary) and the Integer parameters `page`, `pageSize`, `min` and `max`, which
-              until then answer this service's `501`. It needs Spring's `Integer` binding in
-              `tools/java-compat` first: content-node's `javaParseInteger` and `javaTrimAll`
-              (its `java-text.ts`) moved there on `main`, as T032a moved the rest, reaching
-              `v100` by merge. A page that reaches a negative index (a negative `pageSize`,
-              or Java's int arithmetic wrapping) is Java's 500 (`List.get`), which
-              `result-summary.ts`'s `page` throws today: there it becomes a 4xx (FR-024).
-              Every recorded projection request (tools/analysis-types/recorded) carries
-              `page` and `pageSize`, so comparing the operations against the recordings waits
-              on this part. **Also owed here** (the periodic review of 31 Dec 2026, c,
-              #1570). (1) `spring.ts`'s private `trimAll` and `hasText` go, by
-              java-compat's `javaTrimAll` once T033d has moved it, and `doubleWithDefault`
-              reads through it. (2) When two requests for one input are analysed at once,
-              `ResultStore.put` gives the second the first's token (written meanwhile), but
-              `held()` in `identifiers-endpoints.ts` answers it with its own analysis, so its
-              `includeDisease` and `server` are its own where a later read of the token
-              gives the first's: `put` says whether it wrote, and when it did not the answer
-              is read from the held result. (3) `pool.ts`'s `unavailable` message ("no analysis
-              worker could be started", then the failure) and `data-state.ts`'s `pool`
-              problem put `String(failure)` into `/health` and into the 503 callers get, and a
-              worker's start failure can name a path (a module not found): as
-              `data-state.ts`'s `unreadable` does, the whole failure goes to the log and
-              Node's code alone to `/health` and the caller, with a case that no path of the
-              host is said.
+        - **T033b-2** Operations 3–5, 7 and 8 (the identifier in the path, posted text
+          unprojected with its `species` list, the uploads with their file name in the
+          summary) and the Integer parameters `page`, `pageSize`, `min` and `max`, which
+          until then answer this service's `501`. Spring's `Integer` binding is in
+          `tools/java-compat` now: T033d moved content-node's `javaParseInteger` and
+          `javaTrimAll` there on `main` (#1571), in `v100` by #1572. A page that reaches a
+          negative index (a negative `pageSize`, or Java's int arithmetic wrapping) is
+          Java's 500 (`List.get`), which `result-summary.ts`'s `page` throws today: there
+          it becomes a 4xx (FR-024). Every recorded projection request
+          (tools/analysis-types/recorded) carries `page` and `pageSize`, so comparing the
+          operations against the recordings waits on this part. **Also owed here** (the
+          periodic review of 31 Dec 2026, c, #1570). (1) `spring.ts`'s private `trimAll`
+          and `hasText` go, by java-compat's `javaTrimAll`, and `doubleWithDefault` reads
+          through it. (2) When two requests for one input are analysed at once,
+          `ResultStore.put` gives the second the first's token (written meanwhile), but
+          `held()` in `identifiers-endpoints.ts` answers it with its own analysis, so its
+          `includeDisease` and `server` are its own where a later read of the token
+          gives the first's: `put` says whether it wrote, and when it did not the answer
+          is read from the held result. (3) `pool.ts`'s `unavailable` message ("no
+          analysis worker could be started", then the failure) and `data-state.ts`'s
+          `pool` problem put `String(failure)` into `/health` and into the 503 callers
+          get, and a worker's start failure can name a path (a module not found): as
+          `data-state.ts`'s `unreadable` does, the whole failure goes to the log and
+          Node's code alone to `/health` and the caller, with a case that no path of the
+          host is said. **Split in two** (31 Dec 2026, for its size), each a pull request: - [x] **T033b-2a** (#1573) Operation 6's Integer parameters, the negative
+          page's 400 with its row, and the three owed above. - [ ] **T033b-2b** Operations 3–5, 7 and 8: the identifier in the path
+          (`GET /identifier/{id}` and its projection), posted text unprojected with
+          its `species` list, and the uploads (form and address, projected and not)
+          with their file name in the summary; each with the Integer parameters
+          T033b-2a binds, and each compared against its recorded request's
+          parameters as operation 6 is.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1629,6 +1635,48 @@ answering 501 first.
       T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and
       T041's operations give it `result.json` and the found mapping; the comparison against
       the fixed Java waits on T010–T015a.
+  - **T033b-2a, done in #1573, on v100 (31 Dec 2026).** Read from analysis-service
+    `9b147e1` (`IdentifiersController.getPostTextToHuman`) and analysis-core `74e3ffe`
+    (`AnalysisStoredResult.filterPathways`, `getResultSummary`).
+    - `identifiers-endpoints.ts`: `pageSize`, `page`, `min` and `max` in the method's
+      order, each `@RequestParam(required = false) Integer` with no default, so
+      java-compat's `springIntegerWithDefault(values, null)`: absent, one empty value, or
+      a value Spring converts to null (white space alone) is null; one it cannot convert
+      is Spring's 400 (`1.5`, `2147483648`). The 501 is gone. `result-summary.ts` already
+      read them as Java does (`min` and `max` only when both are given; the page from
+      `pageSize * (page - 1)`, 20 unless given, when `page` is above 0).
+    - A page that would start at a negative index (`pageSize=-2147483648&page=2`, or
+      `pageSize=2&page=1073741825`, wrapping) throws `PageOutOfRange` (result-summary.ts,
+      new), answered 400 in Java's envelope; Java's is the help-desk 500. Both analyse and
+      keep the input first. A page that ends before it starts (`pageSize=-5&page=2`) is no
+      pathway, as Java's loop never runs. Declared (a row; the section 10, the register
+      217).
+    - (1) `spring.ts`'s `trimAll` and `hasText` gone; `doubleWithDefault` reads through
+      java-compat's `javaTrimAll`. The same for every UTF-16 code unit (each of the 65,536
+      between an `a` and a `b`, through both: none differs; and a surrogate pair).
+    - (2) `ResultStore.put` answers `{ token, wrote }`. `held()`, when its put did not
+      write, answers what the held result holds, read through `readHeld` (a result gone
+      or unreadable meanwhile is put again, three times at most, then the service's 500).
+    - (3) `pool.ts` exports `codeOf` (data-state.ts's, moved): `health.problem` and the
+      `PoolUnavailable` say `the analysis workers could not start (CODE)` or `no analysis
+worker could be started (CODE)`; `data-state.ts`'s `pool` problem likewise, with the
+      whole failure to the log. A worker's data-file refusal posts the core's refusal
+      (`magic`, `checksum`) as its code, which `health` keeps saying. `pool-start.spec.ts`
+      (new) stands a `Worker` in that fails as a module not found, naming a path.
+    - The recordings: every recorded operation 6 request's parameters are answered (200);
+      comparing the answers waits for T045: they are today's Java's on a full release
+      (its defects with them, and pathways the fixture does not have), and that release's
+      data file is not kept.
+    - Seen failing, the new specs against `v100`'s sources (34: the Integers 501, the
+      concurrent requests' summary, every pool-start case, results.spec's `put`). Mutants,
+      each from a kept copy, restored and compared with `cmp`, all caught (14): `held()`
+      answering its own analysis; a `RangeError` for `PageOutOfRange` (500); the
+      replacement's, `ready`'s and data-state's message with `String(failure)` (three);
+      data-state's log line dropped; `page` not bound; `min` read from `max`; an Integer's
+      400 ignored; `put` saying it wrote when it waited on another write, or found one
+      (two); the worker's refusal code not posted; `doubleWithDefault` trimming its first
+      value with `String.trim` (caught once `['0 .5', 'abc']` was added; the spec's other
+      Double cases left it alive) and its joined values not trimmed.
   - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
     `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
     `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's
@@ -2082,7 +2130,8 @@ decision with its date and reasons.
     (#1561), and the move after it (#1562, in `v100` by #1563); T032a's `v100` half too
     (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
-    is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572). T033c on `main` any time; `results.ts`
+    is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
+    T033b-2a (#1573), then T033b-2b. T033c on `main` any time; `results.ts`
     takes it at the next sync after.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
