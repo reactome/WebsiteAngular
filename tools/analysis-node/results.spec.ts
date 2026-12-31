@@ -137,6 +137,9 @@ describe('the 7-day rule', () => {
     try {
       // The clocks go forward on 29 Mar 2026: 8 local days back is 8 days less an hour.
       const after = new Date(2026, 2, 29, 12, 0, 0);
+      // The zone took: in UTC both rules agree, and the case would prove nothing.
+      expect(after.getTimezoneOffset()).toBe(-60);
+      expect(new Date(2026, 2, 21, 12, 0, 0).getTimezoneOffset()).toBe(0);
       expect(shouldBeAlive('20260321120000_1', after)).toBe(false);
       expect(shouldBeAlive('20260321120001_1', after)).toBe(true);
     } finally {

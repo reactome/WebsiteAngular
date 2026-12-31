@@ -28,7 +28,9 @@
   from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
   T053a on 26 Dec 2026, by the periodic review of that day; T029a and T029b on 30 Dec
   2026, by #1547's review; T032a on 30 Dec 2026, by #1550; T030a on 30 Dec 2026, by the
-  periodic review of that day (#1551); T030b on 30 Dec 2026, by #1555's review.
+  periodic review of that day (#1551); T030b on 30 Dec 2026, by #1555's review; T033a
+  and T033b (T033b-1, T033b-2) on 31 Dec 2026, when T033 was split; T033c and T033d on
+  31 Dec 2026, by the periodic review of that day (c).
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1502,7 +1504,21 @@ answering 501 first.
               `result-summary.ts`'s `page` throws today: there it becomes a 4xx (FR-024).
               Every recorded projection request (tools/analysis-types/recorded) carries
               `page` and `pageSize`, so comparing the operations against the recordings waits
-              on this part.
+              on this part. **Also owed here** (the periodic review of 31 Dec 2026, c,
+              #REVIEW_PR). (1) `spring.ts`'s private `trimAll` and `hasText` go, by
+              java-compat's `javaTrimAll` once T033d has moved it, and `doubleWithDefault`
+              reads through it. (2) When two requests for one input are analysed at once,
+              `ResultStore.put` gives the second the first's token (written meanwhile), but
+              `held()` in `identifiers-endpoints.ts` answers it with its own analysis, so its
+              `includeDisease` and `server` are its own where a later read of the token
+              gives the first's: `put` says whether it wrote, and when it did not the answer
+              is read from the held result. (3) `pool.ts`'s `unavailable` message ("no analysis
+              worker could be started", then the failure) and `data-state.ts`'s `pool`
+              problem put `String(failure)` into `/health` and into the 503 callers get, and a
+              worker's start failure can name a path (a module not found): as
+              `data-state.ts`'s `unreadable` does, the whole failure goes to the log and
+              Node's code alone to `/health` and the caller, with a case that no path of the
+              host is said.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1598,6 +1614,11 @@ answering 501 first.
         `getScore` dropped; the entities-found tie dropped; curated counts read from the
         importable slot; TOTAL fixed at slot 0; the interactors share dropped; the entities
         total tie dropped; no equivalences; `discard` leaving the file.
+    - **The periodic review of 31 Dec 2026 (c, #REVIEW_PR):** a held file the folder would
+      not let it read (EACCES, EIO) was still a 500 that stuck, as the review's first
+      finding was for one that did not decode; `readHeld` now discards it and analyses the
+      input again, as Java's `analyse` does on any failure. Seen failing: a held file made
+      unreadable (`chmod 000`) answered 500.
     - **Owed**: T033b-2. Interactors counted in the analysis are T036's (with
       `interactors=true` the answer counts none found yet), expression values per pathway
       T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and
@@ -1664,11 +1685,48 @@ answering 501 first.
     change of the clocks it answers otherwise (Europe/London, a token of 21 Mar 2026 12:00
     asked on 29 Mar 12:00: Java and this module 404, content-node 410); the shared reader
     ends that. The comparison against the fixed Java waits on T010–T015a.
+- [ ] T033c [US3] **(main)** One token reader for both services, in `tools/java-compat`
+      (the periodic review of 31 Dec 2026, c, #REVIEW_PR; T033a's "owed"): content-node's
+      `analysis-token.ts` and analysis-node's `results.ts` each read a token
+      (`tokenName`, `shouldBeAlive`), and their 7-day rules disagree across a change of the
+      clocks (content-node floors UTC milliseconds; Joda, and `results.ts`, count local
+      wall-clock days). On `main`, a new `tools/java-compat/analysis-token.ts` takes
+      `results.ts`'s rule, its `tokenNameAt` and `tokenFor` (Tokenizer.getToken), and
+      content-node's `tokenName` with its `canonical`; content-node's `analysis-token.ts`
+      keeps its fetch and refusals and imports the rest, and its London case (a token of
+      21 Mar 2026 12:00 asked on 29 Mar 12:00) answers 404, as Java. The replay's
+      `recentToken` (`tools/analysis-gateway/replay/replay.ts`) is `tokenFor(tokenNameAt(…))`.
+      Then on `v100`, by merge, `results.ts` imports them and its copies go. Seen failing:
+      content-node's London case (410 before). Uses `Buffer` for the canonical spelling,
+      so a Node module in java-compat's boundaries spec unless written without it.
+- [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
+      `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #REVIEW_PR):
+  - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
+    `JavaNumberFormat`, `javaParseInt` (with `javaDigit`), `javaParseInteger` (with
+    `javaDecode`) and `javaTrimAll` (with its `JAVA_WHITESPACE` regex) into a new
+    browser-safe `tools/java-compat/java-numbers.ts` (not `java-strings.ts`, which `v100`
+    has added to, so the next sync takes both without a conflict); content-node's
+    `spring.ts`'s `springInteger`, `springIntWithDefault` and `springIntegerWithDefault`
+    into `spring-binding.ts`.
+  - Then, in its own pull request: a String with a default (absent or one empty value the
+    default, several joined by `,`) is written three times: content-node's
+    `exporters-endpoints.ts` (`exporterParameters`' `text`), `search-diagram-endpoints.ts`
+    (`singleString`) and, on `v100`, analysis-node's `identifiers-endpoints.ts` (`text`);
+    and a Boolean with a default twice: `exporters-endpoints.ts`' `boolean` and
+    analysis-node's `spring.ts` `booleanWithDefault`. One `springStringWithDefault` and one
+    `springBooleanWithDefault` in `spring-binding.ts`, used by content-node's two files on
+    `main`, and by analysis-node's on `v100` after the sync.
 - [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
       Seen failing: a `pValue` filter whose boundary differs from Java's recorded answer;
       the page counted from 0; a token dated within 7 days and no longer held answered 404.
+  - Decide what a token whose held result is of another release answers (the periodic
+    review of 31 Dec 2026, c): the tokens volume outlives a data file, and the
+    identifiers operations discard such a result only when the same input comes again
+    (T033b-1). What Java answers for a stored result of an earlier `analysis.bin` is
+    read from `TokenUtils` first. Either such a token is answered as stored, or it is a
+    410 and the result discarded; a difference from Java is declared.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
@@ -2008,8 +2066,11 @@ decision with its date and reasons.
     merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
     Done (#1555).
   - T030b on `main`, before or with T032a's move, which takes `multipart.ts`. Done
-    (#1561), and the move after it (#1562, in `v100` by #1563); T032a's `v100` half is
-    left.
+    (#1561), and the move after it (#1562, in `v100` by #1563); T032a's `v100` half too
+    (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
+  - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
+    is on `main` and has reached `v100` by merge. T033c on `main` any time; `results.ts`
+    takes it at the next sync after.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;

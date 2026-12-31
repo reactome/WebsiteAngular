@@ -60,7 +60,9 @@ There are four pieces, in order.
 - The release's `analysis.bin` (read-only, Java).
 - The flat data file beside it (read-only, Node).
 - Each service's own results folder, written per token, never shared between the two;
-  bounded in size, least recently used first, as Java's is today; empty at Release100.
+  empty at Release100. The Node service's is held to its size bound, least recently used
+  first, whatever the results' age; Java's checker removes only files not accessed for a
+  week, so its folder has no bound under a week's traffic (declared, T033b).
 
 **Testing**:
 
@@ -205,6 +207,7 @@ tools/analysis-node/                    # Story 3, on v100
 ├── data-file.ts                        # the source from a file: hashed with node:crypto while read, then one SharedArrayBuffer
 ├── pool.ts, worker.ts                  # fixed worker pool, each worker running core/analysis.ts
 ├── results.ts                          # stored results, tokens (analysis-core's Tokenizer)
+├── stored-result.ts, result-summary.ts # a result's stored form; filterPathways and getResultSummary (T033b)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts

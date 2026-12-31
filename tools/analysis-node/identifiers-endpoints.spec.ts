@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -162,6 +162,28 @@ describe('POST /identifiers/projection', () => {
     expect(readdirSync(folders[0] ?? '').map((f) => join(folders[0] ?? '', f))).not.toContain(file);
     expect(result((await post('P00002 GENE1')).body).summary.token).toBe(token);
   });
+
+  // Root reads a file whatever its mode, so the case means nothing there.
+  it.skipIf(process.getuid?.() === 0)(
+    'analyses again a held file the folder will not let it read, and stops holding it',
+    async () => {
+      // The periodic review of 31 Dec 2026 (c): a read failure other than a
+      // missing file (EACCES here) was the service's 500, and stuck, as each
+      // find() kept the result the most recently used. Java's analyse
+      // analyses again on any failure to read the result back.
+      const before = result((await post('P00001 Q00005')).body).summary.token;
+      const file = fileOf(before);
+      chmodSync(file, 0o000);
+      const after = await post('P00001 Q00005');
+      expect(after.status).toBe(200);
+      const token = result(after.body).summary.token;
+      expect(token).not.toBe(before);
+      expect(readdirSync(folders[0] ?? '').map((f) => join(folders[0] ?? '', f))).not.toContain(
+        file
+      );
+      expect(result((await post('P00001 Q00005')).body).summary.token).toBe(token);
+    }
+  );
 
   it('does not answer a result of another release', async () => {
     const before = result((await post('Q00005 GENE1')).body).summary.token;

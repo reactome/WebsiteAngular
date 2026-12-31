@@ -22,8 +22,9 @@
  *    today's Java takes any text);
  * 4. `AnalysisHelper.analyse`: the same input -- the text, the projection's
  *    target and the interactors setting (results.ts's key) -- gets its held
- *    result back, read through the store (a file removed by hand, one that does
- *    not decode, or another release's is analysed again); otherwise it is analysed, projected to human (48887), and kept;
+ *    result back, read through the store (a file removed by hand, one it
+ *    cannot read or decode, or another release's is analysed again);
+ *    otherwise it is analysed, projected to human (48887), and kept;
  * 5. `filterPathways` and `getResultSummary` (result-summary.ts).
  *
  * The summary kept is the first submission's, as Java's (stored-result.ts).
@@ -124,21 +125,20 @@ function serverName(request: Request): string | null {
   return `${ssl && !protocol.endsWith('s') ? `${protocol}s` : protocol}://${host}`;
 }
 
-/** A held result read back, or undefined where it is gone, cannot be read, or is another release's. */
+/**
+ * A held result read back, or undefined where it is gone, cannot be read or
+ * decoded, or is another release's: as Java's analyse, which analyses again on
+ * any failure to read the result back.
+ */
 async function readHeld(analyses: Analyses, token: string, release: number) {
-  let bytes: Uint8Array;
   try {
-    bytes = await analyses.results.read(token);
-  } catch (failure) {
-    // Removed meanwhile, or by hand: not held.
-    if (failure instanceof TokenRefused) return undefined;
-    throw failure;
-  }
-  try {
-    const stored = decodeStored(bytes);
+    const stored = decodeStored(await analyses.results.read(token));
     if (stored.release === release) return stored;
-  } catch {
-    // Not a stored result of this format: as Java's analyse, which analyses again.
+  } catch (failure) {
+    // Removed meanwhile, or by hand: not held, so nothing to discard.
+    if (failure instanceof TokenRefused) return undefined;
+    // Otherwise a file the folder will not let it read (EACCES, EIO), or not a
+    // stored result of this format.
   }
   // The store stops holding it, so the input is analysed again under a new token.
   await analyses.results.discard(token);
@@ -149,8 +149,8 @@ async function readHeld(analyses: Analyses, token: string, release: number) {
  * The result held for `key`, read through the store, or a new analysis kept
  * under a new token. A result the store no longer has (removed by hand, or
  * by the bound since it was found) is analysed again, and so is one it cannot
- * read (another format) or of another release than the data file's, which
- * the store stops holding.
+ * read (a file the folder will not let it read, or another format) or of
+ * another release than the data file's, which the store stops holding.
  */
 async function held(
   analyses: Analyses,

@@ -414,9 +414,9 @@ export class ResultStore {
 
   /**
    * Stops holding the result a token names, and removes its file: for a
-   * result its reader cannot use (another format, another release), which
-   * would otherwise be found, and so kept, for ever. A token not held is
-   * left as it is.
+   * result its reader cannot use (unreadable, another format, another
+   * release), which would otherwise be found, and so kept, for ever. A token
+   * not held is left as it is.
    */
   async discard(token: string): Promise<void> {
     const name = tokenName(token);
