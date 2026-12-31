@@ -11,8 +11,6 @@
 // /data/query/ids on 12 Nov 2026.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { consumesProblem, encodeText, mediaType, plainText, unreadableCharset } from './body.ts';
-import type { MediaType } from './body.ts';
 import { javaParseDouble } from '../java-compat/java-strings.ts';
 import {
   negotiate,
@@ -23,6 +21,14 @@ import {
 } from './spring.ts';
 import type { Request } from './endpoint.ts';
 import type { Negotiation } from './spring.ts';
+import {
+  consumesProblem,
+  mediaType,
+  plainText,
+  unreadableCharset,
+} from '../java-compat/spring-text.ts';
+import { encodeText } from '../java-compat/java-charsets.ts';
+import type { MediaType } from '../java-compat/spring-text.ts';
 
 const FORM: [string, string][] = [
   ['application', 'x-www-form-urlencoded'],
@@ -614,7 +620,7 @@ describe("Java's charsets, by Java's names (charset-snapshot.json)", () => {
 
   it('gives no byte table to a charset whose bytes combine (snapshot-charsets.ts)', () => {
     const snapshot = JSON.parse(
-      readFileSync(new URL('./charset-snapshot.json', import.meta.url), 'utf8')
+      readFileSync(new URL('../java-compat/charset-snapshot.json', import.meta.url), 'utf8')
     ) as { charsets: { name: string; table?: string }[] };
     const tabled = new Set(snapshot.charsets.filter((c) => c.table).map((c) => c.name));
     expect([tabled.has('UTF-8'), tabled.has('CESU-8'), tabled.has('IBM437')]).toEqual([

@@ -35,8 +35,7 @@ import { storeState } from './custom-interactors-store.ts';
 import { asciiDigits, javaNumeric, javaTrim } from '../java-compat/java-strings.ts';
 import { javaTrimAll, present } from './java-text.ts';
 import { negotiate, pathId, rawSegment } from './spring.ts';
-import { consumesProblem } from './body.ts';
-import { deepShare, javaError, javaJson, springNotFound, timedOut, unexpected } from './answers.ts';
+import { deepShare, javaError, springNotFound, timedOut, unexpected } from './answers.ts';
 import type { Failure } from './answers.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { databaseVersion } from './release.ts';
@@ -48,6 +47,8 @@ import {
   orcidRouter,
   refreshPsicquicResources,
 } from './registry.ts';
+import { consumesProblem } from '../java-compat/spring-text.ts';
+import { javaJson } from '../java-compat/java-json.ts';
 
 // Node 24 has JSON.rawJSON (ES2025); TypeScript 5.9's libraries do not yet.
 declare global {

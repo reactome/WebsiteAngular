@@ -5,6 +5,7 @@
  * and the cache a built answer is kept in. Moved unchanged from service.ts.
  */
 import { javaDouble } from '../java-compat/java-double.ts';
+import { javaJson } from '../java-compat/java-json.ts';
 import type { Answer, Handler, Request } from './endpoint.ts';
 import { errorPage } from './spring.ts';
 
@@ -51,20 +52,6 @@ export class RawJson {
   constructor(text: string) {
     this.text = text;
   }
-}
-
-/**
- * Text as Jackson writes it, which differs from JSON.stringify in one place:
- * a control character without a short escape is `\u001F`, upper-case, where
- * JSON.stringify writes `\u001f`. Only an escape is changed -- an odd run of
- * backslashes before `u00` -- never a literal backslash followed by text.
- */
-export function javaJson(value: unknown): string {
-  return JSON.stringify(value).replace(
-    /(\\+)u00([0-9a-f]{2})/g,
-    (match: string, slashes: string, hex: string) =>
-      slashes.length % 2 ? `${slashes}u00${hex.toUpperCase()}` : match
-  );
 }
 
 /**

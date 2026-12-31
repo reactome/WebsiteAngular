@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
-import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
+import { multipartFailureMessage, originalFilename, readForm } from '../java-compat/multipart.ts';
 
 /** What the probe prints for one request (MultipartProbe's batch mode). */
 export interface ProbeView {

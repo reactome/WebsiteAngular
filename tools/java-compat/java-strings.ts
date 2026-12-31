@@ -2,8 +2,9 @@
  * Java's String and number text as the parsers read and write it (spec 040
  * T025, research R6): String.trim and split, StringUtils.isNumeric,
  * Double.parseDouble's grammar (Double.valueOf's too), java.util.Base64's
- * decoder and MessageFormat's grouped numbers. Moved unchanged from
- * tools/content-node (java-text.ts, custom-interactors-parse.ts).
+ * decoder and MessageFormat's grouped numbers, and Character.isWhitespace
+ * (T032a). Moved unchanged from tools/content-node (java-text.ts,
+ * custom-interactors-parse.ts).
  *
  * Browser-safe: no `node:` or built-in module and no Node global (Buffer,
  * process), so an analysis can run it in a browser as well (spec 040 FR-029);
@@ -200,4 +201,25 @@ export function messageFormat(pattern: string, ...args: MessageArgument[]): stri
     if (Array.isArray(arg)) return `[${arg.join(', ')}]`;
     return arg;
   });
+}
+
+/**
+ * Character.isWhitespace as the service's JVM has it: the space,
+ * line and paragraph separators but the no-break ones, and the ASCII controls
+ * \t-\r and \u001C-\u001F.
+ */
+export const JAVA_WHITESPACE_RANGES: [number, number][] = [
+  [0x09, 0x0d],
+  [0x1c, 0x20],
+  [0x1680, 0x1680],
+  [0x2000, 0x2006],
+  [0x2008, 0x200a],
+  [0x2028, 0x2029],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+];
+
+/** Character.isWhitespace(char) for one UTF-16 code unit, as JAVA_WHITESPACE. */
+export function isJavaWhitespace(code: number): boolean {
+  return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
 }

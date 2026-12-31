@@ -17,7 +17,7 @@
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import type { OrcidContactSubject } from '../../projects/contract/orcid.ts';
 import { javaError } from './answers.ts';
-import { requiredString, servletParameters } from './spring.ts';
+import { requiredString } from './spring.ts';
 import { settings } from './settings.ts';
 import { turnstileVerified } from './turnstile.ts';
 import type { MailSettings, Sender } from './contact.ts';
@@ -29,6 +29,7 @@ import {
   singleAddress,
   sesSender,
 } from './contact.ts';
+import { servletParameters } from '../java-compat/servlet-parameters.ts';
 
 /**
  * The most a contact request's body may hold: a form of the fields below at

@@ -51,11 +51,16 @@
  * last, and a part's headers are read within their 10,240 bytes, so the
  * reading is linear in the body; only the parts' places are given back,
  * never their bytes.
+ *
+ * Moved unchanged from tools/content-node, where its specs and its Java
+ * probe (record-multipart.ts) stay, to be shared with the analysis service
+ * (spec 040 T032a). It uses Node's Buffer, so it is not one of the
+ * browser-safe modules (boundaries.spec.ts).
  */
-import { type MediaType, givenParameters, javaCharsetName, javaDecode, mediaType } from './body.ts';
-import { isJavaWhitespace } from './java-text.ts';
-import { javaTrim } from '../java-compat/java-strings.ts';
-import { javaUtf8 } from '../java-compat/java-decoding.ts';
+import { type MediaType, givenParameters, mediaType } from './spring-text.ts';
+import { javaCharsetName, javaDecode } from './java-charsets.ts';
+import { isJavaWhitespace, javaTrim } from './java-strings.ts';
+import { javaUtf8 } from './java-decoding.ts';
 
 /** An exception thrown out of the resolver, as Java names it, and its message. */
 export interface JavaThrown {

@@ -69,7 +69,7 @@ import { CUSTOM, pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { StoreRefusal, readToken, reserveRoom, storeUpload } from './custom-interactors-store.ts';
-import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
+import { multipartFailureMessage, originalFilename, readForm } from '../java-compat/multipart.ts';
 import {
   type AnswerInteraction,
   JavaAnswerFailure,
@@ -81,7 +81,7 @@ import { clusterInteractions } from './psicquic-cluster.ts';
 import { MitabError, readMitab } from './psicquic-mitab.ts';
 import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
-import { acceptedUpload } from './tika-sniff.ts';
+import { acceptedUpload } from '../java-compat/tika-sniff.ts';
 
 /**
  * Each kind's bounds: the most heap a worker may take, in MB; the most

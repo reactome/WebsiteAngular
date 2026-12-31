@@ -18,7 +18,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'case-snapshot.json');
+const OUT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../java-compat/case-snapshot.json'
+);
 const JAVA = process.env['JAVA'];
 if (!JAVA) {
   console.error('JAVA: the java executable the content service runs on');

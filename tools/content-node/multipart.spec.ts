@@ -7,7 +7,7 @@
 // record-multipart.ts, which also runs the differential fuzz.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { multipartBoundary, readForm, readMultipart } from './multipart.ts';
+import { multipartBoundary, readForm, readMultipart } from '../java-compat/multipart.ts';
 import { type ProbeView, nodeView } from './multipart-java-view.ts';
 
 const recorded = JSON.parse(

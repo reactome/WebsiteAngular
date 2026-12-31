@@ -31,7 +31,6 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumesProblem } from './body.ts';
 import { StoreRefusal, psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
 import {
   TOKEN_APART,
@@ -56,6 +55,7 @@ import { type Holding, endHolds, holdWorkers, until } from './spec-support.ts';
 import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
 import type * as AddressFetch from './user-address-fetch.ts';
 import type * as Store from './custom-interactors-store.ts';
+import { consumesProblem } from '../java-compat/spring-text.ts';
 
 vi.mock('./user-address-fetch.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof AddressFetch>();

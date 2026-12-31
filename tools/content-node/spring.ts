@@ -7,11 +7,8 @@
  */
 import { randomInt } from 'node:crypto';
 import type { Answer, Request } from './endpoint.ts';
-import { givenParameters, mediaType, mediaTypeText } from './body.ts';
-import type { MediaType } from './body.ts';
 import {
   JavaNumberFormat,
-  caseInsensitive,
   javaParseInt,
   javaParseInteger,
   javaTrimAll,
@@ -20,6 +17,10 @@ import {
 import { javaParseDouble, javaTrim } from '../java-compat/java-strings.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { VIEW } from './domain.ts';
+import { givenParameters, mediaType, mediaTypeText } from '../java-compat/spring-text.ts';
+import type { MediaType } from '../java-compat/spring-text.ts';
+import { type Bound, booleanEditor } from '../java-compat/spring-binding.ts';
+import { parameterMap, servletPairs, servletParameter } from '../java-compat/servlet-parameters.ts';
 
 /**
  * The id as Spring hands it to a controller, from the path segment as it was
@@ -60,55 +61,6 @@ export function rawSegment(request: { originalUrl?: unknown }, index: number): s
       .split('?')[0]
       ?.split('/')[index] ?? ''
   );
-}
-
-/**
- * Spring's second try when its converter refuses a Boolean: CustomBooleanEditor
- * on every value joined by ',', trimmed, compared with equalsIgnoreCase --
- * for which the long s, ſ, is s, so "yeſ" is true. Undefined when that fails
- * too, and the converter's 400 stands. Measured against Java.
- */
-function booleanEditor(values: string[]): boolean | undefined {
-  const text = javaTrim(values.join(','));
-  const is = (words: string[]) => words.some((word) => caseInsensitive(text, word) === 0);
-  if (is(['true', 'on', 'yes', '1'])) return true;
-  if (is(['false', 'off', 'no', '0'])) return false;
-  return undefined;
-}
-
-/**
- * A request parameter as Spring binds it: the value, or the message of the
- * 400 Spring answers when it cannot convert it.
- */
-export type Bound<T, Failed = unknown> =
-  { value: T; error?: undefined } | ({ error: string; value?: undefined } & Failed);
-
-/**
- * A `Boolean` request parameter as Spring converts it (StringToBooleanConverter):
- * the first value decides, trimmed as String.trim trims; empty is absent; true,
- * on, yes and 1 or false, off, no and 0 in any case; anything else gets
- * Spring's second try (booleanEditor), and failing that Java's 400.
- *
- * The 400 names what Spring was given: one value is a String, named as sent;
- * several are a String[], and the message lists all of them joined by ','
- * (untrimmed) even though only the first was read. A refused later value
- * changes nothing -- `true&foo` is true. All measured against Java.
- */
-export function springBoolean(values: string[]): Bound<boolean | undefined> {
-  const [raw] = values;
-  if (raw === undefined) return { value: undefined };
-  const value = javaTrim(raw).toLowerCase();
-  if (value === '') return { value: undefined };
-  if (['true', 'on', 'yes', '1'].includes(value)) return { value: true };
-  if (['false', 'off', 'no', '0'].includes(value)) return { value: false };
-  const edited = booleanEditor(values);
-  if (edited !== undefined) return { value: edited };
-  const type = values.length > 1 ? 'java.lang.String[]' : 'java.lang.String';
-  return {
-    error:
-      `Failed to convert value of type '${type}' to required type 'java.lang.Boolean'; ` +
-      `nested exception is java.lang.IllegalArgumentException: Invalid boolean value [${values.join(',')}]`,
-  };
 }
 
 /**
@@ -155,96 +107,6 @@ export function springInteger(values: string[], name: string): Bound<number> {
       `Failed to convert value of type '${type}' to required type 'java.lang.Integer'; ` +
       `nested exception is java.lang.NumberFormatException: ${retried.failure}`,
   };
-}
-
-/**
- * Every parameter of a query (or a URL-encoded form body) as Tomcat reads
- * them, by name, each name's values in order: the text is split on '&' and
- * each pair at its first '='; a pair with no name is skipped; name and value
- * are percent-decoded, '+' as a space, the bytes read as UTF-8 with U+FFFD
- * for a bad sequence. A pair whose name or value holds a malformed escape
- * (`%zz`, a lone `%`) is dropped whole -- Tomcat logs it and carries on --
- * which URLSearchParams does not do: it keeps the text as it is. One pass,
- * in time linear in the text: read once, every name is to hand.
- */
-export function servletParameters(query: string): Map<string, string[]> {
-  return parameterMap(servletPairs(query));
-}
-
-/** Each parameter servletParameters reads, as a name and a value, in order. */
-function servletPairs(query: string): [string, string][] {
-  const pairs: [string, string][] = [];
-  for (const pair of String(query).split('&')) {
-    if (pair === '') continue;
-    const at = pair.indexOf('=');
-    const key = servletDecode(at === -1 ? pair : pair.slice(0, at));
-    const value = servletDecode(at === -1 ? '' : pair.slice(at + 1));
-    if (key === null || value === null || key === '') continue;
-    pairs.push([key, value]);
-  }
-  return pairs;
-}
-
-/** Parameters by name, each name's values in order. */
-function parameterMap(pairs: [string, string][]): Map<string, string[]> {
-  const found = new Map<string, string[]>();
-  for (const [key, value] of pairs) {
-    const values = found.get(key);
-    if (values) values.push(value);
-    else found.set(key, [value]);
-  }
-  return found;
-}
-
-/** One parameter's values, as servletParameters reads them. */
-export function servletParameter(query: string, name: string): string[] {
-  return servletParameters(query).get(name) ?? [];
-}
-
-/** A hexadecimal digit's value, or -1 (NaN, past the text's end, included). */
-function hexDigit(code: number): number {
-  if (code >= 0x30 && code <= 0x39) return code - 0x30;
-  if (code >= 0x41 && code <= 0x46) return code - 0x37;
-  if (code >= 0x61 && code <= 0x66) return code - 0x57;
-  return -1;
-}
-
-/**
- * Percent-decoding as Tomcat's query parser does it, or null when malformed:
- * into bytes, then read as UTF-8. Any other character goes in as its UTF-8,
- * one UTF-16 unit at a time, so a surrogate -- even one of a pair -- is
- * EF BF BD, as Node's encoder writes a lone one: what this always did.
- */
-function servletDecode(text: string): string | null {
-  // At most three bytes for each unit of the text.
-  const bytes = new Uint8Array(text.length * 3);
-  let size = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code === 0x2b) {
-      bytes[size++] = 0x20;
-    } else if (code === 0x25) {
-      const high = hexDigit(text.charCodeAt(i + 1));
-      const low = hexDigit(text.charCodeAt(i + 2));
-      if (high < 0 || low < 0) return null;
-      bytes[size++] = high * 16 + low;
-      i += 2;
-    } else if (code < 0x80) {
-      bytes[size++] = code;
-    } else if (code < 0x800) {
-      bytes[size++] = 0xc0 | (code >> 6);
-      bytes[size++] = 0x80 | (code & 0x3f);
-    } else if (code >= 0xd800 && code <= 0xdfff) {
-      bytes[size++] = 0xef;
-      bytes[size++] = 0xbf;
-      bytes[size++] = 0xbd;
-    } else {
-      bytes[size++] = 0xe0 | (code >> 12);
-      bytes[size++] = 0x80 | ((code >> 6) & 0x3f);
-      bytes[size++] = 0x80 | (code & 0x3f);
-    }
-  }
-  return javaUtf8(bytes.subarray(0, size));
 }
 
 /**

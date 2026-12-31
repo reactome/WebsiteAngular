@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(HERE, 'tika-magic.json');
+const OUT = path.join(HERE, '../java-compat/tika-magic.json');
 const { JAVA, JAVAC, LIB } = process.env;
 if (!JAVA || !JAVAC || !LIB) {
   console.error('JAVA (a JDK 11 java), JAVAC and LIB (the service WEB-INF/lib) are needed');

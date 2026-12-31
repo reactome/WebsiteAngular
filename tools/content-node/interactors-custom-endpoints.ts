@@ -164,13 +164,7 @@ import {
   nonEmptyJson,
   unexpectedFailure,
 } from './answers.ts';
-import {
-  consumesProblem,
-  plainIds,
-  plainText,
-  plainTextProblem,
-  unreadableCharset,
-} from './body.ts';
+import { plainIds } from './body.ts';
 import { pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal } from './custom-interactors-parse.ts';
 import {
@@ -203,8 +197,8 @@ import { JavaNumberFormat } from './psicquic-clients.ts';
 import { PsicquicFailure, enterLane, javaUrlEncode } from './psicquic-fetch.ts';
 import { MitabError } from './psicquic-mitab.ts';
 import { settings } from './settings.ts';
-import { pathId, rawSegment, requiredString, servletParameters } from './spring.ts';
-import { acceptedUpload } from './tika-sniff.ts';
+import { pathId, rawSegment, requiredString } from './spring.ts';
+import { acceptedUpload } from '../java-compat/tika-sniff.ts';
 import {
   JavaIllegalArgument as AddressIllegalArgument,
   addressToFetch,
@@ -214,6 +208,13 @@ import {
   registration,
 } from './java-url.ts';
 import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-address-fetch.ts';
+import {
+  consumesProblem,
+  plainText,
+  plainTextProblem,
+  unreadableCharset,
+} from '../java-compat/spring-text.ts';
+import { servletParameters } from '../java-compat/servlet-parameters.ts';
 
 /**
  * The statuses node answers where Java answers 500 (declared, answers.ts's

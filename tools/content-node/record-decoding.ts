@@ -41,7 +41,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { javaDecode, plainText } from './body.ts';
 import {
   KINDS,
   type Kind,
@@ -51,11 +50,13 @@ import {
   samplesHash,
   unitBytes,
 } from './multibyte-samples.ts';
+import { javaDecode } from '../java-compat/java-charsets.ts';
+import { plainText } from '../java-compat/spring-text.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'fixtures/java-decoding.json');
 const SHORT = path.join(HERE, 'fixtures/java-decoding-short.jsonl.gz');
-const MULTIBYTE_DATA = path.join(HERE, 'charset-multibyte.json');
+const MULTIBYTE_DATA = path.join(HERE, '../java-compat/charset-multibyte.json');
 const MULTIBYTE_DIFFERENCES = path.join(HERE, 'fixtures/java-multibyte-differences.json.gz');
 const MULTIBYTE_FIXTURE = path.join(HERE, 'fixtures/java-multibyte.json');
 
@@ -377,7 +378,7 @@ const replaced = (units: string) => {
 /** The multi-byte charsets TextDecoder reads as well as the JDK (by a name or alias), and its name. */
 function multibyteCharsets(): { name: string; decoder: string }[] {
   const { charsets } = JSON.parse(
-    readFileSync(path.join(HERE, 'charset-snapshot.json'), 'utf8')
+    readFileSync(path.join(HERE, '../java-compat/charset-snapshot.json'), 'utf8')
   ) as { charsets: { name: string; aliases: string[]; table?: string }[] };
   return charsets.flatMap((charset) => {
     if (charset.table) return [];
@@ -663,7 +664,7 @@ if (mode === 'record') {
 } else if (mode === 'fuzz') {
   const next = random(Number(seedText));
   const { charsets } = JSON.parse(
-    readFileSync(path.join(HERE, 'charset-snapshot.json'), 'utf8')
+    readFileSync(path.join(HERE, '../java-compat/charset-snapshot.json'), 'utf8')
   ) as { charsets: { name: string }[] };
   const names = charsets.map((c) => c.name);
   const favoured = ['UTF-8', 'UTF-16', 'UTF-16BE', 'UTF-16LE', 'x-UTF-16LE-BOM', 'UTF-32'];
