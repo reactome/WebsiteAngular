@@ -927,7 +927,7 @@ answering 501 first.
       role may push to it as to the others. T029b may go in.
       Before T029b: a publish leg for an image whose repository does not exist fails every
       `main` publish, and then the `main`-tag job moves no image's `main`.
-- [ ] T029b [US3] **(main)** After T029a: `publish-images.yml`'s `analysis-node` leg on
+- [x] T029b [US3] **(main)** (#1558) After T029a: `publish-images.yml`'s `analysis-node` leg on
       `main`, conditional on `deploy/analysis-node/Dockerfile` existing at the commit
       tested (`main` has no such file until `v100` is merged). The publish runs `main`'s
       copy of the workflow (`workflow_run`), so until this is merged no `v100` commit gets
@@ -940,6 +940,14 @@ answering 501 first.
     Release100's first, needs the `analysis-node` image of its commit. So T029a and T029b
     are done before `v100` is merged into `main`, or, if Java is chosen (T050), the image
     leaves the lists with the service.
+  - Done in #1558, on `main` (31 Dec 2026). A step after the checkout records whether the
+    Dockerfile is in the commit; the leg's credentials, sign-in and build run only when it
+    is, so on `main` the leg signs in to nothing. The `main`-tag job leaves `analysis-node`
+    out by the same test at the same pinned commit. `tag-release.sh`'s list and `tests.yml`
+    gain `analysis-node` with `v100`'s merge, as `v100` already names it; the spec holds
+    both ways (naming it on `main` fails, leaving it out on the merged tree fails). The
+    main→`v100` merge after it met one conflicting line in `tools/workflows.spec.ts`,
+    resolved to `main`'s (`...['analysis-node'].filter(present)`).
 
 - [x] T030 [US3] (#1549) The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
       `InputFormat` (headers, expression columns, warnings, errors). It follows Java's
@@ -1585,7 +1593,9 @@ decision with its date and reasons.
 
 - [ ] T050a [US4] `deploy/release/deploy-release.sh` and its spec carry the chosen
       service:
-  - its image in the list of published images measured and staged;
+  - its image in the list of published images measured and staged, and in the
+    image-cleanup pattern that removes old images (`deploy-release.sh` ~line 1630 leaves
+    `analysis-node` out, so its old images would pile up; #1558's review);
   - for Node, the flat file as release data beside `analysis-data`, with its key,
     size and checksum from the manifest;
   - the server record's rollback keys for both;

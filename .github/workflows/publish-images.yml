@@ -35,6 +35,17 @@ name: Publish images
 # longer in the repository (force-pushed away), the comparison fails and so
 # does the run: a person decides where `main` goes.
 #
+# analysis-node (spec 040 T029b) is built only from a commit that has its
+# Dockerfile, deploy/analysis-node/Dockerfile: v100's, and main's once v100 is
+# merged into it. This workflow runs main's copy for every branch
+# (workflow_run), so v100's commits get the image only through this leg on
+# main. For a commit without the file every step of that leg after its
+# checkout and that check is skipped: no credential, sign-in or build, and the
+# leg passes. The main-tag job then leaves analysis-node out of the images it
+# confirms and moves. The test is the file at the commit, the same in both
+# jobs, each run at the checkout's root (tools/workflows.spec.ts,
+# deploy/release-server/main-tags.spec.ts).
+#
 # Never java-library or pdf-export: the first was kept off registries while its
 # graph library declared no licence (its libraries are now Apache-2.0 releases;
 # publishing it would be a decision of its own), and publishing the second is
@@ -114,7 +125,27 @@ jobs:
           # The commit that was tested, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      # Whether the commit has this leg's Dockerfile. Only analysis-node's leg
+      # is held to it (spec 040 T029b): until v100 is merged, main's commits
+      # have none, and its leg ends here, passing, before any credential,
+      # sign-in or build, so nothing in it can fail the job and hold back the
+      # main tags. Every other leg goes on whatever this finds, and a missing
+      # Dockerfile fails its build.
+      - name: Is its Dockerfile in the commit
+        id: dockerfile
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          set -euo pipefail
+          if [ -f "$DOCKERFILE" ]; then
+            echo present=true >> "$GITHUB_OUTPUT"
+          else
+            echo "the commit has no $DOCKERFILE"
+            echo present=false >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure AWS credentials
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.REGISTRY_ROLE }}
@@ -123,6 +154,7 @@ jobs:
           aws-region: us-east-1
 
       - name: Sign in to the registry
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         env:
           REGISTRY: ${{ vars.REGISTRY }}
         run: |
@@ -135,6 +167,7 @@ jobs:
       # failed leg, never rebuilds an image under a commit's tag a server may
       # have pinned (a rebuild is never byte-identical).
       - name: Build and push, tagged with the commit
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         env:
           REGISTRY: ${{ vars.REGISTRY }}
           SHA: ${{ github.event.workflow_run.head_sha }}
@@ -185,6 +218,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The commit that was tested, for whether it has analysis-node's
+      # Dockerfile: the move step's list follows the publish job's condition.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
@@ -221,6 +260,17 @@ jobs:
           set -euo pipefail
           images=(site content-node render analysis-gateway analysis-node mcp
             nginx-dev nginx-release nginx-production nginx-candidate)
+          # analysis-node only for a commit that has its Dockerfile, as the
+          # publish job built it (spec 040 T029b). Without it no image of this
+          # commit was built, so analysis-node is neither confirmed nor moved.
+          if [ ! -f deploy/analysis-node/Dockerfile ]; then
+            echo "analysis-node: $SHA has no deploy/analysis-node/Dockerfile: left out"
+            kept=()
+            for name in "${images[@]}"; do
+              if [ "$name" != analysis-node ]; then kept+=("$name"); fi
+            done
+            images=("${kept[@]}")
+          fi
           # 0: the tag is there; 1: the registry says it is not. Only that
           # answer means absent: the CLI exits 254 for any error the service
           # returns and names it in its message. Any other failure stops here,
