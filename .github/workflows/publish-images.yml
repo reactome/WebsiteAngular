@@ -39,10 +39,11 @@ name: Publish images
 # Dockerfile, deploy/analysis-node/Dockerfile: v100's, and main's once v100 is
 # merged into it. This workflow runs main's copy for every branch
 # (workflow_run), so v100's commits get the image only through this leg on
-# main. For a commit without the file the leg stops before the registry is
-# asked anything, and passes; the main-tag job then leaves analysis-node out of
-# the images it confirms and moves. The test is the file at the commit, the
-# same in both jobs (tools/workflows.spec.ts,
+# main. For a commit without the file every step of that leg after its
+# checkout and that check is skipped: no credential, sign-in or build, and the
+# leg passes. The main-tag job then leaves analysis-node out of the images it
+# confirms and moves. The test is the file at the commit, the same in both
+# jobs, each run at the checkout's root (tools/workflows.spec.ts,
 # deploy/release-server/main-tags.spec.ts).
 #
 # Never java-library or pdf-export: the first was kept off registries while its
@@ -124,7 +125,27 @@ jobs:
           # The commit that was tested, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      # Whether the commit has this leg's Dockerfile. Only analysis-node's leg
+      # is held to it (spec 040 T029b): until v100 is merged, main's commits
+      # have none, and its leg ends here, passing, before any credential,
+      # sign-in or build, so nothing in it can fail the job and hold back the
+      # main tags. Every other leg goes on whatever this finds, and a missing
+      # Dockerfile fails its build.
+      - name: Is its Dockerfile in the commit
+        id: dockerfile
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          set -euo pipefail
+          if [ -f "$DOCKERFILE" ]; then
+            echo present=true >> "$GITHUB_OUTPUT"
+          else
+            echo "the commit has no $DOCKERFILE"
+            echo present=false >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure AWS credentials
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.REGISTRY_ROLE }}
@@ -133,6 +154,7 @@ jobs:
           aws-region: us-east-1
 
       - name: Sign in to the registry
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         env:
           REGISTRY: ${{ vars.REGISTRY }}
         run: |
@@ -145,6 +167,7 @@ jobs:
       # failed leg, never rebuilds an image under a commit's tag a server may
       # have pinned (a rebuild is never byte-identical).
       - name: Build and push, tagged with the commit
+        if: matrix.name != 'analysis-node' || steps.dockerfile.outputs.present == 'true'
         env:
           REGISTRY: ${{ vars.REGISTRY }}
           SHA: ${{ github.event.workflow_run.head_sha }}
@@ -154,13 +177,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id: $SHA" >&2; exit 1; }
-          # analysis-node only from a commit that has its Dockerfile (spec 040
-          # T029b): until v100 is merged, main's commits have none, and the
-          # leg ends here, passing. Every other leg is built whatever it finds.
-          if [ "$NAME" = analysis-node ] && [ ! -f "$DOCKERFILE" ]; then
-            echo "$NAME: $SHA has no $DOCKERFILE: nothing to build"
-            exit 0
-          fi
           args=()
           for arg in $BUILD_ARGS; do args+=(--build-arg "$arg"); done
           image="$REGISTRY/$NAME:$SHA"
