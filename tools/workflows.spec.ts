@@ -261,6 +261,16 @@ function filter(pattern: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
+// analysis-node's Dockerfile (spec 040 T029b), on v100 alone until v100 is
+// merged into main. publish-images.yml runs main's copy for v100's commits too,
+// so its leg is on main already, built only from a commit that has the file.
+// Tests and tag-release.yml run their own branch's copy and gain the image with
+// the file, at the merge: here they must name it exactly when the file is in
+// this checkout.
+const ANALYSIS_NODE = 'deploy/analysis-node/Dockerfile';
+/** Whether a commit like this checkout has the image: analysis-node only with its file. */
+const present = (image: string) => image !== 'analysis-node' || existsSync(ANALYSIS_NODE);
+
 describe('publish-images.yml', () => {
   const text = readFileSync(path.join(DIR, 'publish-images.yml'), 'utf8');
   const read = workflow('publish-images.yml');
@@ -560,6 +570,108 @@ describe('publish-images.yml', () => {
 
   // `main` moves for exactly the images the matrix builds, whatever order a
   // leg's keys are written in.
+  describe('analysis-node, built only from a commit that has its Dockerfile', () => {
+    it('is a leg, named as on v100', () => {
+      expect(legs).toContainEqual({ name: 'analysis-node', dockerfile: ANALYSIS_NODE });
+    });
+
+    // The publish step's own script, against stand-ins for aws and docker that
+    // log what they are asked, in a folder standing for the commit's checkout.
+    // describe-images answers "not found", so a run goes on to the build.
+    const AWS = `#!/usr/bin/env bash
+echo "aws $*" >> "$STUB_LOG"
+echo "An error occurred (ImageNotFoundException) when calling the DescribeImages operation: none" >&2
+exit 254
+`;
+    // docker build fails on a Dockerfile that is not there, as docker does.
+    const DOCKER = `#!/usr/bin/env bash
+echo "docker $*" >> "$STUB_LOG"
+if [ "$1" = build ] && [ ! -f "$3" ]; then exit 1; fi
+`;
+    let root = '';
+    beforeEach(() => {
+      root = mkdtempSync(path.join(tmpdir(), 'publish-leg-'));
+      mkdirSync(path.join(root, 'bin'));
+      mkdirSync(path.join(root, 'commit'));
+      writeFileSync(path.join(root, 'bin', 'aws'), AWS, { mode: 0o755 });
+      writeFileSync(path.join(root, 'bin', 'docker'), DOCKER, { mode: 0o755 });
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+    /** The leg `name` run for a commit with or without its Dockerfile. */
+    function publishing(name: string, dockerfile: string, has: boolean) {
+      const commit = path.join(root, 'commit');
+      if (has) {
+        mkdirSync(path.join(commit, path.dirname(dockerfile)), { recursive: true });
+        writeFileSync(path.join(commit, dockerfile), 'FROM scratch\n');
+      }
+      const done = spawnSync('bash', ['-c', textOf(build['run'])], {
+        cwd: commit,
+        encoding: 'utf8',
+        env: {
+          PATH: `${path.join(root, 'bin')}:${process.env['PATH'] ?? ''}`,
+          STUB_LOG: path.join(root, 'log'),
+          REGISTRY: 'registry.test/reactome',
+          SHA: 'c'.repeat(40),
+          NAME: name,
+          DOCKERFILE: dockerfile,
+          BUILD_ARGS: '',
+        },
+      });
+      const log = path.join(root, 'log');
+      const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+      return { status: done.status, output: done.stdout + done.stderr, calls };
+    }
+
+    it('builds and pushes it from a commit that has the file', () => {
+      const { status, output, calls } = publishing('analysis-node', ANALYSIS_NODE, true);
+      expect(output).not.toMatch(/nothing to build/);
+      expect(status).toBe(0);
+      expect(calls.map((call) => call.split(' ').slice(0, 3).join(' '))).toEqual([
+        'aws ecr-public describe-images',
+        'docker build -f',
+        'docker push registry.test/reactome/analysis-node:' + 'c'.repeat(40),
+      ]);
+    });
+
+    it('stops before the registry is asked anything for a commit without it, and passes', () => {
+      const { status, output, calls } = publishing('analysis-node', ANALYSIS_NODE, false);
+      expect(status).toBe(0);
+      expect(output).toContain(`analysis-node: ${'c'.repeat(40)} has no ${ANALYSIS_NODE}`);
+      expect(calls).toEqual([]);
+    });
+
+    // A missing Dockerfile anywhere else is a broken commit, and fails its leg.
+    it('holds no other leg to it', () => {
+      const { status, calls } = publishing(
+        'analysis-gateway',
+        'deploy/analysis-gateway/Dockerfile',
+        false
+      );
+      expect(status).toBe(1);
+      expect(calls.map((call) => call.split(' ').slice(0, 2).join(' '))).toEqual([
+        'aws ecr-public',
+        'docker build',
+      ]);
+    });
+
+    // The main-tag job reads the same file at the same commit: its checkout,
+    // before the move, and the move's list less analysis-node without the file
+    // (run in deploy/release-server/main-tags.spec.ts).
+    it('is left out of the main tags by the same test, at the same commit', () => {
+      const steps = stepsOf(mainTag);
+      const checkout = steps.find((step) => textOf(step['uses']).startsWith('actions/checkout@'));
+      expect(mappingOf(checkout?.['with'])).toEqual({
+        ref: '${{ github.event.workflow_run.head_sha }}',
+      });
+      expect(steps.indexOf(checkout ?? {})).toBeGreaterThan(-1);
+      expect(steps.indexOf(checkout ?? {})).toBeLessThan(steps.indexOf(move));
+      expect(moveScript).toContain(`if [ ! -f ${ANALYSIS_NODE} ]; then`);
+      expect(moveScript.indexOf(`if [ ! -f ${ANALYSIS_NODE} ]; then`)).toBeLessThan(
+        moveScript.indexOf('check_forward "$name"')
+      );
+    });
+  });
+
   it('moves main for exactly the images it published', () => {
     const built = legs.map((leg) => textOf(leg['name']));
     const moved = /images=\(([^)]*)\)/.exec(moveScript)?.[1]?.split(/\s+/).filter(Boolean);
@@ -609,9 +721,12 @@ describe('Tests builds what publish-images.yml publishes', () => {
       'content-node',
       'render',
       'analysis-gateway',
+      ...['analysis-node'].filter(present),
       'mcp',
     ]);
-    const others = published.filter((leg) => leg !== site && !nginx.includes(leg));
+    const others = published.filter(
+      (leg) => leg !== site && !nginx.includes(leg) && present(leg.name)
+    );
     expect(tested).toEqual(others);
   });
 
@@ -789,10 +904,15 @@ describe('tag-release.yml', () => {
     expect(steps.indexOf(checkout ?? {})).toBeGreaterThan(0);
   });
 
-  // publish-images.yml's list, so a release is every image a server pulls.
+  // publish-images.yml's list, so a release is every image a server pulls:
+  // analysis-node from the commit that brings its Dockerfile, v100's merge
+  // (ANALYSIS_NODE above). Until then no commit on main has the image, and a
+  // tag made from main must not ask for it.
   it('tags exactly the images publish-images.yml publishes', () => {
     expect(publishLegs).toContain('site');
-    expect(textOf(mappingOf(tagging['env'])['IMAGES']).split(' ')).toEqual(publishLegs);
+    expect(textOf(mappingOf(tagging['env'])['IMAGES']).split(' ')).toEqual(
+      publishLegs.filter(present)
+    );
     expect(mappingOf(tagging['env'])['COMMIT']).toBe('${{ inputs.commit }}');
     expect(mappingOf(tagging['env'])['RELEASE']).toBe('${{ inputs.release }}');
     expect(textOf(tagging['run'])).toBe('set -euo pipefail\nbash .github/scripts/tag-release.sh\n');

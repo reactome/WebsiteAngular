@@ -12,7 +12,7 @@
 // falls back to this file's defaults; and every deployment's nginx is
 // published.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type Document, isMap, isScalar, parse, parseDocument } from 'yaml';
@@ -34,23 +34,33 @@ interface Published {
   args: Map<string, string>;
 }
 
-/** What the workflow publishes, leg by leg. */
+/**
+ * What the workflow publishes for a commit like this checkout, leg by leg.
+ * analysis-node's leg builds only from a commit that has its Dockerfile (spec
+ * 040 T029b), v100's until v100 is merged; without the file, as on main until
+ * then, the image is published for no commit here, and compose need not name it.
+ */
 function published(workflow: Mapping): Published[] {
   const publish = mappingOf(mappingOf(workflow['jobs'])['publish']);
   const legs = listOf(mappingOf(mappingOf(publish['strategy'])['matrix'])['include']);
-  return legs.map(mappingOf).map((leg) => ({
-    name: textOf(leg['name']),
-    dockerfile: posix.normalize(textOf(leg['dockerfile'])),
-    args: new Map(
-      textOf(leg['build-args'])
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((arg): [string, string] => {
-          const at = arg.indexOf('=');
-          return [arg.slice(0, at), arg.slice(at + 1)];
-        })
-    ),
-  }));
+  const built = (leg: Mapping) =>
+    textOf(leg['name']) !== 'analysis-node' || existsSync(join(ROOT, textOf(leg['dockerfile'])));
+  return legs
+    .map(mappingOf)
+    .filter(built)
+    .map((leg) => ({
+      name: textOf(leg['name']),
+      dockerfile: posix.normalize(textOf(leg['dockerfile'])),
+      args: new Map(
+        textOf(leg['build-args'])
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((arg): [string, string] => {
+            const at = arg.indexOf('=');
+            return [arg.slice(0, at), arg.slice(at + 1)];
+          })
+      ),
+    }));
 }
 
 /** A compose service's Dockerfile, from the repository's root. */
