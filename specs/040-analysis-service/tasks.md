@@ -1355,7 +1355,7 @@ answering 501 first.
     (23,760 pathways, 122,812 entities, 15,000 reactions), one thread, median of 7: 330
     identifiers 13 ms, 2,200 identifiers 61 ms, 6,374 identifiers 152 ms. Release 99's own
     numbers are T046's.
-- [x] T032a [US3] **(main)** (#1562, #1565) One upload reader for both services:
+- [x] T032a [US3] **(main)** (#1562, #1565, #1566) One upload reader for both services:
       content-node's `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
       from their sources) and `tika-sniff.ts` (Tika 2.0.0's DefaultDetector, with its
       `tika-magic.json`), and what they import from content-node's `body.ts` and
@@ -1428,11 +1428,14 @@ answering 501 first.
     `charset=ISO-8859-1;Charset=UTF-8`, and the binary upload (200 there). The charset
     row in `documentation/declared-differences.md` narrows to content-node's multi-byte
     rule; a new row declares an upload whose reading throws (Java's 500) as Spring's 400.
-  - **Owed on `main`:** java-compat's `readForm` takes the fields to decode and gives
-    them as `fields: Map` (in place of `names`), and a node refusal of a charset carries
-    the form as far as it was read (so a missing `file` is Spring's 400 first, #1565's
-    review). The same change, with content-node's caller edits, is owed on `main` so the
-    next main→`v100` sync merges cleanly (its PR number goes in at that sync).
+  - **On `main` too, by #1566:** java-compat's `readForm` takes the fields to decode and
+    gives them as `fields: Map` (in place of `names`), and a node refusal of a charset
+    carries the form the walk found (so a missing `file` is Spring's 400 first, #1565's
+    review), with content-node's caller edits. #1566's review added `readForm`'s own
+    cases to `multipart.spec.ts` (a field not asked for is neither read nor refused; the
+    refusal comes with the form and its file; each field in its part's charset) and says
+    that under `unreadable` only `file` is to be trusted. Merged into `v100` with
+    `main`'s side of both files.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
