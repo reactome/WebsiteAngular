@@ -16252,6 +16252,1824 @@
       }
     },
     {
+      "case": "loop-skipped-count",
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": true, \"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": \"synthetic\", \"gsaMethod\": \"PADOG\"}, \"expressionSummary\": {\"columnNames\": [\"a\", \"b\"], \"min\": -3.0, \"max\": 3.0}, \"pathways\": [{\"stId\": \"R-HSA-100\", \"dbId\": 100, \"name\": \"Pathway 100\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": true, \"data\": {\"entities\": [{\"id\": \"P1\", \"exp\": [1.5, -0.5], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P1\"}]}, {\"id\": \"P2\", \"exp\": [0.25, 2.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P2\"}]}, {\"id\": \"P1\", \"exp\": [3.0, 3.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P1\"}]}, {\"id\": \"C1\", \"exp\": [-1.0, 0.5], \"mapsTo\": [{\"resource\": \"chebi\", \"id\": \"15377\"}]}, {\"id\": \"P3\", \"exp\": [0.1, 0.2], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P3-1\"}]}, {\"id\": \"P4\", \"exp\": [0.3, 0.4], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P3-1\"}]}], \"interactors\": [{\"id\": \"Q9\", \"exp\": [2.5, -2.5], \"mapsTo\": [{\"id\": \"Q9-2\", \"interactsWith\": [{\"resource\": \"UNIPROT\", \"id\": \"P1\"}, {\"resource\": \"UNIPROT\", \"id\": \"P2\"}]}]}, {\"id\": \"Q8\", \"exp\": [0.0, -0.0], \"mapsTo\": [{\"id\": \"Q8\", \"interactsWith\": [{\"resource\": \"UNIPROT\", \"id\": \"P1\"}]}]}], \"reactions\": [{\"resources\": [\"UNIPROT\", \"CHEBI\"], \"dbId\": 1001, \"stId\": \"R-HSA-1001\"}, {\"resources\": [\"UNIPROT\"], \"dbId\": 1002, \"stId\": \"R-HSA-1002\"}, {\"resources\": [\"chebi\"], \"dbId\": 1001, \"stId\": \"R-HSA-1001.2\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.001, \"entitiesPValue\": 0.001, \"entitiesFDR\": 0.002, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0004, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.003, \"exp\": [1.25, 0.375]}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.002, \"entitiesPValue\": 0.002, \"entitiesFDR\": 0.004, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0008, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.006, \"exp\": [1.0, 0.5]}, {\"resource\": \"chebi\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.003, \"entitiesPValue\": 0.003, \"entitiesFDR\": 0.006, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0012000000000000001, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.009000000000000001, \"exp\": [-1.0, 0.5]}]}}, {\"stId\": \"R-MMU-200\", \"dbId\": 200, \"name\": \"Pathway 200\", \"species\": {\"speciesID\": 48892, \"taxID\": \"10090\", \"name\": \"Mus musculus\"}, \"llp\": false, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P2\", \"exp\": [0.25, 2.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P2\"}]}, {\"id\": \"P5\", \"exp\": [-3.0, 3.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P5\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 2000, \"stId\": \"R-HSA-2000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.004, \"entitiesPValue\": 0.004, \"entitiesFDR\": 0.008, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0016, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.012, \"exp\": [-1.375, 2.5]}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.005, \"entitiesPValue\": 0.005, \"entitiesFDR\": 0.01, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.015, \"exp\": [-1.375, 2.5]}]}}, {\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"Pathway three\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"L1\", \"exp\": [1.0, 0.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"L1\"}]}, {\"id\": \"L2\", \"exp\": [null, 1.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"L2\"}]}, {\"id\": \"L3\", \"exp\": [1.0, 2.0, 3.0], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"L3\"}]}, {\"id\": \"L4\", \"exp\": [1.0, null], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"L4\"}]}, {\"id\": \"L5\", \"exp\": [null, null], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"L5\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": [1.0, 1.0]}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": [1.0, 1.0]}]}}, {\"stId\": \"R-HSA-400\", \"dbId\": 400, \"name\": \"Pathway 400\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Human, renamed\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"C2\", \"exp\": [0.5, 0.5], \"mapsTo\": [{\"resource\": \"ChEBI\", \"id\": \"16236\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"CHEBI\"], \"dbId\": 4001, \"stId\": \"R-HSA-4001\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.007, \"entitiesPValue\": 0.007, \"entitiesFDR\": 0.014, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0028, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.021, \"exp\": [0.5, 0.5]}, {\"resource\": \"CHEBI\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.007, \"entitiesPValue\": 0.007, \"entitiesFDR\": 0.014, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0028, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.021, \"exp\": [0.5, 0.5]}]}}], \"notFound\": [{\"id\": \"Z1\", \"exp\": [0.5, 0.5]}, {\"id\": \"Z2\", \"exp\": [1.0, 1.0]}, {\"id\": \"Z1\", \"exp\": [2.0, 2.0]}], \"warnings\": [\"one\", \"two\"]}",
+      "messages": [],
+      "answers": {
+        "summary": {
+          "token": "TOKEN",
+          "projection": true,
+          "interactors": true,
+          "type": "GSA_REGULATION",
+          "sampleName": "synthetic",
+          "text": false,
+          "includeDisease": true,
+          "gsaToken": "synthetic",
+          "gsaMethod": "PADOG"
+        },
+        "r21": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": true,
+            "type": "GSA_REGULATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true,
+            "gsaToken": "synthetic",
+            "gsaMethod": "PADOG"
+          },
+          "expression": {
+            "columnNames": ["a", "b"],
+            "min": -3.0,
+            "max": 3.0
+          },
+          "identifiersNotFound": 2,
+          "pathwaysFound": 4,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0002,
+                "curatedTotal": 10,
+                "curatedFound": 5,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": [1.0, 1.0]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "name": "Pathway 100",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 6,
+                "ratio": 0.0004,
+                "curatedTotal": 10,
+                "curatedFound": 4,
+                "interactorsTotal": 4,
+                "interactorsFound": 2,
+                "pValue": 0.001,
+                "fdr": 0.002,
+                "exp": [1.25, 0.375]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 2,
+                "ratio": 0.003
+              },
+              "inDisease": true
+            },
+            {
+              "stId": "R-MMU-200",
+              "dbId": 200,
+              "name": "Pathway 200",
+              "species": {
+                "dbId": 48892,
+                "taxId": "10090",
+                "name": "Mus musculus"
+              },
+              "llp": false,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 2,
+                "ratio": 0.0016,
+                "curatedTotal": 10,
+                "curatedFound": 2,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.004,
+                "fdr": 0.008,
+                "exp": [-1.375, 2.5]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.012
+              },
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-400",
+              "dbId": 400,
+              "name": "Pathway 400",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 1,
+                "ratio": 0.0028,
+                "curatedTotal": 10,
+                "curatedFound": 1,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.007,
+                "fdr": 0.014,
+                "exp": [0.5, 0.5]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.021
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 4,
+              "filtered": 4
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "resource": "chebi",
+              "pathways": 1,
+              "filtered": 0
+            },
+            {
+              "resource": "ChEBI",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["one", "two"]
+        },
+        "r21-importable": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": true,
+            "type": "GSA_REGULATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true,
+            "gsaToken": "synthetic",
+            "gsaMethod": "PADOG"
+          },
+          "expression": {
+            "columnNames": ["a", "b"],
+            "min": -3.0,
+            "max": 3.0
+          },
+          "identifiersNotFound": 2,
+          "pathwaysFound": 4,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0002,
+                "curatedTotal": 10,
+                "curatedFound": 5,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": [1.0, 1.0]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "name": "Pathway 100",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 6,
+                "ratio": 0.0004,
+                "curatedTotal": 10,
+                "curatedFound": 4,
+                "interactorsTotal": 4,
+                "interactorsFound": 2,
+                "pValue": 0.001,
+                "fdr": 0.002,
+                "exp": [1.25, 0.375]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 2,
+                "ratio": 0.003
+              },
+              "inDisease": true
+            },
+            {
+              "stId": "R-MMU-200",
+              "dbId": 200,
+              "name": "Pathway 200",
+              "species": {
+                "dbId": 48892,
+                "taxId": "10090",
+                "name": "Mus musculus"
+              },
+              "llp": false,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 2,
+                "ratio": 0.0016,
+                "curatedTotal": 10,
+                "curatedFound": 2,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.004,
+                "fdr": 0.008,
+                "exp": [-1.375, 2.5]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.012
+              },
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-400",
+              "dbId": 400,
+              "name": "Pathway 400",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 1,
+                "ratio": 0.0028,
+                "curatedTotal": 10,
+                "curatedFound": 1,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.007,
+                "fdr": 0.014,
+                "exp": [0.5, 0.5]
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.021
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 4,
+              "filtered": 4
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "resource": "chebi",
+              "pathways": 1,
+              "filtered": 0
+            },
+            {
+              "resource": "ChEBI",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["one", "two"]
+        },
+        "r21-UNIPROT": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": true,
+            "type": "GSA_REGULATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true,
+            "gsaToken": "synthetic",
+            "gsaMethod": "PADOG"
+          },
+          "expression": {
+            "columnNames": ["a", "b"],
+            "min": -3.0,
+            "max": 3.0
+          },
+          "identifiersNotFound": 2,
+          "pathwaysFound": 3,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0002,
+                "curatedTotal": 10,
+                "curatedFound": 5,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": [1.0, 1.0]
+              },
+              "reactions": {
+                "resource": "UNIPROT",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "name": "Pathway 100",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0008,
+                "curatedTotal": 10,
+                "curatedFound": 3,
+                "interactorsTotal": 4,
+                "interactorsFound": 2,
+                "pValue": 0.002,
+                "fdr": 0.004,
+                "exp": [1.0, 0.5]
+              },
+              "reactions": {
+                "resource": "UNIPROT",
+                "total": 5,
+                "found": 2,
+                "ratio": 0.006
+              },
+              "inDisease": true
+            },
+            {
+              "stId": "R-MMU-200",
+              "dbId": 200,
+              "name": "Pathway 200",
+              "species": {
+                "dbId": 48892,
+                "taxId": "10090",
+                "name": "Mus musculus"
+              },
+              "llp": false,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 14,
+                "found": 2,
+                "ratio": 0.002,
+                "curatedTotal": 10,
+                "curatedFound": 2,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.005,
+                "fdr": 0.01,
+                "exp": [-1.375, 2.5]
+              },
+              "reactions": {
+                "resource": "UNIPROT",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 4,
+              "filtered": 3
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "resource": "chebi",
+              "pathways": 1,
+              "filtered": 0
+            },
+            {
+              "resource": "ChEBI",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 3,
+              "filtered": 2
+            },
+            {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["one", "two"]
+        },
+        "r22-UNIPROT": {
+          "type": "GSA_REGULATION",
+          "expressionSummary": {
+            "columnNames": ["a", "b"],
+            "min": 0.5,
+            "max": 1.0
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0002,
+                "curatedTotal": 10,
+                "curatedFound": 5,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": [1.0, 1.0]
+              },
+              "disease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0008,
+                "curatedTotal": 10,
+                "curatedFound": 3,
+                "interactorsTotal": 4,
+                "interactorsFound": 2,
+                "pValue": 0.002,
+                "fdr": 0.004,
+                "exp": [1.0, 0.5]
+              },
+              "disease": true
+            }
+          ]
+        },
+        "r21-uniprotkb": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": true,
+            "type": "GSA_REGULATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true,
+            "gsaToken": "synthetic",
+            "gsaMethod": "PADOG"
+          },
+          "expression": {
+            "columnNames": ["a", "b"],
+            "min": -3.0,
+            "max": 3.0
+          },
+          "identifiersNotFound": 2,
+          "pathwaysFound": 4,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "name": "Pathway 100",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "inDisease": true
+            },
+            {
+              "stId": "R-MMU-200",
+              "dbId": 200,
+              "name": "Pathway 200",
+              "species": {
+                "dbId": 48892,
+                "taxId": "10090",
+                "name": "Mus musculus"
+              },
+              "llp": false,
+              "inDisease": false
+            },
+            {
+              "stId": "R-HSA-400",
+              "dbId": 400,
+              "name": "Pathway 400",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 4,
+              "filtered": 4
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "resource": "chebi",
+              "pathways": 1,
+              "filtered": 0
+            },
+            {
+              "resource": "ChEBI",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 3,
+              "filtered": 3
+            },
+            {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["one", "two"]
+        },
+        "r22-uniprotkb": {
+          "type": "GSA_REGULATION",
+          "expressionSummary": {
+            "columnNames": ["a", "b"],
+            "min": 0.5,
+            "max": 1.0
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "disease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "disease": true
+            },
+            {
+              "stId": "R-HSA-400",
+              "dbId": 400,
+              "disease": false
+            }
+          ]
+        },
+        "r22": {
+          "type": "GSA_REGULATION",
+          "expressionSummary": {
+            "columnNames": ["a", "b"],
+            "min": 0.375,
+            "max": 1.25
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 5,
+                "ratio": 0.0002,
+                "curatedTotal": 10,
+                "curatedFound": 5,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": [1.0, 1.0]
+              },
+              "disease": false
+            },
+            {
+              "stId": "R-HSA-100",
+              "dbId": 100,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 6,
+                "ratio": 0.0004,
+                "curatedTotal": 10,
+                "curatedFound": 4,
+                "interactorsTotal": 4,
+                "interactorsFound": 2,
+                "pValue": 0.001,
+                "fdr": 0.002,
+                "exp": [1.25, 0.375]
+              },
+              "disease": true
+            },
+            {
+              "stId": "R-HSA-400",
+              "dbId": 400,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 14,
+                "found": 1,
+                "ratio": 0.0028,
+                "curatedTotal": 10,
+                "curatedFound": 1,
+                "interactorsTotal": 4,
+                "interactorsFound": 0,
+                "pValue": 0.007,
+                "fdr": 0.014,
+                "exp": [0.5, 0.5]
+              },
+              "disease": false
+            }
+          ]
+        },
+        "r24": [
+          {
+            "resource": "TOTAL",
+            "pathways": 4,
+            "filtered": 4
+          },
+          {
+            "resource": "UNIPROT",
+            "pathways": 3,
+            "filtered": 3
+          },
+          {
+            "resource": "chebi",
+            "pathways": 1,
+            "filtered": 1
+          },
+          {
+            "resource": "ChEBI",
+            "pathways": 1,
+            "filtered": 1
+          }
+        ],
+        "r25": [
+          {
+            "id": "Z1",
+            "exp": [0.5, 0.5]
+          },
+          {
+            "id": "Z2",
+            "exp": [1.0, 1.0]
+          }
+        ],
+        "r27": [
+          {
+            "key": 0,
+            "value": 4
+          }
+        ],
+        "r23": [
+          {
+            "stId": "R-HSA-100",
+            "dbId": 100,
+            "name": "Pathway 100",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 14,
+              "found": 6,
+              "ratio": 0.0004,
+              "curatedTotal": 10,
+              "curatedFound": 4,
+              "interactorsTotal": 4,
+              "interactorsFound": 2,
+              "pValue": 0.001,
+              "fdr": 0.002,
+              "exp": [1.25, 0.375]
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 2,
+              "ratio": 0.003
+            },
+            "inDisease": true
+          },
+          {
+            "stId": "R-MMU-200",
+            "dbId": 200,
+            "name": "Pathway 200",
+            "species": {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus"
+            },
+            "llp": false,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 14,
+              "found": 2,
+              "ratio": 0.0016,
+              "curatedTotal": 10,
+              "curatedFound": 2,
+              "interactorsTotal": 4,
+              "interactorsFound": 0,
+              "pValue": 0.004,
+              "fdr": 0.008,
+              "exp": [-1.375, 2.5]
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.012
+            },
+            "inDisease": false
+          },
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "Pathway three",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 14,
+              "found": 5,
+              "ratio": 0.0002,
+              "curatedTotal": 10,
+              "curatedFound": 5,
+              "interactorsTotal": 4,
+              "interactorsFound": 0,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": [1.0, 1.0]
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          },
+          {
+            "stId": "R-HSA-400",
+            "dbId": 400,
+            "name": "Pathway 400",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 14,
+              "found": 1,
+              "ratio": 0.0028,
+              "curatedTotal": 10,
+              "curatedFound": 1,
+              "interactorsTotal": 4,
+              "interactorsFound": 0,
+              "pValue": 0.007,
+              "fdr": 0.014,
+              "exp": [0.5, 0.5]
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.021
+            },
+            "inDisease": false
+          }
+        ],
+        "r28": [
+          {
+            "pathway": "R-HSA-100",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P1",
+                "exp": [1.5, -0.5],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P1"]
+                  }
+                ]
+              },
+              {
+                "id": "P4",
+                "exp": [0.3, 0.4],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              },
+              {
+                "id": "C1",
+                "exp": [-1.0, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["15377"]
+                  }
+                ]
+              },
+              {
+                "id": "P3",
+                "exp": [0.1, 0.2],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [
+              {
+                "id": "Q8",
+                "exp": [0.0, -0.0],
+                "mapsTo": ["Q8"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1"]
+                }
+              },
+              {
+                "id": "Q9",
+                "exp": [2.5, -2.5],
+                "mapsTo": ["Q9-2"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1", "P2"]
+                }
+              }
+            ],
+            "resources": ["UNIPROT", "CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 5,
+            "foundInteractors": 2
+          },
+          {
+            "pathway": "R-MMU-200",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P5",
+                "exp": [-3.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P5"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 2,
+            "foundInteractors": 0
+          },
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "L4",
+                "exp": [1.0, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L4"]
+                  }
+                ]
+              },
+              {
+                "id": "L3",
+                "exp": [1.0, 2.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L3"]
+                  }
+                ]
+              },
+              {
+                "id": "L5",
+                "exp": [null, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L5"]
+                  }
+                ]
+              },
+              {
+                "id": "L2",
+                "exp": [null, 1.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L2"]
+                  }
+                ]
+              },
+              {
+                "id": "L1",
+                "exp": [1.0, 0.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 5,
+            "foundInteractors": 0
+          },
+          {
+            "pathway": "R-HSA-400",
+            "entities": [
+              {
+                "id": "C2",
+                "exp": [0.5, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["16236"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        ],
+        "r33": [2000, 4001, 3000, 1001, 1002],
+        "r23-UNIPROT": [
+          {
+            "stId": "R-HSA-100",
+            "dbId": 100,
+            "name": "Pathway 100",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "UNIPROT",
+              "total": 14,
+              "found": 5,
+              "ratio": 0.0008,
+              "curatedTotal": 10,
+              "curatedFound": 3,
+              "interactorsTotal": 4,
+              "interactorsFound": 2,
+              "pValue": 0.002,
+              "fdr": 0.004,
+              "exp": [1.0, 0.5]
+            },
+            "reactions": {
+              "resource": "UNIPROT",
+              "total": 5,
+              "found": 2,
+              "ratio": 0.006
+            },
+            "inDisease": true
+          },
+          {
+            "stId": "R-MMU-200",
+            "dbId": 200,
+            "name": "Pathway 200",
+            "species": {
+              "dbId": 48892,
+              "taxId": "10090",
+              "name": "Mus musculus"
+            },
+            "llp": false,
+            "entities": {
+              "resource": "UNIPROT",
+              "total": 14,
+              "found": 2,
+              "ratio": 0.002,
+              "curatedTotal": 10,
+              "curatedFound": 2,
+              "interactorsTotal": 4,
+              "interactorsFound": 0,
+              "pValue": 0.005,
+              "fdr": 0.01,
+              "exp": [-1.375, 2.5]
+            },
+            "reactions": {
+              "resource": "UNIPROT",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.015
+            },
+            "inDisease": false
+          },
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "Pathway three",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "UNIPROT",
+              "total": 14,
+              "found": 5,
+              "ratio": 0.0002,
+              "curatedTotal": 10,
+              "curatedFound": 5,
+              "interactorsTotal": 4,
+              "interactorsFound": 0,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": [1.0, 1.0]
+            },
+            "reactions": {
+              "resource": "UNIPROT",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          }
+        ],
+        "r28-UNIPROT": [
+          {
+            "pathway": "R-HSA-100",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P1",
+                "exp": [1.5, -0.5],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P1"]
+                  }
+                ]
+              },
+              {
+                "id": "P4",
+                "exp": [0.3, 0.4],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              },
+              {
+                "id": "P3",
+                "exp": [0.1, 0.2],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [
+              {
+                "id": "Q8",
+                "exp": [0.0, -0.0],
+                "mapsTo": ["Q8"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1"]
+                }
+              },
+              {
+                "id": "Q9",
+                "exp": [2.5, -2.5],
+                "mapsTo": ["Q9-2"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1", "P2"]
+                }
+              }
+            ],
+            "resources": ["UNIPROT", "CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 4,
+            "foundInteractors": 2
+          },
+          {
+            "pathway": "R-MMU-200",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P5",
+                "exp": [-3.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P5"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 2,
+            "foundInteractors": 0
+          },
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "L4",
+                "exp": [1.0, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L4"]
+                  }
+                ]
+              },
+              {
+                "id": "L3",
+                "exp": [1.0, 2.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L3"]
+                  }
+                ]
+              },
+              {
+                "id": "L5",
+                "exp": [null, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L5"]
+                  }
+                ]
+              },
+              {
+                "id": "L2",
+                "exp": [null, 1.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L2"]
+                  }
+                ]
+              },
+              {
+                "id": "L1",
+                "exp": [1.0, 0.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 5,
+            "foundInteractors": 0
+          },
+          {
+            "pathway": "R-HSA-400",
+            "entities": [],
+            "interactors": [],
+            "resources": ["CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 0,
+            "foundInteractors": 0
+          }
+        ],
+        "r33-UNIPROT": [2000, 3000, 1001, 1002],
+        "r26": {
+          "R-HSA-100": 2,
+          "R-MMU-200": 3,
+          "R-HSA-300": 1,
+          "R-HSA-400": 4
+        },
+        "r30": {
+          "R-HSA-100": {
+            "identifiers": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P1",
+                "exp": [1.5, -0.5],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P1"]
+                  }
+                ]
+              },
+              {
+                "id": "P4",
+                "exp": [0.3, 0.4],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              },
+              {
+                "id": "C1",
+                "exp": [-1.0, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["15377"]
+                  }
+                ]
+              },
+              {
+                "id": "P3",
+                "exp": [0.1, 0.2],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["UNIPROT", "CHEBI"],
+            "expNames": ["a", "b"],
+            "found": 5,
+            "totalEntitiesCount": 5,
+            "resourceToMappedEntitiesCount": {
+              "UNIPROT": 3,
+              "CHEBI": 1
+            }
+          },
+          "R-MMU-200": {
+            "identifiers": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P5",
+                "exp": [-3.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P5"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "found": 2,
+            "totalEntitiesCount": 2,
+            "resourceToMappedEntitiesCount": {
+              "UNIPROT": 2
+            }
+          },
+          "R-HSA-300": {
+            "identifiers": [
+              {
+                "id": "L4",
+                "exp": [1.0, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L4"]
+                  }
+                ]
+              },
+              {
+                "id": "L3",
+                "exp": [1.0, 2.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L3"]
+                  }
+                ]
+              },
+              {
+                "id": "L5",
+                "exp": [null, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L5"]
+                  }
+                ]
+              },
+              {
+                "id": "L2",
+                "exp": [null, 1.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L2"]
+                  }
+                ]
+              },
+              {
+                "id": "L1",
+                "exp": [1.0, 0.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L1"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "found": 5,
+            "totalEntitiesCount": 5,
+            "resourceToMappedEntitiesCount": {
+              "UNIPROT": 5
+            }
+          },
+          "R-HSA-400": {
+            "identifiers": [
+              {
+                "id": "C2",
+                "exp": [0.5, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["16236"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["CHEBI"],
+            "expNames": ["a", "b"],
+            "found": 1,
+            "totalEntitiesCount": 1,
+            "resourceToMappedEntitiesCount": {
+              "CHEBI": 1
+            }
+          }
+        },
+        "r31": {
+          "R-HSA-100": {
+            "identifiers": [
+              {
+                "id": "Q8",
+                "exp": [0.0, -0.0],
+                "mapsTo": ["Q8"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1"]
+                }
+              },
+              {
+                "id": "Q9",
+                "exp": [2.5, -2.5],
+                "mapsTo": ["Q9-2"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1", "P2"]
+                }
+              }
+            ],
+            "resources": [],
+            "expNames": ["a", "b"],
+            "found": 2
+          },
+          "R-MMU-200": null,
+          "R-HSA-300": null,
+          "R-HSA-400": null
+        },
+        "r29": {
+          "R-HSA-100": {
+            "pathway": "R-HSA-100",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P1",
+                "exp": [1.5, -0.5],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P1"]
+                  }
+                ]
+              },
+              {
+                "id": "P4",
+                "exp": [0.3, 0.4],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              },
+              {
+                "id": "C1",
+                "exp": [-1.0, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["15377"]
+                  }
+                ]
+              },
+              {
+                "id": "P3",
+                "exp": [0.1, 0.2],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P3-1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [
+              {
+                "id": "Q8",
+                "exp": [0.0, -0.0],
+                "mapsTo": ["Q8"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1"]
+                }
+              },
+              {
+                "id": "Q9",
+                "exp": [2.5, -2.5],
+                "mapsTo": ["Q9-2"],
+                "interactsWith": {
+                  "resource": "UNIPROT",
+                  "ids": ["P1", "P2"]
+                }
+              }
+            ],
+            "resources": ["UNIPROT", "CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 5,
+            "foundInteractors": 2
+          },
+          "R-MMU-200": {
+            "pathway": "R-MMU-200",
+            "entities": [
+              {
+                "id": "P2",
+                "exp": [0.25, 2.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P2"]
+                  }
+                ]
+              },
+              {
+                "id": "P5",
+                "exp": [-3.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P5"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 2,
+            "foundInteractors": 0
+          },
+          "R-HSA-300": {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "L4",
+                "exp": [1.0, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L4"]
+                  }
+                ]
+              },
+              {
+                "id": "L3",
+                "exp": [1.0, 2.0, 3.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L3"]
+                  }
+                ]
+              },
+              {
+                "id": "L5",
+                "exp": [null, null],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L5"]
+                  }
+                ]
+              },
+              {
+                "id": "L2",
+                "exp": [null, 1.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L2"]
+                  }
+                ]
+              },
+              {
+                "id": "L1",
+                "exp": [1.0, 0.0],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["L1"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": ["a", "b"],
+            "foundEntities": 5,
+            "foundInteractors": 0
+          },
+          "R-HSA-400": {
+            "pathway": "R-HSA-400",
+            "entities": [
+              {
+                "id": "C2",
+                "exp": [0.5, 0.5],
+                "mapsTo": [
+                  {
+                    "resource": "CHEBI",
+                    "ids": ["16236"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["CHEBI"],
+            "expNames": ["a", "b"],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        },
+        "r32": {
+          "R-HSA-100": [1001, 1002],
+          "R-MMU-200": [2000],
+          "R-HSA-300": [3000],
+          "R-HSA-400": [4001]
+        }
+      }
+    },
+    {
       "case": "missing-columnNames",
       "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"synthetic\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": null, \"gsaMethod\": null}, \"expressionSummary\": {\"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"Pathway three\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P6\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P6\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z1\", \"exp\": []}]}",
       "messages": [],
