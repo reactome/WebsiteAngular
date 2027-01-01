@@ -2813,19 +2813,120 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       0.67 s (analysis and store), of the others 0.24–0.29 s; a repeat 72–91 ms, a token
       read 61–91 ms (answers of 490 KB). Over 0.5 s for human's first: **owed to T047**
       with the numbers, as an identifiers submission of that size is.
-- [ ] T039 [US3] Import: operations 17 and 18. A posted result JSON (ReactomeGSA's
-      shape, synthetic) is stored under a new token and read back by every token
-      operation. Seen failing: an imported result with a field missing answered otherwise
-      than Java's recorded answer.
-  - The statistics given back are the file's, bit for bit. The replay does not judge an
-    imported case against golden (research R2), so this task's spec shows it.
+- [x] T039a [US3] Import, its reading and its check (#1590): an imported result's text
+      read as analysis-core's InputUtils binds it (jackson-databind 2.13.4.2's
+      `new ObjectMapper()`, `import-json.ts`) and checked as
+      `ExternalAnalysisResultCheck.isValid` checks it (`import-result.ts`'s `checkImport`),
+      against Java's own answers. Seen failing: an imported result with a member missing
+      answered otherwise than Java's.
+  - **What Jackson takes** (measured, `fixtures/import-jackson-jdk11.json`): strict JSON,
+    the first value read and the rest left unread (`{…} xx` is taken); a key met twice,
+    the last; a member the classes have not got refused, at any depth, but `expValues`
+    and `resources` (`@JsonIgnore`); `llp` and `inDisease` by those names (`isLlp` is
+    refused). Coercions, Jackson 2.13's defaults: a text member any scalar, a number as
+    written (`1e2`, `-0.0`); an Integer or Long a whole number in range, a fraction cut
+    toward zero within the range (`2147483647.9` refused, as Jackson compares doubles), a
+    text Java's `parseInt`/`parseLong` reads once trimmed (Unicode digits too); a Double
+    any number (`1e400` Infinity; a whole `-0` 0.0, `-0.0` -0.0), a text `parseDouble`
+    reads (hex, `1d`, `+NaN`) or `INF`/`-INF`; a Boolean `true`/`false`, a whole number
+    (0 false), `true`/`True`/`TRUE` and their `false`s trimmed, never a fraction; a text
+    of spaces null for those four; a list only an array (`""` refused), an object only an
+    object (`""` refused). A refusal is `NotImportable`, the 400. A text JSON.parse reads
+    whole is bound from it; where a number's text matters (a text or Boolean member given
+    a number, a Double `-0` where the text may hold a whole `-0`), or JSON.parse refuses
+    it, it is read again by `parseFirst`, which keeps every number as written.
+  - **The check's messages** are Java's word for word, in its order, its slips kept: the
+    version message names the service's version first; `'stId0`; `'isDisease' not specified`
+    twice; an entity's or interactor's values checked by
+    `for (int k = 1; j <= exp.size(); j++)`, so the first value is checked once for each
+    number from the entity's to the number of values, and the entities it counts past are
+    not checked (with two columns, entities 2 and 3 of a pathway never are). Where the check
+    throws its NullPointerException (no summary, expression summary or `notFound`, no
+    `type`, an entry `null`, a pathway's `data` or `species` missing) it is `NotImportable`.
+  - **Evidence, independent:** `scratchpad/t039-java/harness/Import.java` runs analysis-core
+    `74e3ffe`'s sources, compiled unchanged (JDK 17's `javac --release 11`, against the
+    service's built dependencies) and run on JDK 11 with jackson-databind 2.13.4.2, on each
+    input: InputUtils' mapper, `isValid`, then (for T039b) `new AnalysisStoredResult`,
+    Kryo's save and read back, and the token operations' reads. The one piece not Java's
+    own: `AnalysisData`'s static container, set by reflection to a `DatabaseInfo` of version 99. 440 member probes (seven kinds of member, 36 to 69 values each) and 28 whole texts
+    in `fixtures/import-jackson-jdk11.json`; 40 whole imports (the corpus's
+    `demo-stored.json` and `gsa-regulation.json`, and 38 synthetic) in
+    `fixtures/import-jdk11.json`. What is mine: the inputs chosen. Circular: nothing
+    expected is this port's reading; the Jackson binders' rules are written from the
+    measured table, so a rule the probes do not reach is inferred (the ones left: whitespace
+    other than space, tab and line breaks between tokens, refused as JSON.parse refuses it;
+    a Long past 2^53, refused here where Java takes it, T039b's row).
+  - **Seen failing:** against `v100`'s sources the spec does not load (no import
+    modules), and the named check over HTTP (a scratch spec posting the `missing-version`
+    import to `v100`'s server) got Spring's 404 where Java answers the check's 400 and its
+    message. Mutants, each from a kept copy, restored and compared with `cmp`, all 18
+    caught: the version message dropped, its numbers in Java's corrected order, `type`'s
+    NullPointerException taken for a message, `'isDisease'` said once, a statistic's null
+    member not reported, the loop checking the last value, the loop not skipping
+    entities, a value-null message for an identifier not found dropped (survived first: the
+    eight `check-*` cases were added, measured, and it is caught), an unknown member taken,
+    `expValues` refused, text after the value refused, a list's scalar taken for null,
+    a text member given a Boolean refused, a Boolean given a fraction taken, an Integer's
+    range compared as a whole number's, `INF` not read, a whole `-0` read as -0.0, and the
+    text never re-read for a `-0`.
+  - **/simplify** (one reviewer, the host's one-agent rule): the values check pushes into
+    the messages it is given, not an array per value; a whole number's bounds made once per
+    binder; `isValidResource` reads what `need` gives; `INF` and `-INF` two plain checks;
+    why `wholeMinusZero` is safe said. Left for T039b, whose draft builds on the schema: each
+    member named once (a record of binders in place of a list of names and a builder), the
+    four `exp` message templates written once, and the entity and interactor loops merged;
+    and a sticky regex for the slow parser's spaces. No existing helper fits the binders:
+    java-compat's `javaParseInteger` is Spring's (hex, its own trimming), not Jackson's.
+  - **Timing** (a synthetic import of 16 MB: 2,500 pathways, 96,781 entities, four
+    columns; `scratchpad`, not kept): reading and checking 0.39-0.52 s on the main thread
+    (0.92-1.39 s before the JSON.parse path; JSON.parse alone 0.16-0.21 s, a reviver for
+    the numbers' text 1.1 s, so none is used). With T039b's storing (its draft: the stored
+    form 0.45-0.59 s, `encodeStored` 0.12-0.15 s for a 4.6 MB file) the import holds the
+    main thread 1.1 s: **owed to T047** with the numbers (its item below).
+- [ ] T039b [US3] Import, kept and answered: operation 17. The result `checkImport` takes
+      is stored under a new token (the stored form's format 5: the summary's `gsaToken` and
+      `gsaMethod`, any `AnalysisType`, the file's resource summary) and read back by every
+      token operation (21–33); the answer its `AnalysisSummary`. Seen failing: the same
+      member-missing import over HTTP answered otherwise than Java's.
+  - The statistics given back are the file's, bit for bit (each counter's totals, ratios,
+    p-value, FDR and `exp`); what was found is counted from the pathway's entities,
+    interactors and reactions as `PathwayNodeData`'s getters count it. The replay does not
+    judge an imported case against golden (research R2), so this task's spec shows it,
+    against the harness's answers for each token operation (T039a's record).
   - An imported result's `exp` may hold nulls, and a pathway's average may then be null
     (T037a's `expression.ts` skips nulls as `calculateAverage` does). Java's operation 22
     (`AnalysisStoredResult.java` lines 471-476) sets `min` to a null met while `min` is still
     null, which changes nothing, as T037a's loop passing it over changes nothing; but a null
     met once `min` is set throws its NullPointerException (`exp < min` unboxing null, a 500),
-    where T037a's loop passes it over. That second case is to be measured on an imported
-    result, then matched or declared (T037a, #1587).
+    where T037a's loop passes it over. **Measured** (T039a's harness): it is reached only
+    by an import whose statistics leave out a resource it found something in, read under
+    another name of it (`UNIPROTKB` for `UNIPROT`), which Java's filter does not take for
+    the resource but its order and operation 22 do; there Java also sorts by what was found
+    over a count of 0 and averages each main identifier with its own values. To be
+    declared, not matched (T037a, #1587).
+  - Its rows in `documentation/declared-differences.md`: Jackson's refusal in this
+    service's words; Java's NullPointerExceptions (the check's, and its constructors' on a
+    missing `includeDisease` or `llp`) as the caller's 400; what Java keeps that its own
+    reads cannot answer (an identifier's values `null`; an entry the check's loop skips
+    mapping to no main resource or to `TOTAL`; a reaction of `TOTAL`; a `null` pathway
+    name, column names or warning; a Long past 2^53) refused; an import's token its own,
+    not shared with an analysis of the same text; an imported species' name and taxonomy
+    id the file's, not the JVM's first met; and the row above. Operation 17 joins the rows
+    of the results folder's bound, the token after a restart, a held result gone, and two
+    requests at once.
+  - Measured in T039a's harness and to be kept: an identifier met again under its key, and
+    one not found met again, keep their first values; an interactor met again keeps, per
+    resource, the values first met (`IdentifierSummary`, equal by id); lone surrogates in
+    the file's text are written `\uD83D`, as Jackson writes them, in answers and in the
+    error envelope (`AnalysisError.toString` is Jackson's).
+- [ ] T039c [US3] Import by upload: operation 18. The file read as
+      `AnalysisHelper.getAnalysisStoredResult(InputStream)` reads it: empty, 415; Tika
+      deciding a zip (its first entry), a gzip or octet-stream (`GZIPInputStream`, its
+      members, trailing bytes ignored) or text, then the text Tika calls text or JSON; a
+      `ZipException` or other `IOException` 415; then as operation 17. A bound on what a
+      compressed file may inflate to (Java has none), declared. T040's operation 19 reads
+      the fetched body the same way. Seen failing: a gzipped import refused, or a zip's
+      second entry read.
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -3000,6 +3101,12 @@ decision with its date and reasons.
     review). And `exp` enlarges the stored file by each pathway's counters times the
     columns (the synthetic result's file: 13.4 MB), beside the stored size owed under
     #1586's item below.
+  - **Owed** (#1590, T039a): an import on the service's main thread. A synthetic 16 MB
+    import (2,500 pathways, 96,781 entities, four columns) took 0.39-0.52 s to read and
+    check, and, with T039b's storing as drafted, 1.1 s in all (the stored form 0.45-0.59 s,
+    `encodeStored` 0.12-0.15 s); a token read of it 0.05-0.06 s to decode. Measure a real
+    ReactomeGSA result; if it does not pass, the import can be read, checked and stored in
+    a worker, as an analysis is.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
     on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
     others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;
@@ -3289,6 +3396,8 @@ decided.
     second half, T033f, T033g and T033i on `main` any time, one open at a time (T033g done:
     #1584, its `SPACE` in #1585; T033i's analysis-node half on `v100` after the sync); T033h's case on `main` any time, its `JAVA_SPACE` copies on
     `v100` or after the merge; T033e on `v100`, or after the `v100` merge (its note).
+  - T039 in parts: T039a (#1590), then T039b (operation 17), then T039c (operation 18),
+    one open at a time; T040's operation 19 reads the fetched file as T039c does.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
