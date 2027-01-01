@@ -119,7 +119,8 @@ const EQUIVALENCES: Readonly<Record<string, string>> = {
 
 /** `name.toUpperCase().replaceAll("\\s", "_").trim()`, as both ResourceFactory lookups begin. */
 const JAVA_SPACE_UNIT = new RegExp(`[${JAVA_SPACE}]`, 'g');
-const normalised = (name: string) => javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
+export const normalised = (name: string) =>
+  javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
 
 /** `ResourceFactory.getResource`'s name: normalised, then its equivalence. */
 export const resourceName = (name: string) => {
@@ -273,7 +274,10 @@ const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => 
 const mainCounters = (pathway: StoredPathway) =>
   pathway.counters.filter((counter) => counter[C.slot] >= 2);
 
-/** `setHitPathways`'s summaries: each main resource's pathways with a p-value there, and each species'. */
+/**
+ * `setHitPathways`'s summaries: each main resource's pathways with a p-value there, and each
+ * species'. An imported result's resources are the file's, as it was stored (T039).
+ */
 function summaries(result: StoredResult) {
   const byResource = new JavaHashMap<string, number>();
   const bySpecies = new JavaHashMap<number, number>({
@@ -290,7 +294,7 @@ function summaries(result: StoredResult) {
   return {
     resources: [
       [TOTAL, result.pathways.length] as [string, number],
-      ...byCountDescending([...byResource.entries()]),
+      ...(result.resourceSummary ?? byCountDescending([...byResource.entries()])),
     ],
     species: byCountDescending([...bySpecies.entries()]),
   };
@@ -430,6 +434,25 @@ function page<T>(items: T[], query: ResultQuery): T[] {
   return items.slice(Math.max(from, 0), Math.max(end, 0));
 }
 
+/**
+ * `AnalysisSummary` as Jackson writes it: every analysis's head, and an
+ * import's whole answer (operations 17 and 18, T039).
+ */
+export const summaryJson = (token: string, summary: StoredResult['summary']) =>
+  nonNullJson<AnalysisSummary>([
+    ['token', token],
+    ['projection', summary.projection],
+    ['interactors', summary.interactors],
+    ['type', summary.type],
+    ['sampleName', summary.sampleName],
+    ['species', summary.species],
+    ['text', summary.text],
+    ['includeDisease', summary.includeDisease],
+    ['fileName', summary.fileName],
+    ['gsaToken', summary.gsaToken],
+    ['gsaMethod', summary.gsaMethod],
+  ]);
+
 /** The stored result under `token`, filtered, sorted and paged, as the operations answer it. */
 export function resultAnswer(token: string, result: StoredResult, query: ResultQuery): RawJson {
   const { resources, species } = summaries(result);
@@ -437,20 +460,7 @@ export function resultAnswer(token: string, result: StoredResult, query: ResultQ
   kept.sort(comparator(result, query));
   const { summary, expression } = result;
   return nonNullJson<AnalysisResult>([
-    [
-      'summary',
-      nonNullJson<AnalysisSummary>([
-        ['token', token],
-        ['projection', summary.projection],
-        ['interactors', summary.interactors],
-        ['type', summary.type],
-        ['sampleName', summary.sampleName],
-        ['species', summary.species],
-        ['text', summary.text],
-        ['includeDisease', summary.includeDisease],
-        ['fileName', summary.fileName],
-      ]),
-    ],
+    ['summary', summaryJson(token, summary)],
     [
       'expression',
       nonNullJson<AnalysisResult['expression']>([

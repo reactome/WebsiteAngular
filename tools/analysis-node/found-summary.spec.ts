@@ -95,7 +95,8 @@ function stored(
     0.01,
   ];
   const result: StoredResult = {
-    format: 4,
+    format: 5,
+    resourceSummary: null,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -107,6 +108,8 @@ function stored(
       fileName: null,
       includeDisease: true,
       server: null,
+      gsaToken: null,
+      gsaMethod: null,
     },
     projectTo: null,
     expression: { columnNames: [], min: null, max: null },

@@ -180,19 +180,23 @@ function foundInteractors(result: StoredResult, pathway: StoredPathway): Interac
   const summaries = new JavaHashMap<string, JavaHashMap<string, true>>();
   const interactsWith = new JavaHashMap<string, JavaHashMap<string, true>>();
   const mapsTo = new JavaHashMap<string, JavaHashMap<string, true>>();
+  // Each resource's IdentifierSummary (equal by id) keeps the values of the first met (T039: an
+  // imported identifier may have other values under another main identifier or accession).
   const rows = new Map<string, number>();
   for (const [[resource, id], interactors] of interactorsRead(result, pathway))
     for (const [row, accession] of interactors) {
       const submitted = result.identifiers[row] ?? '';
-      rows.set(submitted, row);
-      addTo(summaries, result.resources[resource]?.name ?? '', submitted);
+      const owner = result.resources[resource]?.name ?? '';
+      const key = `${owner}\u0000${submitted}`;
+      if (!rows.has(key)) rows.set(key, row);
+      addTo(summaries, owner, submitted);
       addTo(interactsWith, submitted, name(id));
       addTo(mapsTo, submitted, name(accession));
     }
   return [...summaries.entries()].flatMap(([resource, ids]) =>
     [...ids.keys()].map((id) => ({
       id,
-      row: rows.get(id) ?? 0,
+      row: rows.get(`${resource}\u0000${id}`) ?? 0,
       mapsTo: [...(mapsTo.get(id)?.keys() ?? [])],
       resource,
       interactsWith: [...(interactsWith.get(id)?.keys() ?? [])],

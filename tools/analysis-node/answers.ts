@@ -103,7 +103,8 @@ export function analysisError(status: ErrorStatus, messages: string[]): Answer {
   return {
     status,
     type: 'application/json;charset=UTF-8',
-    body: `${JSON.stringify(error)}\n`,
+    // AnalysisError.toString: Jackson's text (javaJson), which a message quoting the caller's may show.
+    body: `${javaJson(error)}\n`,
   };
 }
 

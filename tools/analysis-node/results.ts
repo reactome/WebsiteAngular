@@ -109,6 +109,19 @@ export function comparisonKey(from: number, to: number): string {
     .digest('hex');
 }
 
+/**
+ * The key an imported result is found again by (T039): the MD5 of the
+ * imported text, as `AnalysisHelper.getAnalysisStoredResult` takes Tokenizer's
+ * for it, with no projection and no interactors. Java's key is an analysis's
+ * of the same text too, so the two share a token there, the later import or
+ * analysis replacing the other's result; here an import's key is its own
+ * (declared), its first line never an MD5's 32 hexadecimal digits alone.
+ */
+export function importKey(text: string): string {
+  const md5 = createHash('md5').update(text, 'utf8').digest('hex');
+  return createHash('md5').update(`IMPORT ${md5}\n\nfalse`).digest('hex');
+}
+
 /** A result's file: `<name>.<key>.res`, written aside as `.tmp` first. */
 const FILE = /^(\d{14}_\d+)\.([0-9a-f]{32})\.res$/;
 const TMP = /^\d{14}_\d+\.[0-9a-f]{32}\.tmp$/;

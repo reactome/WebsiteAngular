@@ -1,0 +1,1557 @@
+{
+  "about": "Spec 040 T039: what InputUtils' `new ObjectMapper()` (jackson-databind 2.13.4.2, JDK 11, analysis-core 74e3ffe's External* classes compiled unchanged) makes of an import: `base` with each of `values` written, as it stands in the JSON, at each kind's member (`slots`), read back from the bound object (`read`, a non-finite or negative-zero double by its name), or `refused` (an IOException: the DataFormatException's 400); and whole texts (`texts`), refused, or checked (`messages`, or the check's own exception, `throws`). Measured with scratchpad/t039-java/harness/Import.java (T039's record).",
+  "base": {
+    "summary": {
+      "token": "X",
+      "version": 99,
+      "projection": false,
+      "interactors": false,
+      "type": "OVERREPRESENTATION",
+      "sampleName": "s",
+      "includeDisease": true
+    },
+    "expressionSummary": {
+      "columnNames": [],
+      "min": null,
+      "max": null
+    },
+    "pathways": [
+      {
+        "stId": "R-HSA-1",
+        "dbId": 1,
+        "name": "p",
+        "species": {
+          "speciesID": 48887,
+          "taxID": "9606",
+          "name": "Homo sapiens"
+        },
+        "llp": true,
+        "inDisease": false,
+        "data": {
+          "entities": [
+            {
+              "id": "A1",
+              "exp": [],
+              "mapsTo": [
+                {
+                  "resource": "UNIPROT",
+                  "id": "A1"
+                }
+              ]
+            }
+          ],
+          "interactors": [],
+          "reactions": [
+            {
+              "resources": ["UNIPROT"],
+              "dbId": 10,
+              "stId": "R-HSA-10"
+            }
+          ],
+          "statistics": [
+            {
+              "resource": "TOTAL",
+              "entitiesCount": 5,
+              "entitiesFound": 1,
+              "entitiesRatio": 0.5,
+              "entitiesPValue": 0.01,
+              "entitiesFDR": 0.02,
+              "interactorsCount": 0,
+              "interactorsFound": 0,
+              "interactorsRatio": 0.0,
+              "entitiesAndInteractorsCount": 5,
+              "entitiesAndInteractorsFound": 1,
+              "reactionsCount": 3,
+              "reactionsFound": 1,
+              "reactionsRatio": 0.25,
+              "exp": []
+            },
+            {
+              "resource": "UNIPROT",
+              "entitiesCount": 4,
+              "entitiesFound": 1,
+              "entitiesRatio": 0.4,
+              "entitiesPValue": 0.03,
+              "entitiesFDR": 0.04,
+              "interactorsCount": 0,
+              "interactorsFound": 0,
+              "interactorsRatio": 0.0,
+              "entitiesAndInteractorsCount": 4,
+              "entitiesAndInteractorsFound": 1,
+              "reactionsCount": 2,
+              "reactionsFound": 1,
+              "reactionsRatio": 0.2,
+              "exp": []
+            }
+          ]
+        }
+      }
+    ],
+    "notFound": [
+      {
+        "id": "Z9",
+        "exp": []
+      }
+    ],
+    "warnings": ["w"]
+  },
+  "slots": {
+    "int": ["pathways", 0, "data", "statistics", 0, "entitiesCount"],
+    "long": ["pathways", 0, "dbId"],
+    "double": ["pathways", 0, "data", "statistics", 0, "entitiesPValue"],
+    "string": ["summary", "sampleName"],
+    "bool": ["summary", "projection"],
+    "dlist": ["notFound", 0, "exp"],
+    "slist": ["warnings"]
+  },
+  "outcomes": {
+    "bool": {
+      "1": {
+        "read": true
+      },
+      "-1": {
+        "read": true
+      },
+      "1.5": {
+        "refused": true
+      },
+      "1.0": {
+        "refused": true
+      },
+      "1e2": {
+        "refused": true
+      },
+      "\"1\"": {
+        "refused": true
+      },
+      "\"1.5\"": {
+        "refused": true
+      },
+      "\"\"": {
+        "read": null
+      },
+      "\" \"": {
+        "read": null
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "read": true
+      },
+      "false": {
+        "read": false
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "refused": true
+      },
+      "[1]": {
+        "refused": true
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "read": true
+      },
+      "1e400": {
+        "refused": true
+      },
+      "\"NaN\"": {
+        "refused": true
+      },
+      "\"Infinity\"": {
+        "refused": true
+      },
+      "\"true\"": {
+        "read": true
+      },
+      "\"TRUE\"": {
+        "read": true
+      },
+      "\"True\"": {
+        "read": true
+      },
+      "\"0\"": {
+        "refused": true
+      },
+      "0": {
+        "read": false
+      },
+      "12345678901234567890": {
+        "read": true
+      },
+      "\"1e2\"": {
+        "refused": true
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "refused": true
+      },
+      "-0.0": {
+        "refused": true
+      },
+      "\"+1\"": {
+        "refused": true
+      },
+      "\" 7 \"": {
+        "refused": true
+      },
+      "\"+7\"": {
+        "refused": true
+      },
+      "\"\u0667\"": {
+        "refused": true
+      },
+      "\"0007\"": {
+        "refused": true
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "refused": true
+      },
+      "\"99999999999\"": {
+        "refused": true
+      },
+      "\"1d\"": {
+        "refused": true
+      },
+      "\" 1.5 \"": {
+        "refused": true
+      },
+      "\"0x1p3\"": {
+        "refused": true
+      },
+      "\"+NaN\"": {
+        "refused": true
+      },
+      "\"INF\"": {
+        "refused": true
+      },
+      "\"-INF\"": {
+        "refused": true
+      },
+      "\"-Infinity\"": {
+        "refused": true
+      },
+      "\"Infinity \"": {
+        "refused": true
+      },
+      "\"1f\"": {
+        "refused": true
+      },
+      "\"1.\"": {
+        "refused": true
+      },
+      "\".5\"": {
+        "refused": true
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "refused": true
+      },
+      "-2147483648.5": {
+        "refused": true
+      },
+      "-2147483649": {
+        "read": true
+      },
+      "9.3e18": {
+        "refused": true
+      },
+      "\"9223372036854775808\"": {
+        "refused": true
+      },
+      "\"true \"": {
+        "read": true
+      },
+      "\" false\"": {
+        "read": false
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "refused": true
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "refused": true
+      },
+      "[1, null, \"2.5\", true]": {
+        "refused": true
+      },
+      "[\"1\", 2.5, null]": {
+        "refused": true
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      },
+      "-0": {
+        "read": false
+      },
+      "-0.0e0": {
+        "refused": true
+      },
+      "0e0": {
+        "refused": true
+      },
+      "-0E-5": {
+        "refused": true
+      },
+      "1E2": {
+        "refused": true
+      }
+    },
+    "dlist": {
+      "1": {
+        "refused": true
+      },
+      "-1": {
+        "refused": true
+      },
+      "1.5": {
+        "refused": true
+      },
+      "1.0": {
+        "refused": true
+      },
+      "1e2": {
+        "refused": true
+      },
+      "\"1\"": {
+        "refused": true
+      },
+      "\"1.5\"": {
+        "refused": true
+      },
+      "\"\"": {
+        "refused": true
+      },
+      "\" \"": {
+        "refused": true
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "refused": true
+      },
+      "false": {
+        "refused": true
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "read": []
+      },
+      "[1]": {
+        "read": [1.0]
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "refused": true
+      },
+      "1e400": {
+        "refused": true
+      },
+      "\"NaN\"": {
+        "refused": true
+      },
+      "\"Infinity\"": {
+        "refused": true
+      },
+      "\"true\"": {
+        "refused": true
+      },
+      "\"TRUE\"": {
+        "refused": true
+      },
+      "\"True\"": {
+        "refused": true
+      },
+      "\"0\"": {
+        "refused": true
+      },
+      "0": {
+        "refused": true
+      },
+      "12345678901234567890": {
+        "refused": true
+      },
+      "\"1e2\"": {
+        "refused": true
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "refused": true
+      },
+      "-0.0": {
+        "refused": true
+      },
+      "\"+1\"": {
+        "refused": true
+      },
+      "\" 7 \"": {
+        "refused": true
+      },
+      "\"+7\"": {
+        "refused": true
+      },
+      "\"\u0667\"": {
+        "refused": true
+      },
+      "\"0007\"": {
+        "refused": true
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "refused": true
+      },
+      "\"99999999999\"": {
+        "refused": true
+      },
+      "\"1d\"": {
+        "refused": true
+      },
+      "\" 1.5 \"": {
+        "refused": true
+      },
+      "\"0x1p3\"": {
+        "refused": true
+      },
+      "\"+NaN\"": {
+        "refused": true
+      },
+      "\"INF\"": {
+        "refused": true
+      },
+      "\"-INF\"": {
+        "refused": true
+      },
+      "\"-Infinity\"": {
+        "refused": true
+      },
+      "\"Infinity \"": {
+        "refused": true
+      },
+      "\"1f\"": {
+        "refused": true
+      },
+      "\"1.\"": {
+        "refused": true
+      },
+      "\".5\"": {
+        "refused": true
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "refused": true
+      },
+      "-2147483648.5": {
+        "refused": true
+      },
+      "-2147483649": {
+        "refused": true
+      },
+      "9.3e18": {
+        "refused": true
+      },
+      "\"9223372036854775808\"": {
+        "refused": true
+      },
+      "\"true \"": {
+        "refused": true
+      },
+      "\" false\"": {
+        "refused": true
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "refused": true
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "refused": true
+      },
+      "[1, null, \"2.5\", true]": {
+        "refused": true
+      },
+      "[\"1\", 2.5, null]": {
+        "read": [1.0, 2.5, null]
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      },
+      "[-0]": {
+        "read": [0.0]
+      },
+      "[-0.0e0]": {
+        "read": ["-0.0"]
+      },
+      "[0e0]": {
+        "read": [0.0]
+      },
+      "[-0E-5]": {
+        "read": ["-0.0"]
+      },
+      "[1E2]": {
+        "read": [100.0]
+      }
+    },
+    "double": {
+      "1": {
+        "read": 1.0
+      },
+      "-1": {
+        "read": -1.0
+      },
+      "1.5": {
+        "read": 1.5
+      },
+      "1.0": {
+        "read": 1.0
+      },
+      "1e2": {
+        "read": 100.0
+      },
+      "\"1\"": {
+        "read": 1.0
+      },
+      "\"1.5\"": {
+        "read": 1.5
+      },
+      "\"\"": {
+        "read": null
+      },
+      "\" \"": {
+        "read": null
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "refused": true
+      },
+      "false": {
+        "refused": true
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "refused": true
+      },
+      "[1]": {
+        "refused": true
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "read": 3000000000.0
+      },
+      "1e400": {
+        "read": "Infinity"
+      },
+      "\"NaN\"": {
+        "read": "NaN"
+      },
+      "\"Infinity\"": {
+        "read": "Infinity"
+      },
+      "\"true\"": {
+        "refused": true
+      },
+      "\"TRUE\"": {
+        "refused": true
+      },
+      "\"True\"": {
+        "refused": true
+      },
+      "\"0\"": {
+        "read": 0.0
+      },
+      "0": {
+        "read": 0.0
+      },
+      "12345678901234567890": {
+        "read": 1.2345678901234567e19
+      },
+      "\"1e2\"": {
+        "read": 100.0
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "read": "-0.0"
+      },
+      "-0.0": {
+        "read": "-0.0"
+      },
+      "\"+1\"": {
+        "read": 1.0
+      },
+      "\" 7 \"": {
+        "read": 7.0
+      },
+      "\"+7\"": {
+        "read": 7.0
+      },
+      "\"\u0667\"": {
+        "refused": true
+      },
+      "\"0007\"": {
+        "read": 7.0
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "read": 2147483648.0
+      },
+      "\"99999999999\"": {
+        "read": 99999999999.0
+      },
+      "\"1d\"": {
+        "read": 1.0
+      },
+      "\" 1.5 \"": {
+        "read": 1.5
+      },
+      "\"0x1p3\"": {
+        "read": 8.0
+      },
+      "\"+NaN\"": {
+        "read": "NaN"
+      },
+      "\"INF\"": {
+        "read": "Infinity"
+      },
+      "\"-INF\"": {
+        "read": "-Infinity"
+      },
+      "\"-Infinity\"": {
+        "read": "-Infinity"
+      },
+      "\"Infinity \"": {
+        "read": "Infinity"
+      },
+      "\"1f\"": {
+        "read": 1.0
+      },
+      "\"1.\"": {
+        "read": 1.0
+      },
+      "\".5\"": {
+        "read": 0.5
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "read": 2147483647.9
+      },
+      "-2147483648.5": {
+        "read": -2147483648.5
+      },
+      "-2147483649": {
+        "read": -2147483649.0
+      },
+      "9.3e18": {
+        "read": 9.3e18
+      },
+      "\"9223372036854775808\"": {
+        "read": 9.223372036854776e18
+      },
+      "\"true \"": {
+        "refused": true
+      },
+      "\" false\"": {
+        "refused": true
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "read": "Infinity"
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "read": 12.0
+      },
+      "[1, null, \"2.5\", true]": {
+        "refused": true
+      },
+      "[\"1\", 2.5, null]": {
+        "refused": true
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      },
+      "-0": {
+        "read": 0.0
+      },
+      "-0.0e0": {
+        "read": "-0.0"
+      },
+      "0e0": {
+        "read": 0.0
+      },
+      "-0E-5": {
+        "read": "-0.0"
+      },
+      "1E2": {
+        "read": 100.0
+      }
+    },
+    "int": {
+      "1": {
+        "read": 1
+      },
+      "-1": {
+        "read": -1
+      },
+      "1.5": {
+        "read": 1
+      },
+      "1.0": {
+        "read": 1
+      },
+      "1e2": {
+        "read": 100
+      },
+      "\"1\"": {
+        "read": 1
+      },
+      "\"1.5\"": {
+        "refused": true
+      },
+      "\"\"": {
+        "read": null
+      },
+      "\" \"": {
+        "read": null
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "refused": true
+      },
+      "false": {
+        "refused": true
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "refused": true
+      },
+      "[1]": {
+        "refused": true
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "refused": true
+      },
+      "1e400": {
+        "refused": true
+      },
+      "\"NaN\"": {
+        "refused": true
+      },
+      "\"Infinity\"": {
+        "refused": true
+      },
+      "\"true\"": {
+        "refused": true
+      },
+      "\"TRUE\"": {
+        "refused": true
+      },
+      "\"True\"": {
+        "refused": true
+      },
+      "\"0\"": {
+        "read": 0
+      },
+      "0": {
+        "read": 0
+      },
+      "12345678901234567890": {
+        "refused": true
+      },
+      "\"1e2\"": {
+        "refused": true
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "read": 0
+      },
+      "-0.0": {
+        "read": 0
+      },
+      "\"+1\"": {
+        "read": 1
+      },
+      "\" 7 \"": {
+        "read": 7
+      },
+      "\"+7\"": {
+        "read": 7
+      },
+      "\"\u0667\"": {
+        "read": 7
+      },
+      "\"0007\"": {
+        "read": 7
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "refused": true
+      },
+      "\"99999999999\"": {
+        "refused": true
+      },
+      "\"1d\"": {
+        "refused": true
+      },
+      "\" 1.5 \"": {
+        "refused": true
+      },
+      "\"0x1p3\"": {
+        "refused": true
+      },
+      "\"+NaN\"": {
+        "refused": true
+      },
+      "\"INF\"": {
+        "refused": true
+      },
+      "\"-INF\"": {
+        "refused": true
+      },
+      "\"-Infinity\"": {
+        "refused": true
+      },
+      "\"Infinity \"": {
+        "refused": true
+      },
+      "\"1f\"": {
+        "refused": true
+      },
+      "\"1.\"": {
+        "refused": true
+      },
+      "\".5\"": {
+        "refused": true
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "refused": true
+      },
+      "-2147483648.5": {
+        "refused": true
+      },
+      "-2147483649": {
+        "refused": true
+      },
+      "9.3e18": {
+        "refused": true
+      },
+      "\"9223372036854775808\"": {
+        "refused": true
+      },
+      "\"true \"": {
+        "refused": true
+      },
+      "\" false\"": {
+        "refused": true
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "refused": true
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "read": 12
+      },
+      "[1, null, \"2.5\", true]": {
+        "refused": true
+      },
+      "[\"1\", 2.5, null]": {
+        "refused": true
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      },
+      "-0": {
+        "read": 0
+      },
+      "-0.0e0": {
+        "read": 0
+      },
+      "0e0": {
+        "read": 0
+      },
+      "-0E-5": {
+        "read": 0
+      },
+      "1E2": {
+        "read": 100
+      }
+    },
+    "long": {
+      "1": {
+        "read": 1
+      },
+      "-1": {
+        "read": -1
+      },
+      "1.5": {
+        "read": 1
+      },
+      "1.0": {
+        "read": 1
+      },
+      "1e2": {
+        "read": 100
+      },
+      "\"1\"": {
+        "read": 1
+      },
+      "\"1.5\"": {
+        "refused": true
+      },
+      "\"\"": {
+        "read": null
+      },
+      "\" \"": {
+        "read": null
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "refused": true
+      },
+      "false": {
+        "refused": true
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "refused": true
+      },
+      "[1]": {
+        "refused": true
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "read": 3000000000
+      },
+      "1e400": {
+        "refused": true
+      },
+      "\"NaN\"": {
+        "refused": true
+      },
+      "\"Infinity\"": {
+        "refused": true
+      },
+      "\"true\"": {
+        "refused": true
+      },
+      "\"TRUE\"": {
+        "refused": true
+      },
+      "\"True\"": {
+        "refused": true
+      },
+      "\"0\"": {
+        "read": 0
+      },
+      "0": {
+        "read": 0
+      },
+      "12345678901234567890": {
+        "refused": true
+      },
+      "\"1e2\"": {
+        "refused": true
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "read": 0
+      },
+      "-0.0": {
+        "read": 0
+      },
+      "\"+1\"": {
+        "read": 1
+      },
+      "\" 7 \"": {
+        "read": 7
+      },
+      "\"+7\"": {
+        "read": 7
+      },
+      "\"\u0667\"": {
+        "read": 7
+      },
+      "\"0007\"": {
+        "read": 7
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "read": 2147483648
+      },
+      "\"99999999999\"": {
+        "read": 99999999999
+      },
+      "\"1d\"": {
+        "refused": true
+      },
+      "\" 1.5 \"": {
+        "refused": true
+      },
+      "\"0x1p3\"": {
+        "refused": true
+      },
+      "\"+NaN\"": {
+        "refused": true
+      },
+      "\"INF\"": {
+        "refused": true
+      },
+      "\"-INF\"": {
+        "refused": true
+      },
+      "\"-Infinity\"": {
+        "refused": true
+      },
+      "\"Infinity \"": {
+        "refused": true
+      },
+      "\"1f\"": {
+        "refused": true
+      },
+      "\"1.\"": {
+        "refused": true
+      },
+      "\".5\"": {
+        "refused": true
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "read": 2147483647
+      },
+      "-2147483648.5": {
+        "read": -2147483648
+      },
+      "-2147483649": {
+        "read": -2147483649
+      },
+      "9.3e18": {
+        "refused": true
+      },
+      "\"9223372036854775808\"": {
+        "refused": true
+      },
+      "\"true \"": {
+        "refused": true
+      },
+      "\" false\"": {
+        "refused": true
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "refused": true
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "read": 12
+      },
+      "[1, null, \"2.5\", true]": {
+        "refused": true
+      },
+      "[\"1\", 2.5, null]": {
+        "refused": true
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      }
+    },
+    "slist": {
+      "1": {
+        "refused": true
+      },
+      "-1": {
+        "refused": true
+      },
+      "1.5": {
+        "refused": true
+      },
+      "1.0": {
+        "refused": true
+      },
+      "1e2": {
+        "refused": true
+      },
+      "\"1\"": {
+        "refused": true
+      },
+      "\"1.5\"": {
+        "refused": true
+      },
+      "\"\"": {
+        "refused": true
+      },
+      "\" \"": {
+        "refused": true
+      },
+      "\"abc\"": {
+        "refused": true
+      },
+      "true": {
+        "refused": true
+      },
+      "false": {
+        "refused": true
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "read": []
+      },
+      "[1]": {
+        "read": ["1"]
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "refused": true
+      },
+      "1e400": {
+        "refused": true
+      },
+      "\"NaN\"": {
+        "refused": true
+      },
+      "\"Infinity\"": {
+        "refused": true
+      },
+      "\"true\"": {
+        "refused": true
+      },
+      "\"TRUE\"": {
+        "refused": true
+      },
+      "\"True\"": {
+        "refused": true
+      },
+      "\"0\"": {
+        "refused": true
+      },
+      "0": {
+        "refused": true
+      },
+      "12345678901234567890": {
+        "refused": true
+      },
+      "\"1e2\"": {
+        "refused": true
+      },
+      "\"0x10\"": {
+        "refused": true
+      },
+      "\"-0\"": {
+        "refused": true
+      },
+      "-0.0": {
+        "refused": true
+      },
+      "\"+1\"": {
+        "refused": true
+      },
+      "\" 7 \"": {
+        "refused": true
+      },
+      "\"+7\"": {
+        "refused": true
+      },
+      "\"\u0667\"": {
+        "refused": true
+      },
+      "\"0007\"": {
+        "refused": true
+      },
+      "\"-\"": {
+        "refused": true
+      },
+      "\"2147483648\"": {
+        "refused": true
+      },
+      "\"99999999999\"": {
+        "refused": true
+      },
+      "\"1d\"": {
+        "refused": true
+      },
+      "\" 1.5 \"": {
+        "refused": true
+      },
+      "\"0x1p3\"": {
+        "refused": true
+      },
+      "\"+NaN\"": {
+        "refused": true
+      },
+      "\"INF\"": {
+        "refused": true
+      },
+      "\"-INF\"": {
+        "refused": true
+      },
+      "\"-Infinity\"": {
+        "refused": true
+      },
+      "\"Infinity \"": {
+        "refused": true
+      },
+      "\"1f\"": {
+        "refused": true
+      },
+      "\"1.\"": {
+        "refused": true
+      },
+      "\".5\"": {
+        "refused": true
+      },
+      "\"1e\"": {
+        "refused": true
+      },
+      "2147483647.9": {
+        "refused": true
+      },
+      "-2147483648.5": {
+        "refused": true
+      },
+      "-2147483649": {
+        "refused": true
+      },
+      "9.3e18": {
+        "refused": true
+      },
+      "\"9223372036854775808\"": {
+        "refused": true
+      },
+      "\"true \"": {
+        "refused": true
+      },
+      "\" false\"": {
+        "refused": true
+      },
+      "\"yes\"": {
+        "refused": true
+      },
+      "1.7976931348623157e309": {
+        "refused": true
+      },
+      "\"1_000\"": {
+        "refused": true
+      },
+      "\"12\"": {
+        "refused": true
+      },
+      "[1, null, \"2.5\", true]": {
+        "read": ["1", null, "2.5", "true"]
+      },
+      "[\"1\", 2.5, null]": {
+        "read": ["1", "2.5", null]
+      },
+      "\"\u00a0\"": {
+        "refused": true
+      }
+    },
+    "string": {
+      "1": {
+        "read": "1"
+      },
+      "-1": {
+        "read": "-1"
+      },
+      "1.5": {
+        "read": "1.5"
+      },
+      "1.0": {
+        "read": "1.0"
+      },
+      "1e2": {
+        "read": "1e2"
+      },
+      "\"1\"": {
+        "read": "1"
+      },
+      "\"1.5\"": {
+        "read": "1.5"
+      },
+      "\"\"": {
+        "read": ""
+      },
+      "\" \"": {
+        "read": " "
+      },
+      "\"abc\"": {
+        "read": "abc"
+      },
+      "true": {
+        "read": "true"
+      },
+      "false": {
+        "read": "false"
+      },
+      "null": {
+        "read": null
+      },
+      "[]": {
+        "refused": true
+      },
+      "[1]": {
+        "refused": true
+      },
+      "{}": {
+        "refused": true
+      },
+      "3000000000": {
+        "read": "3000000000"
+      },
+      "1e400": {
+        "read": "1e400"
+      },
+      "\"NaN\"": {
+        "read": "NaN"
+      },
+      "\"Infinity\"": {
+        "read": "Infinity"
+      },
+      "\"true\"": {
+        "read": "true"
+      },
+      "\"TRUE\"": {
+        "read": "TRUE"
+      },
+      "\"True\"": {
+        "read": "True"
+      },
+      "\"0\"": {
+        "read": "0"
+      },
+      "0": {
+        "read": "0"
+      },
+      "12345678901234567890": {
+        "read": "12345678901234567890"
+      },
+      "\"1e2\"": {
+        "read": "1e2"
+      },
+      "\"0x10\"": {
+        "read": "0x10"
+      },
+      "\"-0\"": {
+        "read": "-0"
+      },
+      "-0.0": {
+        "read": "-0.0"
+      },
+      "\"+1\"": {
+        "read": "+1"
+      },
+      "-0": {
+        "read": "-0"
+      },
+      "-0.0e0": {
+        "read": "-0.0e0"
+      },
+      "0e0": {
+        "read": "0e0"
+      },
+      "-0E-5": {
+        "read": "-0E-5"
+      },
+      "1E2": {
+        "read": "1E2"
+      }
+    }
+  },
+  "texts": {
+    "bad-escape": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"\\x\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "blank": {
+      "text": "   ",
+      "refused": true
+    },
+    "bom": {
+      "text": "\ufeff{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "brace": {
+      "text": "{",
+      "refused": true
+    },
+    "case-key": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"SampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "comment": {
+      "text": "/*c*/{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "control-char": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\tx\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "duplicate": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"sampleName\": \"t\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "empty-object": {
+      "text": "{}",
+      "throws": "NullPointerException"
+    },
+    "escape": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"\\u00e9\\ud83d\\ude00\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "ignored-expValues": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"expValues\": 3, \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "ignored-resources": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"resources\": [\"X\"], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "isInDisease": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"isInDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "isLlp": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"isLlp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "leading-zero": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 01, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "lone-surrogate": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"\\ud83d\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "nan-literal": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": NaN, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "root-array": {
+      "text": "[]",
+      "refused": true
+    },
+    "root-null": {
+      "text": "null",
+      "throws": "NullPointerException"
+    },
+    "root-number": {
+      "text": "5",
+      "refused": true
+    },
+    "root-string": {
+      "text": "\"x\"",
+      "refused": true
+    },
+    "single-quote": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", 'sampleName': 's', \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "trailing-brace": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}}",
+      "messages": []
+    },
+    "trailing": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]} xx",
+      "messages": []
+    },
+    "type-lower": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"gsva\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": []
+    },
+    "type-number": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": 5, \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "messages": ["The provided analysis type is not supported"]
+    },
+    "unknown-nested": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"bar\": 2, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"]}",
+      "refused": true
+    },
+    "unknown-top": {
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": false, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"s\", \"includeDisease\": true}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-1\", \"dbId\": 1, \"name\": \"p\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"A1\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"A1\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 10, \"stId\": \"R-HSA-10\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 5, \"entitiesFound\": 1, \"entitiesRatio\": 0.5, \"entitiesPValue\": 0.01, \"entitiesFDR\": 0.02, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 5, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 3, \"reactionsFound\": 1, \"reactionsRatio\": 0.25, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 4, \"entitiesFound\": 1, \"entitiesRatio\": 0.4, \"entitiesPValue\": 0.03, \"entitiesFDR\": 0.04, \"interactorsCount\": 0, \"interactorsFound\": 0, \"interactorsRatio\": 0.0, \"entitiesAndInteractorsCount\": 4, \"entitiesAndInteractorsFound\": 1, \"reactionsCount\": 2, \"reactionsFound\": 1, \"reactionsRatio\": 0.2, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z9\", \"exp\": []}], \"warnings\": [\"w\"], \"foo\": 1}",
+      "refused": true
+    }
+  }
+}

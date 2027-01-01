@@ -8,47 +8,47 @@ The Node service answers each one with the same status, content type and structu
 as the fixed Java, except for the declared differences. "Task" names the
 [tasks.md](../tasks.md) task that ports it.
 
-| #   | Method | Path                                                         | Family      | Task |
-| --- | ------ | ------------------------------------------------------------ | ----------- | ---- |
-| 1   | GET    | `/database/name`                                             | database    | T029 |
-| 2   | GET    | `/database/version`                                          | database    | T029 |
-| 3   | GET    | `/identifier/{id}`                                           | identifier  | T033 |
-| 4   | GET    | `/identifier/{id}/projection`                                | identifier  | T033 |
-| 5   | POST   | `/identifiers/`                                              | identifiers | T033 |
-| 6   | POST   | `/identifiers/projection`                                    | identifiers | T033 |
-| 7   | POST   | `/identifiers/form`                                          | identifiers | T033 |
-| 8   | POST   | `/identifiers/form/projection`                               | identifiers | T033 |
-| 9   | POST   | `/identifiers/url`                                           | identifiers | T040 |
-| 10  | POST   | `/identifiers/url/projection`                                | identifiers | T040 |
-| 11  | POST   | `/mapping/`                                                  | mapping     | T031 |
-| 12  | POST   | `/mapping/projection`                                        | mapping     | T031 |
-| 13  | POST   | `/mapping/form`                                              | mapping     | T031 |
-| 14  | POST   | `/mapping/form/projection`                                   | mapping     | T031 |
-| 15  | POST   | `/mapping/url`                                               | mapping     | T040 |
-| 16  | POST   | `/mapping/url/projection`                                    | mapping     | T040 |
-| 17  | POST   | `/import/`                                                   | import      | T039 |
-| 18  | POST   | `/import/form`                                               | import      | T039 |
-| 19  | POST   | `/import/url`                                                | import      | T040 |
-| 20  | GET    | `/species/homoSapiens/{species}`                             | species     | T038 |
-| 21  | GET    | `/token/{token}`                                             | token       | T034 |
-| 22  | GET    | `/token/{token}/filter/species/{species}`                    | token       | T034 |
-| 23  | POST   | `/token/{token}/filter/pathways`                             | token       | T034 |
-| 24  | GET    | `/token/{token}/resources`                                   | token       | T034 |
-| 25  | GET    | `/token/{token}/notFound`                                    | token       | T034 |
-| 26  | GET    | `/token/{token}/page/{pathway}`                              | token       | T034 |
-| 27  | GET    | `/token/{token}/pathways/binned`                             | token       | T034 |
-| 28  | POST   | `/token/{token}/found/all`                                   | token       | T035 |
-| 29  | GET    | `/token/{token}/found/all/{pathway}`                         | token       | T035 |
-| 30  | GET    | `/token/{token}/found/entities/{pathway}`                    | token       | T035 |
-| 31  | GET    | `/token/{token}/found/interactors/{pathway}`                 | token       | T036 |
-| 32  | GET    | `/token/{token}/reactions/{pathway}`                         | token       | T035 |
-| 33  | POST   | `/token/{token}/reactions/pathways`                          | token       | T035 |
-| 34  | GET    | `/download/{token}/pathways/{resource}/{filename}.csv`       | download    | T041 |
-| 35  | GET    | `/download/{token}/entities/found/{resource}/{filename}.csv` | download    | T041 |
-| 36  | GET    | `/download/{token}/entities/notfound/{filename}.csv`         | download    | T041 |
-| 37  | GET    | `/download/{token}/result.json`                              | download    | T041 |
-| 38  | GET    | `/download/{token}/result.json.gz`                           | download    | T041 |
-| 39  | GET    | `/report/{token}/{species}/{filename}.pdf`                   | report      | T044 |
+| #   | Method | Path                                                         | Family      | Task  |
+| --- | ------ | ------------------------------------------------------------ | ----------- | ----- |
+| 1   | GET    | `/database/name`                                             | database    | T029  |
+| 2   | GET    | `/database/version`                                          | database    | T029  |
+| 3   | GET    | `/identifier/{id}`                                           | identifier  | T033  |
+| 4   | GET    | `/identifier/{id}/projection`                                | identifier  | T033  |
+| 5   | POST   | `/identifiers/`                                              | identifiers | T033  |
+| 6   | POST   | `/identifiers/projection`                                    | identifiers | T033  |
+| 7   | POST   | `/identifiers/form`                                          | identifiers | T033  |
+| 8   | POST   | `/identifiers/form/projection`                               | identifiers | T033  |
+| 9   | POST   | `/identifiers/url`                                           | identifiers | T040  |
+| 10  | POST   | `/identifiers/url/projection`                                | identifiers | T040  |
+| 11  | POST   | `/mapping/`                                                  | mapping     | T031  |
+| 12  | POST   | `/mapping/projection`                                        | mapping     | T031  |
+| 13  | POST   | `/mapping/form`                                              | mapping     | T031  |
+| 14  | POST   | `/mapping/form/projection`                                   | mapping     | T031  |
+| 15  | POST   | `/mapping/url`                                               | mapping     | T040  |
+| 16  | POST   | `/mapping/url/projection`                                    | mapping     | T040  |
+| 17  | POST   | `/import/`                                                   | import      | T039a |
+| 18  | POST   | `/import/form`                                               | import      | T039b |
+| 19  | POST   | `/import/url`                                                | import      | T040  |
+| 20  | GET    | `/species/homoSapiens/{species}`                             | species     | T038  |
+| 21  | GET    | `/token/{token}`                                             | token       | T034  |
+| 22  | GET    | `/token/{token}/filter/species/{species}`                    | token       | T034  |
+| 23  | POST   | `/token/{token}/filter/pathways`                             | token       | T034  |
+| 24  | GET    | `/token/{token}/resources`                                   | token       | T034  |
+| 25  | GET    | `/token/{token}/notFound`                                    | token       | T034  |
+| 26  | GET    | `/token/{token}/page/{pathway}`                              | token       | T034  |
+| 27  | GET    | `/token/{token}/pathways/binned`                             | token       | T034  |
+| 28  | POST   | `/token/{token}/found/all`                                   | token       | T035  |
+| 29  | GET    | `/token/{token}/found/all/{pathway}`                         | token       | T035  |
+| 30  | GET    | `/token/{token}/found/entities/{pathway}`                    | token       | T035  |
+| 31  | GET    | `/token/{token}/found/interactors/{pathway}`                 | token       | T036  |
+| 32  | GET    | `/token/{token}/reactions/{pathway}`                         | token       | T035  |
+| 33  | POST   | `/token/{token}/reactions/pathways`                          | token       | T035  |
+| 34  | GET    | `/download/{token}/pathways/{resource}/{filename}.csv`       | download    | T041  |
+| 35  | GET    | `/download/{token}/entities/found/{resource}/{filename}.csv` | download    | T041  |
+| 36  | GET    | `/download/{token}/entities/notfound/{filename}.csv`         | download    | T041  |
+| 37  | GET    | `/download/{token}/result.json`                              | download    | T041  |
+| 38  | GET    | `/download/{token}/result.json.gz`                           | download    | T041  |
+| 39  | GET    | `/report/{token}/{species}/{filename}.pdf`                   | report      | T044  |
 
 ## Notes
 
@@ -314,6 +314,37 @@ as the fixed Java, except for the declared differences. "Task" names the
     is Java's: the pathway's `interactors` as Kryo 5.3.0 rebuilds them, after the analysis
     filled them, then fresh `MapSet`s (measured, T036a's record); B-L1 as above.
   - Each identifier's `exp` is its submitted row (T037a).
+- **The import (17)** (T039a), as ImporterController.getPostText and
+  `AnalysisHelper.getAnalysisStoredResult(String, request)` (analysis-service `9b147e1`,
+  analysis-core `74e3ffe`): the result JSON `result.json` gives, or ReactomeGSA writes.
+  - The body as `@RequestBody String` has it, of the four types the mapping consumes
+    (`text/plain`, `application/json`, `application/gzip`, `application/zip`; another
+    Spring's 415), read in its charset as 5–8's text is; a compressed body is read as
+    text too, so it is no JSON. Empty, Spring's 400.
+  - Jackson's binding (import-json.ts), its rules measured on jackson-databind 2.13.4.2:
+    strict JSON, the first value only; a member the classes have not got refused (but
+    `expValues` and `resources`, which they ignore); Jackson 2.13's coercions of scalars.
+    A refusal is 400 with this service's message (declared).
+  - `ExternalAnalysisResultCheck.isValid` against the data file's release: its messages,
+    word for word and in its order, with its slips (the version message's two numbers the
+    other way round; an entity's or interactor's values checked by a loop that counts the
+    entity's number up, so it checks the first value, and skips entities), the 400.
+  - Kept under a token of its own (results.ts's `importKey`, the text's MD5): the same
+    text again gets the held result's token. The answer is the result's `AnalysisSummary`
+    (`text` false; `gsaToken` and `gsaMethod` when the file has them).
+  - The stored form (format 5) keeps the file's statistics bit for bit: each counter's
+    totals, ratios, p-value, FDR and averages, the TOTAL's under both TOTALs, a
+    resource's (`ResourceFactory.MAIN`, named in any case) under its slot; what was found
+    is counted from the pathway's entities, interactors and reactions, as
+    `PathwayNodeData`'s getters count it. Every pathway in the file's order; the resource
+    summary the file's (each resource as written); an identifier met again under its key,
+    and one not found met again, keep their first values. Every token operation (21–33)
+    reads it as it reads an analysis; measured against Java on synthetic imports
+    (`fixtures/import-jdk11.json`), none judged against golden (research R2).
+  - Where Java throws its NullPointerException (its 500), or keeps what its reads cannot
+    answer, the caller's 400 (declared).
+- **The upload (18)** (T039b) reads the file as `getAnalysisStoredResult(InputStream)`
+  does, Tika deciding whether it is a zip, gzip or text file, then as 17.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

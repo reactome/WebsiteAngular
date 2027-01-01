@@ -45,7 +45,7 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 /** A request each endpoint takes: a GET, or a POST of what it consumes (identifiers as text, or a file). */
 function asked(endpoint: Endpoint): RequestInit | undefined {
   if (endpoint.method !== 'post') return undefined;
-  if (endpoint.consumes?.[0] !== 'multipart')
+  if (endpoint.consumes?.[0]?.[0] !== 'multipart')
     return { method: 'POST', body: 'P00001', headers: { 'content-type': 'text/plain' } };
   const body = new FormData();
   body.append('file', new Blob(['P00001']), 'ids.txt');

@@ -105,7 +105,8 @@ function pathway(
 
 function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): StoredResult {
   return {
-    format: 4,
+    format: 5,
+    resourceSummary: null,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -117,6 +118,8 @@ function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): St
       fileName: null,
       includeDisease: true,
       server: null,
+      gsaToken: null,
+      gsaMethod: null,
     },
     projectTo: 48887,
     expression: { columnNames: [], min: null, max: null },

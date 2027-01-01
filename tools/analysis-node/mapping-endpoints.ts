@@ -117,21 +117,21 @@ export const mappingEndpoints: Endpoint[] = [
   {
     path: '/AnalysisService/mapping/',
     method: 'post',
-    consumes: TEXT,
+    consumes: [TEXT],
     produces: JSON_TYPE,
     handler: fromText(false),
   },
   {
     path: '/AnalysisService/mapping/projection',
     method: 'post',
-    consumes: TEXT,
+    consumes: [TEXT],
     produces: JSON_TYPE,
     handler: fromText(true),
   },
   {
     path: '/AnalysisService/mapping/form',
     method: 'post',
-    consumes: UPLOAD,
+    consumes: [UPLOAD],
     fields: FIELDS,
     produces: JSON_TYPE,
     handler: fromUpload(false),
@@ -139,7 +139,7 @@ export const mappingEndpoints: Endpoint[] = [
   {
     path: '/AnalysisService/mapping/form/projection',
     method: 'post',
-    consumes: UPLOAD,
+    consumes: [UPLOAD],
     fields: FIELDS,
     produces: JSON_TYPE,
     handler: fromUpload(true),

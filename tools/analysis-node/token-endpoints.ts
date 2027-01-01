@@ -321,7 +321,7 @@ export const tokenEndpoints: Endpoint[] = [
       const all = { ...query, species: bound.species, sortBy: null, order: null };
       return jsonAnswer(pathwaysAnswer(stored, { ...all, page: null, pageSize: null }, bound.ids));
     },
-    { method: 'post', consumes: ['text', 'plain'] }
+    { method: 'post', consumes: [['text', 'plain']] }
   ),
   // 24: TokenController.getResources (lines 376-381).
   tokenRead(
@@ -387,7 +387,7 @@ export const tokenEndpoints: Endpoint[] = [
       resourceChecked(service, resource);
       return foundOr404(foundAllListAnswer(stored, ids, resource));
     },
-    { method: 'post', consumes: ['text', 'plain'] }
+    { method: 'post', consumes: [['text', 'plain']] }
   ),
   // 29: TokenController.getTokenHitEntitiesPathway (lines 186-197): every stored pathway.
   tokenRead(
@@ -439,6 +439,6 @@ export const tokenEndpoints: Endpoint[] = [
       return { ids: inputIdentifiers(input), filters: filtersBound };
     },
     reactions,
-    { method: 'post', consumes: ['text', 'plain'] }
+    { method: 'post', consumes: [['text', 'plain']] }
   ),
 ];

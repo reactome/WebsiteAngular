@@ -232,6 +232,8 @@ async function analysed(
     fileName,
     includeDisease,
     server: serverName(request),
+    gsaToken: null,
+    gsaMethod: null,
   };
   const analyse = async () => {
     const target = projectTo === null ? undefined : speciesRow(data, projectTo);
@@ -303,10 +305,10 @@ const fromUpload =
   };
 
 const JSON_ANSWER = { produces: JSON_TYPE } as const;
-const POSTED = { method: 'post', consumes: TEXT, ...JSON_ANSWER } as const;
+const POSTED = { method: 'post', consumes: [TEXT], ...JSON_ANSWER } as const;
 const UPLOADED = {
   method: 'post',
-  consumes: UPLOAD,
+  consumes: [UPLOAD],
   fields: UPLOAD_FIELDS,
   ...JSON_ANSWER,
 } as const;

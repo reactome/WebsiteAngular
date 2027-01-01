@@ -50,8 +50,8 @@ export interface Endpoint {
   path: string;
   /** Absent: GET (and HEAD). */
   method?: 'post';
-  /** The one type a POST mapping consumes, which the request's Content-Type is held to before the Accept. */
-  consumes?: readonly [type: string, subtype: string];
+  /** The types a POST mapping consumes, which the request's Content-Type is held to before the Accept. */
+  consumes?: readonly (readonly [type: string, subtype: string])[];
   /** The one type Java's mapping produces, which the request's Accept is negotiated against first. */
   produces: readonly [type: string, subtype: string];
   /** An upload's fields the handler reads (body.ts's readForm); absent, none. */

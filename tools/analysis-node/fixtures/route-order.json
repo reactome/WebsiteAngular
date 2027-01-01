@@ -11,6 +11,7 @@
   "POST /AnalysisService/mapping/projection",
   "POST /AnalysisService/mapping/form",
   "POST /AnalysisService/mapping/form/projection",
+  "POST /AnalysisService/import/",
   "GET /AnalysisService/species/homoSapiens/{species}",
   "GET /AnalysisService/token/{token}",
   "GET /AnalysisService/token/{token}/filter/species/{species}",
