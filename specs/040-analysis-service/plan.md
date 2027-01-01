@@ -207,16 +207,19 @@ tools/analysis-node/                    # Story 3, on v100
 ├── data-file.ts                        # the source from a file: hashed with node:crypto while read, then one SharedArrayBuffer
 ├── pool.ts, worker.ts                  # fixed worker pool, each worker running core/analysis.ts
 ├── results.ts                          # stored results, tokens (analysis-core's Tokenizer)
-├── stored-result.ts, result-summary.ts # a result's stored form; filterPathways and getResultSummary (T033b)
+├── held.ts                             # a held result read back, an unusable one discarded (T034)
+├── species-list.ts                     # getSpeciesList and getSpecies among the data file's species (T033b-2b)
+├── stored-result.ts, result-summary.ts # a result's stored form; filterPathways, getResultSummary and the token reads' answers (T033b, T034)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts
 
 tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
-                                        #   four browser-safe modules that core/ may import (T025), and
-                                        #   nine Node ones: java-decoding, java-charsets,
-                                        #   java-multibyte, java-case, spring-text, spring-binding,
-                                        #   servlet-parameters, multipart and tika-sniff (T032a)
+                                        #   five browser-safe modules that core/ may import (T025;
+                                        #   java-numbers, T033d), and ten Node ones: java-decoding,
+                                        #   java-charsets, java-multibyte, java-case, spring-text,
+                                        #   spring-binding, servlet-parameters, multipart and
+                                        #   tika-sniff (T032a), and analysis-token (T033c)
 deploy/analysis-export/                 # Maven project + Dockerfile on analysis-core: its dump (n, p, k, routes,
                                         #   identifiers) for golden (T007); later the flat file (T027)
 deploy/analysis-node/Dockerfile

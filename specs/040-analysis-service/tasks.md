@@ -32,7 +32,9 @@
   and T033b (T033b-1, T033b-2) on 31 Dec 2026, when T033 was split; T033c and T033d on
   31 Dec 2026, by the periodic review of that day (c); T033b-2a and T033b-2b on 31 Dec
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
-  (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581).
+  (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
+  T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
+  review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1777,13 +1779,13 @@ answering 501 first.
       `getSpecies` rule are copies of content-node's (`spring.ts`'s `javaPathDecode` and
       `rawSegment`, `server.ts`'s guard, `pathways-events-endpoints.ts`'s `javaCapitalize`
       and `hierarchySpecies`), and belong in `tools/java-compat`, moved on `main` first as
-      T033d's were. Two divergences to settle in that move: content-node's `rawSegment`
-      reads the segment by its index in the whole target, so an absolute-form request
-      (`GET http://host/ContentService/…`) reads the wrong segment, which #1577's review
-      found here (analysis-node's `rawPath` now takes the scheme and host off first); and
-      content-node's `objects.ts` `speciesFilter` capitalises with `toUpperCase` alone, where
-      `javaCapitalize` and `species-list.ts` title-case (the digraphs). `fromUpload` and the
-      query-and-fields reader repeat the mapping family's, a helper in `body.ts` for both;
+      T033d's were. Two divergences to settle in that move: an absolute-form request to
+      content-node (`GET http://host/ContentService/…`) is answered Spring's 404 by the
+      `//` guard before any segment is read (T033f), where #1577's review found that
+      analysis-node read the wrong segment (its `rawPath` now takes the scheme and host
+      off first); and content-node's `objects.ts`
+      `speciesFilter` capitalises with `toUpperCase` alone, where `javaCapitalize` and
+      `species-list.ts` title-case (the digraphs). `fromUpload` and the query-and-fields reader repeat the mapping family's, a helper in `body.ts` for both;
       `UPLOAD_FIELDS` lists by hand what `parameters()` reads.
     - **#1577's review** (1 Jan 2027), each new case seen failing on the reviewed head
       (`6966584f`) or on a mutant from a kept copy (8, all caught):
@@ -1941,11 +1943,70 @@ answering 501 first.
         `recentToken`'s counter 2 (replay.spec). #1580's review: 200k inputs through the
         old and new `tokenName`, no difference; `recentToken` the same over 100k dates in
         4 zones; no name reaches the filesystem.
-- [ ] T033e **(main)** `scripts/check-move.mjs` reads only content-node and
-      java-compat (`SHARED_DIRS`), so a move between analysis-node and java-compat
-      (T033c-2, #1580) was checked with a copy patched to read `../analysis-node/` too.
+- [ ] T033e **(v100, or main after the merge)** `scripts/check-move.mjs` reads only
+      content-node and java-compat (`SHARED_DIRS`), so a move between analysis-node and
+      java-compat (T033c-2, #1580) was checked with a copy patched to read
+      `../analysis-node/` too.
       The directories it reads should be an argument, not patched for each such move.
-      Owed, not started.
+      Owed, not started. `v100`'s `check-move.mjs` is ahead of `main`'s (the file-path
+      rule of the periodic review of 31 Dec 2026, b, and #1564's reviews), so this is done
+      on `v100`, or on `main` after `v100` is merged, not on `main` before it, which would
+      edit the older copy.
+- [ ] T033f **(main)** Tomcat's and Spring's reading of a path, and commons-lang3's
+      `capitalize` with graph-core's species-name rule, once in `tools/java-compat` for both
+      services (the periodic review of 1 Jan 2027, b). T033b-2b's /simplify left these as
+      owed, and T034's record points back to that list, but both tasks are ticked, so no
+      open task held them. Each is a copy today:
+  - the path decoder: content-node's `spring.ts` `javaPathDecode` (behind `pathId`) and
+    analysis-node's `spring.ts` `pathDecoded` (behind `pathVariable`), the same rule
+    (UTF-8, each malformed sequence U+FFFD);
+  - the raw path: content-node's `rawSegment` and analysis-node's `rawPath`;
+  - Tomcat's guard and its 400 page: content-node's `server.ts` and analysis-node's
+    `server.ts` (`TOMCAT_BAD_REQUEST`), the same regular expression and page;
+  - `StringUtils.capitalize`: content-node's `javaCapitalize`
+    (`pathways-events-endpoints.ts`) and analysis-node's `capitalised`
+    (`species-list.ts`), each with the digraph table; and `getSpecies`' name rule,
+    content-node's `hierarchySpecies` and analysis-node's `found`.
+  - Two divergences to settle in the move, each with a case:
+    - **An absolute-form request.** content-node answers one with Spring's 404, where
+      Java, and analysis-node since #1577's review, answer its path. Measured on
+      content-node at `v100`'s head, whose content-node is `main`'s, on a raw socket:
+      `/ContentService/openapi.json` 200, and the same target in absolute form,
+      `http://x/ContentService/openapi.json`, 404. The `//` check in its Tomcat guard
+      reads the whole target, scheme and host included, before any segment is read.
+      T033b-2b's record first said content-node "reads the wrong segment"; it never gets
+      that far. The shared raw path takes the scheme and host off, as `rawPath` does.
+      **Low priority:** only a client connecting to content-node itself can send one.
+      nginx's `proxy_pass` with no URI (every route in `routes-core.conf`) forwards the
+      request's path in origin form: measured with the nginx image, an absolute-form
+      `GET http://x/ContentService/openapi.json` reached the upstream with the target
+      `/ContentService/openapi.json`.
+    - **The species filter's capital.** content-node's `objects.ts` `speciesFilter`
+      upper-cases the first UTF-16 unit. `javaCapitalize` and `capitalised` title-case the
+      first code point (the digraphs), and leave a letter whose upper case is two letters
+      (`ß`) as it is.
+  - On `main` first, as T033d's move was (`scripts/check-move.mjs` for the moves). Then,
+    after the sync, analysis-node's copies go on `v100`. Seen failing: the absolute-form
+    case on content-node (404 before).
+- [ ] T033g **(main)** content-node's remaining copies of java-compat's text helpers (the
+      periodic review of 31 Dec 2026, b, B-L2, which owed them to a `main` pull request
+      that no task held; #1582's review). Each copy is given up for java-compat's:
+  - `tools/content-node/custom-interactors-parse.ts`: `javaTrim`, `javaSplit`,
+    `javaWhitespace` (by `isJavaWhitespace`: the copy is a regex of Unicode classes, which
+    agrees on all 65,536 code units today but would drift with Node's Unicode version) and
+    `SPACE` (by `JAVA_SPACE`, which is on `v100` only: that one waits for the `v100`
+    merge);
+  - `tools/content-node/psicquic-answer.ts` and `jsoup-text.ts`: `javaTrim`, and
+    psicquic-answer's comment that a leaf may not import it (since T025 java-compat is open
+    to every module);
+  - `tools/content-node/reaction-layout/text.ts`: `javaTrim`, whose text differs
+    (`substring` for `slice`), so an edit, reviewed as one;
+  - `tools/content-node/snapshot-schema.ts`: `javaJson`, and its comment ("so this script
+    needs no graph" no longer holds: `java-json.ts` imports nothing).
+  - `scripts/check-move.mjs` reports each as a move but reaction-layout's. The specs that
+    cover the files pass unchanged (`custom-interactors-parse.spec.ts`, `psicquic*.spec.ts`,
+    `jsoup-text.spec.ts`, `reaction-layout/*.spec.ts`; `snapshot-schema.ts` has only
+    `tools/load.spec.ts`).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2092,9 +2153,10 @@ answering 501 first.
       normalised identifiers by a set (`R-` as sent, the rest as `Long.toString`, which
       is `PathwayNodeSummary.is` for them), not `pathwayIs` per pair; `booleanWithDefault`
       reads through `booleanOrNull`; `mapping-endpoints.ts`' flags through
-      `parameterValues`. Left, **owed** (already in T033b-2b's list): the path decoder,
-      now `spring.ts`'s `pathDecoded`, is content-node's `javaPathDecode` again and
-      belongs in `tools/java-compat`, moved on `main` first.
+      `parameterValues`. Left, **owed** (already in T033b-2b's list, and held by T033f
+      since the periodic review of 1 Jan 2027, b): the path decoder, now `spring.ts`'s
+      `pathDecoded`, is content-node's `javaPathDecode` again and belongs in
+      `tools/java-compat`, moved on `main` first.
     - **#1581's review** (1 Jan 2027), each fix's case seen failing first (on the
       reviewed head `258033ca`, or on a mutant from a kept copy, restored, `cmp`):
       - Operation 25's order was wrong at 12, 24, 48 … (3·2^k) identifiers not found:
@@ -2117,6 +2179,21 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         analysis-service `9b147e1` sets no path matching (`WebConfig`,
         `application.properties`). So `/page/R-HSA-1.x` names `R-HSA-1.x` (-1), as here; a
         case added, and a mutant stripping the suffix caught.
+    - **The periodic review of 1 Jan 2027 (b):**
+      - The three contract types T034 first writes (`AnalysisPathwayBase`,
+        `AnalysisSpeciesFilteredResult`, `AnalysisBin`) kept T026's `@public` tag, against
+        T033's rule that a type a writer reads loses it. The tags are dropped, so knip
+        holds them. Seen failing: with the tags, `result-summary.ts` no longer using
+        `AnalysisBin` left the dead-code count at 99; without them, it is 100.
+      - The token reads' 503 on a service started without its analyses had no case: a
+        mutant answering it with the error handler's 500 passed all 22 analysis-node spec
+        files. A case now asks all seven operations, and fails on that mutant.
+      - The Kryo order of operation 25 was checked again, with the war's Kryo 5.3.0 jars
+        on JDK 11 against `notFoundAnswer`'s rebuild: the same order at 11, 12, 13, 23, 24,
+        25, 48, 96, 100 and 192 ids, reordered from the saved set at 12, 24, 48, 96 and 192.
+        No other answer of operations 3–8 or 21–27 is read from a set or map Kryo rebuilds.
+        `resourceSummary` and `speciesSummary` are lists, sorted when the analysis ran,
+        and operation 27's `MapSet` is made fresh on each read.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
   - **Owed** (#1581's review): every answer written from a HashMap, HashSet or MapSet
@@ -2420,12 +2497,20 @@ decision with its date and reasons.
       once T050 lands. It looks for helpers copied between the harness, the service and
       content-node, and for rules that no longer fit together. Its findings are fixed by
       pull request, and recorded in `documentation/reviews/`.
+  - Known already (the periodic review of 1 Jan 2027, b): analysis-node binds one
+    method's parameters in two ways, `identifiers-endpoints.ts`' `parameters()` (each
+    failure returned as an answer) and `token-endpoints.ts`' `binder()` (each thrown as
+    `Refused`), over the same `spring.ts` and java-compat helpers. Its families repeat
+    `HUMAN` (48887) and the `JSON_TYPE`, `TEXT` and `UPLOAD` media types
+    (`identifiers-endpoints.ts` and `mapping-endpoints.ts`; `TEXT` in
+    `database-endpoints.ts` too).
 - [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
       `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
-      2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1563,
-      `main`'s head is the two branches' merge base, and both versions hold the same nine
-      Node modules (T032a), so git takes `v100`'s without a conflict. The check stays: a
-      change to the file on `main` before the merge makes it a conflict again.
+      2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1579,
+      `main`'s head is the two branches' merge base, and both versions hold the same ten
+      Node modules (T032a's nine, and T033c-1's `analysis-token`), so git takes `v100`'s
+      without a conflict. The check stays: a change to the file on `main` before the
+      merge makes it a conflict again.
 - [ ] T054 [user] Release100's release notes and a news story: the analysis numbers
       change (#1492's FDRs, interactor p-values, very small p-values), with the counts
       from T008 and T022, so reactome2py and ReactomeGSA users know why. They say too
@@ -2433,6 +2518,40 @@ decision with its date and reasons.
       Data page) and the BioModels links on pathway pages made from it change, because
       of the FDR and `llp` fixes and the direct upper tail, with T021's counts. Written
       with the `add-article` skill; the owner approves the text.
+
+## Open for the owner
+
+The questions this spec still holds for the owner, each where its detail is. Listed
+here by the periodic review of 1 Jan 2027 (b), so there is one place to read them. A
+question answered is ticked off here with its date, and its task says what was
+decided.
+
+- **T009a:** which analysis-core commit makes the dump (the periodic review of 25 Dec
+  2026). `100.tsv` should say which.
+- **T031:** the order of two main identifiers in one `HashSet` bucket (the periodic
+  review of 26 Dec 2026, B-L1). The file's order is taken, and no hash column was added
+  (the owner's decision); whether the corpus's answers are measured for it before T035
+  and T036 rely on it stays open.
+- **T050:** which service is the release check's other side in each outcome (the
+  periodic review of 25 Dec 2026).
+- **T033c-2:** the zone production's Java AnalysisService runs in. UTC is assumed from
+  the repository's Java image (#1580).
+- **T034:** whether a token of another release answers the 410 Java's description
+  documents ("Result deleted due to a new data release"), which Java's code does not do.
+  Today it is answered as stored, as Java's code does (#1581).
+- **T043:** one style for this service's own messages, before T043 declares them. Raised
+  by the periodic review of 31 Dec 2026 (c); the reviews of 1 Jan 2027 and 1 Jan 2027 (b)
+  list the messages added since. The recommendation: Java's form, a sentence with a
+  capital and a full stop.
+- **T033d:** whether its second half (the String, Boolean and Double helpers in
+  java-compat, used by content-node too) is wanted (the periodic reviews of 31 Dec 2026,
+  c, and 1 Jan 2027).
+- **T053:** whether the replay's `springBoolean` should be java-compat's, and whether
+  `scripts/check-move.mjs` runs in CI on pull requests labelled as moves (the periodic
+  review of 31 Dec 2026, b).
+- **The specs' wall-clock budgets** (not this spec's alone): the timing recommendation of
+  the periodic review of 31 Dec 2026 (b), its topic E, for the budgets a loaded host
+  overran at pre-push.
 
 ## Dependencies
 
@@ -2470,7 +2589,9 @@ decision with its date and reasons.
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
     T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578, in
-    `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2).
+    `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2, #1580). T033d's
+    second half, T033f and T033g on `main` any time, one open at a time (T033g's `SPACE`
+    after the `v100` merge); T033e on `v100`, or after the `v100` merge (its note).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;

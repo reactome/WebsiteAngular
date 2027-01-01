@@ -122,6 +122,30 @@ describe('the token', () => {
     expect((await get(`/token/${unreadable}`)).status).toBe(410);
     expect(await results.find(resultKey('not a stored form', null, false))).toBeUndefined();
   });
+
+  // The periodic review of 1 Jan 2027 (b): as the identifiers operations answer it
+  // (identifiers-endpoints.spec.ts), never the error handler's 500.
+  it('answers 503 on a service started without its analyses, in every token read', async () => {
+    const data = readData(await readDataFile(FIXTURE), 99);
+    const state: DataState = { kind: 'ready', data };
+    const bare = await new Promise<Server>((resolve) => {
+      const started = app(() => state).listen(0, '127.0.0.1', () => resolve(started));
+    });
+    try {
+      const at = `http://127.0.0.1:${(bare.address() as AddressInfo).port}/AnalysisService/token/${token}`;
+      for (const path of ['', '/resources', '/notFound', '/page/R-HSA-1', '/pathways/binned'])
+        expect([path, (await fetch(at + path)).status]).toEqual([path, 503]);
+      expect((await fetch(`${at}/filter/species/48887`)).status).toBe(503);
+      const posted = await fetch(`${at}/filter/pathways`, {
+        method: 'POST',
+        body: 'R-HSA-1',
+        headers: { 'content-type': 'text/plain' },
+      });
+      expect(posted.status).toBe(503);
+    } finally {
+      await new Promise<void>((resolve) => bare.close(() => resolve()));
+    }
+  });
 });
 
 describe('operation 21', () => {
