@@ -3,6 +3,7 @@
  * entity's name once fitted into lines at the 7:3 ratio, measured with the
  * widths Java's font metrics give (text-widths.ts).
  */
+import { javaTrim } from '../../java-compat/java-strings.ts';
 import { JavaNullPointerException } from './model.ts';
 import { LINE_HEIGHT, MISSING_WIDTH, WIDTH_RUNS } from './text-widths.ts';
 
@@ -109,15 +110,6 @@ function splitWord(word: string): string[] {
   }
   if (start < word.length) parts.push(word.substring(start));
   return parts;
-}
-
-/** String.trim: every character at or below U+0020 off both ends. */
-function javaTrim(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
-  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
-  return text.substring(start, end);
 }
 
 /** String.split(" "): on each space, trailing empty parts dropped; "" alone is [""]. */

@@ -77,7 +77,12 @@ import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { JavaNumberFormat, clientFor, clientInteraction, parseDouble } from './psicquic-clients.ts';
 import { clusterInteractions, pairOf } from './psicquic-cluster.ts';
 import { jdk11FloatText } from './java-float.ts';
-import { messageFormat } from '../java-compat/java-strings.ts';
+import {
+  isJavaWhitespace,
+  javaSplit,
+  javaTrim,
+  messageFormat,
+} from '../java-compat/java-strings.ts';
 import { MitabError, readMitab } from './psicquic-mitab.ts';
 import { miScore, type Ontology } from './psicquic-score.ts';
 
@@ -169,35 +174,9 @@ const candidate = (fields: Partial<Candidate> = {}): Candidate => ({
   ...fields,
 });
 
-/** Character.isWhitespace: Unicode's spaces but the no-break ones, and the separators below U+0020 Java counts. */
-function javaWhitespace(c: string): boolean {
-  const code = c.charCodeAt(0);
-  // Tab to carriage return, and the four separators U+001C to U+001F.
-  if ((code >= 0x09 && code <= 0x0d) || (code >= 0x1c && code <= 0x1f)) return true;
-  // The no-break spaces are not white space to Java.
-  if (code === 0xa0 || code === 0x2007 || code === 0x202f) return false;
-  return /[\p{Zs}\p{Zl}\p{Zp}]/u.test(c);
-}
-
 /** commons-lang StringUtils.isBlank. */
-const isBlank = (text: string | null) => text === null || [...text].every(javaWhitespace);
-
-/** String.trim: up to U+0020 off both ends. */
-function javaTrim(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
-  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
-  return text.slice(start, end);
-}
-
-/** String.split on a pattern: trailing empty strings removed, so one of only separators is nothing. */
-function javaSplit(text: string, separator: RegExp): string[] {
-  const parts = text.split(separator);
-  if (parts.length === 1) return parts;
-  while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
-  return parts;
-}
+const isBlank = (text: string | null) =>
+  text === null || [...text].every((c) => isJavaWhitespace(c.charCodeAt(0)));
 
 /** Double.compare: NaN above everything and equal to itself, -0.0 below 0.0. */
 function javaDoubleCompare(a: number, b: number): number {

@@ -32,6 +32,7 @@
  * <frameset> and <isindex>.
  */
 import { readFileSync } from 'node:fs';
+import { javaTrim } from '../java-compat/java-strings.ts';
 
 /** jsoup-tables.json: Jsoup's named entities and known tags (JsoupTables.java). */
 export interface JsoupTables {
@@ -855,15 +856,6 @@ function text(root: Node) {
   };
   visit(root);
   return javaTrim(accum);
-}
-
-/** String.trim: every character at or below U+0020 off both ends. */
-function javaTrim(value: string) {
-  let start = 0;
-  let end = value.length;
-  while (start < end && value.charCodeAt(start) <= 0x20) start += 1;
-  while (end > start && value.charCodeAt(end - 1) <= 0x20) end -= 1;
-  return value.slice(start, end);
 }
 
 /** Jsoup.parse(html).text(). */
