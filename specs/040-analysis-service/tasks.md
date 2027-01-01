@@ -1597,7 +1597,7 @@ answering 501 first.
       follows the data file's order, where Java's follows its build (as T031's B-L1).
     - **#1569's review** (31 Dec 2026), each finding reproduced and its spec seen failing
       first on the reviewed head:
-      - A held file that does not decode (another `FORMAT`, as T037's bump will leave every
+      - A held file that does not decode (another `FORMAT`, as T036a's bump to format 2 left every
         held result) was a 500 that stuck, as each `find()` made it the most recently used.
         Now, as Java's `AnalysisHelper.analyse` analyses again on any failure to read the
         result back, it is discarded (`ResultStore.discard`, new) and the input analysed
@@ -2378,8 +2378,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Operation 31** binds the token, `{pathway}`, `page` and `pageSize` (`Integer`, no
       default), `resource` (`TOTAL`); after the token, a `resource` naming none 400 (FR-024,
       now 21–23 and 26–33; its row stays T023's; Java answers 200, no body). 404 where the
-      pathway is none or found no interactor (`getFound() == 0`); `filter(resource,
-pageSize, page)` with the resource upper-cased; null (200, no body, no Content-Type)
+      pathway is none or found no interactor (`getFound() == 0`);
+      `filter(resource, pageSize, page)` with the resource upper-cased; null (200, no body, no Content-Type)
       where the page is not within them; an end past the largest int 400 (the register's
       page row widened); `found` the page's size; `resources` `[]` for TOTAL (the set
       `FoundInteractors` never fills), else the one asked for. 28 and 29 answer
@@ -2433,6 +2433,21 @@ pageSize, page)` with the resource upper-cased; null (200, no body, no Content-T
       and 3,000 more random pathways against Java, run again after it, all caught, all the
       same. Left, as they reach past this diff: 25's paging through the same `pageOf`, and
       the entities' `foundTotal` keys, unique already, merged without a sort.
+    - **#1586's review** (1 Jan 2027; no correctness finding: fix (c) as `Dump.java` and
+      analysis-core compute it, n with interactors on all three sides; `processInteractor`,
+      operation 31 and `Interactors.java` as analysis-core and the controller; the
+      reviewer's four mutants caught). Fixed: each interactor's accession and reactions are
+      pushed once per resource it interacts under in a pathway, not once per main
+      identifier (specs pass; skipping them altogether caught by 9 cases; leaving the
+      per-resource set unfilled, the former behaviour, survives, as an equivalent mutant
+      should); `held.ts` and #1569's review note name T036a's bump, not T037's. The
+      whole-proteome timing and memory with interactors is owed under T047.
+      - **Said plainly:** the "golden" seeds of `analysis.spec.ts` are self-consistency:
+        golden's p-value arithmetic over the core's own n, p and k, not k and n set against
+        golden's rows. The real check is T036b, against `corpus/golden/99.tsv`, which holds
+        14,823 rows for its six interactors-on cases that analyse (counted here by case;
+        the review's 13,845 leaves out `form-projection`'s 978). And B-L1 is likelier to
+        show for interactors than for entities, with many per pathway sharing buckets.
 - [ ] T036b [US3] Interactors against the fixed Java: the interactors-on corpus cases pass
       against the fixed Java and golden (T036's done-criterion, split from T036a on 1 Jan
       2027). After T010–T015a (T012 is fix (c)) and with T045's run; its answers' orders
@@ -2579,6 +2594,14 @@ decision with its date and reasons.
     information only, so "at today's speed" is measured. It is not set against the Node
     service's.
   - C7–C9 are gathered for the Node service (and the fixed Java, as information).
+  - **Owed** (#1586's review): a timed whole-proteome submission with interactors on, for
+    the Node service, with its memory (the worker's RSS) and its stored result's size. The
+    Node core keeps every interactor record and `foundTotal` key per pathway and ancestor,
+    then sorts and de-duplicates them at the end: a synthetic bench of 10,000 interactors
+    (about 4.3 million records) took 19 s in one worker at 2.6 GB RSS, 15 s once reactions
+    were pushed once per resource (done in #1586); real release-99 data is estimated at
+    about a third of that. If it does not pass, de-duplicating as the records are made
+    (stamps per pathway, as the entities' counts are kept) is the option noted.
   - The raw tables go in `specs/040-analysis-service/measurements/` (counts and timings
     only). If T045 recorded "not at parity", only today's Java's and the fixed Java's
     values are kept, for the record.

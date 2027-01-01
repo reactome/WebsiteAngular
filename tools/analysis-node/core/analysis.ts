@@ -257,15 +257,20 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
             s['pathways.ancestors.values'],
             leaf
           );
+          // The accession and the reactions go under each resource once, whatever it interacts with there.
+          const resources = new Set<number>();
           for (let i = 0; i + 1 < pairs.length; i += 2) {
             const resource = pairs[i] ?? 0;
             found = true;
             sampleOf(resource, accession);
             if (reactions.length === 0) continue;
+            const first = !resources.has(resource);
+            resources.add(resource);
             for (let a = -1; a < ancestors.length; a += 1) {
               const pathway = a < 0 ? leaf : (ancestors[a] ?? 0);
               interactorHit[pathway] = 1;
               interactorRecords.push(pathway, interactor, resource, pairs[i + 1] ?? 0, index);
+              if (!first) continue;
               totalKeys.push(totalKey(pathway, resource, accession));
               for (const reaction of reactions)
                 reactionKeys.push(reactionKey(pathway, resource, reaction));
