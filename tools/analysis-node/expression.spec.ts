@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { analyse } from './core/analysis.ts';
 import { readData } from './core/data.ts';
 import { averages, expressionValues, slotAverages } from './expression.ts';
+import { entitiesRead } from './kryo-order.ts';
 import { speciesFilteredAnswer } from './result-summary.ts';
 import { fixtureSource } from './spec-support.ts';
 import {
@@ -116,17 +117,43 @@ describe('one value per main identifier (T015a)', () => {
         expect(valuesOf(back, stId, slot)).toEqual(valuesOf(result, stId, slot));
   });
 
-  it('is empty for an analysis without values', () => {
-    const plain = { ...result, expression: { columnNames: [], min: null, max: null } };
+  it('is empty for an analysis without values, and stored with none', () => {
+    const identifiers = ['P00001', 'P00002'];
+    const plain = storedResult(data, analyse(data, { identifiers }), {
+      identifiers,
+      summary: { ...result.summary, type: 'OVERREPRESENTATION' },
+      projectTo: null,
+      columnNames: [],
+      values: [[], []],
+      warnings: [],
+    });
+    expect(plain.pathways.every((p) => p.exp.length === 0)).toBe(true);
     expect(valuesOf(plain, 'R-HSA-1', 0)).toEqual([]);
+  });
+
+  it('is stored with each counter, in its order, and read from there', () => {
+    const r1 = result.pathways.find((p) => p.stId === 'R-HSA-1');
+    expect(r1?.exp).toEqual([
+      [14 / 3, 11 / 3],
+      [14 / 3, 11 / 3],
+      [3.5, 6],
+      [7, -1],
+    ]);
+    // What is stored is what is answered: a read does not make them again.
+    const changed = { ...result, values: result.values.map(() => [0, 0]) };
+    expect(valuesOf(changed, 'R-HSA-1', 0)).toEqual([14 / 3, 11 / 3]);
   });
 });
 
 /**
- * A stored result made by hand: one pathway, UNIPROT's P1 from A ([1, 2]) and
- * the auxiliary EMBL's E1 from B ([10, 20]).
+ * A stored result made by hand, of one pathway: by default UNIPROT's P1 from A
+ * ([1, 2]) and the auxiliary EMBL's E1 from B ([10, 20]); its averages made
+ * when read (`exp` empty).
  */
-function withAuxiliary(): StoredResult {
+function handMade(
+  more: Partial<StoredResult> = {},
+  found: number[] = [0, 0, 0, 1, 1, 1]
+): StoredResult {
   const counter = (slot: number): StoredCounter => [
     slot,
     4,
@@ -186,13 +213,53 @@ function withAuxiliary(): StoredResult {
         llp: false,
         inDisease: false,
         counters: [0, 1, 2, 3].map(counter),
-        found: [0, 0, 0, 1, 1, 1],
+        found,
         reactions: [],
         interactors: [],
+        exp: [],
       },
     ],
+    ...more,
   };
 }
+const withAuxiliary = () => handMade();
+
+describe('each row once, in the walk’s order', () => {
+  it('counts a submitted identifier found by two key resources once', () => {
+    // A reaches P1 as UNIPROT and as HGNC, B as UNIPROT: P1 is (1 + 4) / 2, not (1 + 1 + 4) / 3.
+    const result = handMade(
+      {
+        identifiers: ['A', 'B'],
+        values: [[1], [4]],
+        expression: { columnNames: ['a'], min: 1, max: 4 },
+        samples: [[0, 'P1']],
+        keyResources: ['UNIPROT', 'HGNC'],
+      },
+      [0, 0, 0, 0, 1, 0, 1, 0, 0]
+    );
+    expect(valuesOf(result, 'R-HSA-1', 0)).toEqual([2.5]);
+  });
+
+  it('sums a main identifier’s rows in the order Kryo’s maps are walked', () => {
+    // Three rows of one main identifier, whose sum's last bit depends on its order: the walk
+    // (kryo-order.ts) is B (0.1), then A (0.2), then C (0.3) here; reversed, it differs.
+    const result = handMade(
+      {
+        identifiers: ['A', 'B', 'C'],
+        values: [[0.2], [0.1], [0.3]],
+        expression: { columnNames: ['a'], min: 0.1, max: 0.3 },
+        samples: [[0, 'P1']],
+        keyResources: ['UNIPROT'],
+      },
+      [0, 0, 0, 1, 0, 0, 2, 0, 0]
+    );
+    const [pathway] = result.pathways;
+    if (!pathway) throw new Error('no pathway');
+    expect(entitiesRead(result, pathway).map(([row]) => row)).toEqual([1, 0, 2]);
+    expect(valuesOf(result, 'R-HSA-1', 0)).toEqual([(0.1 + 0.2 + 0.3) / 3]);
+    expect((0.1 + 0.2 + 0.3) / 3).not.toBe((0.3 + 0.2 + 0.1) / 3);
+  });
+});
 
 describe('the auxiliary main resources', () => {
   it('are left out of the importable TOTAL, and counted in the TOTAL and their own', () => {
@@ -245,8 +312,9 @@ describe('the order of the sums, measured', () => {
   // The recorded expression analysis (tools/analysis-types/recorded): Java's found
   // elements of R-HSA-2514859, 27 identifiers each of one main identifier and one
   // interactor of two accessions, and Java's average of them, as operation 23 answered
-  // it. Summed in a HashSet's order the average is Java's to the last bit; in the order
-  // listed, three of its four columns differ in the last place.
+  // it. Summed in a HashSet's order the average is Java's to the last bit; summed in the
+  // order listed (the entities, then the interactor once per accession), all four columns
+  // differ in the last place.
   it("gives Java's average bit for bit, summed in a HashSet's order", () => {
     const recorded = JSON.parse(readFileSync(RECORDED, 'utf8')) as {
       route: string;

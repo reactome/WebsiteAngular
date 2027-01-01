@@ -131,6 +131,7 @@ function stored(
         found: m.found,
         reactions: m.pairs,
         interactors: m.interactors ?? [],
+        exp: [],
       },
     ],
   };

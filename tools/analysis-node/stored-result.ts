@@ -36,9 +36,10 @@
  *   Java's analysis met it in (T031's B-L1).
  *
  * - **Each submitted identifier's values** (T037), what its found entities,
- *   interactors and identifiers not found answer as `exp`, and what the
- *   pathways' averages are made from when they are read (expression.ts), so
- *   a result read back averages as the result computed did.
+ *   interactors and identifiers not found answer as `exp`; and each
+ *   counter's averages of them (expression.ts), made once from this stored
+ *   form as it is stored, so a result read back answers as the one computed
+ *   did, and a read does not make them again.
  *
  * A double is kept as JSON writes it, which reads back as the same double; a
  * non-finite one, and -0.0 (which JSON writes 0), as its name. A stored
@@ -47,6 +48,7 @@
  */
 import type { AnalysisResult } from './core/analysis.ts';
 import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core/data.ts';
+import { pathwayAverages } from './expression.ts';
 
 /**
  * The stored form's version: a file of any other is not read (NotStored),
@@ -117,6 +119,12 @@ export interface StoredPathway {
    * submitted identifier (`PathwayNodeData.interactors`).
    */
   readonly interactors: readonly number[];
+  /**
+   * Each counter's expression averages, in `counters`' order (T037a): made
+   * once, from this stored form, when it is stored. Empty for an analysis
+   * without values.
+   */
+  readonly exp: readonly (readonly (number | null)[])[];
 }
 
 export interface StoredResult {
@@ -356,6 +364,7 @@ export function storedResult(
       found,
       reactions: hit,
       interactors,
+      exp: [],
     });
   });
 
@@ -372,7 +381,7 @@ export function storedResult(
         foundOf(b) - foundOf(a)
     );
 
-  return {
+  const result: StoredResult = {
     format: FORMAT,
     release: data.header.release,
     summary: submitted.summary,
@@ -389,6 +398,18 @@ export function storedResult(
     reactions,
     names,
     pathways: order.flatMap((i) => pathways[i] ?? []),
+  };
+  if (submitted.columnNames.length === 0) return result;
+  return {
+    ...result,
+    pathways: result.pathways.map((pathway) => ({
+      ...pathway,
+      exp: pathwayAverages(
+        result,
+        pathway,
+        pathway.counters.map((counter) => counter[C.slot])
+      ),
+    })),
   };
 }
 
@@ -418,6 +439,10 @@ const double = (value: unknown): number | null | undefined =>
     : value === 'NaN' || value === 'Infinity' || value === '-Infinity' || value === '-0'
       ? Number(value)
       : undefined;
+/** A row of doubles as encodeStored writes them. */
+const isDoubles = (row: unknown) =>
+  Array.isArray(row) && row.every((cell: unknown) => double(cell) !== undefined);
+const doubles = (row: readonly unknown[]) => row.map((cell) => double(cell) ?? null);
 const isCounter = (value: unknown): value is StoredCounter =>
   Array.isArray(value) &&
   value.length === C.fdr + 1 &&
@@ -432,7 +457,9 @@ const isPathway = (value: unknown): value is StoredPathway =>
   value['counters'].every(isCounter) &&
   Array.isArray(value['found']) &&
   Array.isArray(value['reactions']) &&
-  Array.isArray(value['interactors']);
+  Array.isArray(value['interactors']) &&
+  Array.isArray(value['exp']) &&
+  value['exp'].every(isDoubles);
 const isStored = (value: unknown): value is StoredResult =>
   isObject(value) &&
   value['format'] === FORMAT &&
@@ -451,9 +478,7 @@ const isStored = (value: unknown): value is StoredResult =>
   Array.isArray(value['pathways']) &&
   value['pathways'].every(isPathway) &&
   Array.isArray(value['values']) &&
-  value['values'].every(
-    (row: unknown) => Array.isArray(row) && row.every((cell: unknown) => double(cell) !== undefined)
-  );
+  value['values'].every(isDoubles);
 
 /** What decodeStored throws for bytes that are not a stored form of this format. */
 export class NotStored extends Error {}
@@ -474,7 +499,8 @@ export function decodeStored(bytes: Uint8Array): StoredResult {
   const { expression } = value;
   return {
     ...value,
-    values: value.values.map((row) => row.map((cell) => double(cell) ?? null)),
+    pathways: value.pathways.map((pathway) => ({ ...pathway, exp: pathway.exp.map(doubles) })),
+    values: value.values.map(doubles),
     expression: {
       ...expression,
       min: double(expression.min) ?? null,

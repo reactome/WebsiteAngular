@@ -99,6 +99,7 @@ function pathway(
     found: [],
     reactions: [],
     interactors: [],
+    exp: [],
   };
 }
 

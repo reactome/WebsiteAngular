@@ -2509,7 +2509,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         (`doubleList`). Checked against Java's recorded answer (below). Java's fresh answer
         walks the maps as its analysis filled them, not as Kryo reads them, so where two
         main identifiers share a bucket its last bit may differ from Node's (within R2's
-        1e-12), as B-L1.
+        1e-12), as B-L1. Also under B-L1, and negligible: where a bucket is a tree (nine
+        keys sharing a bucket of 64 or more) and two `InteractorIdentifier`s tie on the
+        whole 32-bit hash, Java orders them by `identityHashCode`, which no run repeats.
       - **Kryo's order, measured.** `Expression.java` copies analysis-core's classes (fields,
         equals, hashCodes), fills `entities` and `interactors` as the analysis does, writes
         and reads them back with the war's Kryo 5.3.0 jars and `ResultDataUtils`' settings on
@@ -2524,14 +2526,18 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       - **Against Java's recorded answers** (`tools/analysis-types/recorded/expression.json`,
         the site's demo analysis with interactors): R-HSA-2514859's found elements (27
         identifiers, one main identifier each, and an interactor of two accessions) averaged
-        by `slotAverages` give Java's recorded `exp` bit for bit; in the order listed, three
-        of its four columns differ in the last place. The demo file analysed here answers
+        by `slotAverages` give Java's recorded `exp` bit for bit; summed instead in the order
+        op 29 lists them (the entities, then the interactor once per accession), all four
+        columns differ in the last place (the first record said three: corrected by #1587's
+        review). The demo file analysed here answers
         Java's summary `expression` (`columnNames`, `min` -4.9, `max` 4.98) byte for byte, and
         each of the 28 identifiers Java listed in that pathway has Java's row as its `exp`.
         The corpus's golden (`99.tsv`) holds no averages, so nothing else there is checkable
         now.
       - **The stored form changed** (`FORMAT` 3): each submitted identifier's row (`values`,
-        in `identifiers`' order; a non-finite double or -0.0 by its name). A held result of
+        in `identifiers`' order; a non-finite double or -0.0 by its name), and, since #1587's
+        review, each counter's averages (`exp`, in `counters`' order), made once from the
+        stored form as it is stored. A held result of
         format 2 is not read (NotStored): discarded and answered as a token not held, under the
         register's existing row ("A held result the service can no longer read").
       - The register: no row added or widened (the section 18, the register 225); the
@@ -2558,10 +2564,47 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         `JavaHashMap`s; `interactorsRead`'s hashes through its `split`. The Java comparison
         run again after it (3,000 more pathways, all the same). Left: `averages`' loop as
         written, and `values` checked and converted in two passes, as the counters are.
+    - **#1587's review** (1 Jan 2027; no correctness bug). Each fix's check seen failing
+      first (the new cases against the reviewed head's sources, or a mutant from a kept copy,
+      restored, `cmp`):
+      - **Performance.** The averages were made on every read, the Kryo walk again for each
+        slot. A synthetic result of 20,000 identifiers by 10 columns, 2,000 pathways and
+        535,666 found triples (`scratchpad` bench, not kept): operation 21 with no page
+        4.6 s, operation 22 4.6 s, with `importableOnly` 8.8 s. Now each counter's averages
+        are made once, as the result is stored, from the stored form itself, and kept in it
+        (`exp`; a slot without a counter, which operation 22 can name, is made when read);
+        the walk is made once per pathway, a slot reusing the TOTAL's averages where its
+        walk is the TOTAL's, and Kryo's read simulated only for a set of two or more. The
+        same result: storing 2.5 s, once; operation 21 with no page 0.44 s, operation 22
+        0.38 s, with `importableOnly` 0.40 s, decoding the file 0.12-0.16 s of each. Over
+        0.5 s for storing, so owed under T047 with the numbers. The Java comparison run
+        again after it: 3,000 more pathways, all the same.
+      - **Each row once** had no case: a submitted identifier reaching one main identifier
+        through two key resources counted twice (mutant A) passed every spec. A hand-made
+        case now kills it, and one whose three rows' sum differs reversed kills the rows
+        summed in reverse (mutant B).
+      - **What the comparison proves, said plainly:** `Expression.java`'s T015a weighting
+        is this task's reading of T015a written again in Java, so the 3,300 bit-for-bit
+        matches prove the port with Kryo's and the HashSet's orders, not T015a's meaning.
+        The evidence that does not lean on that reading: the 1,218 pathways with one row per
+        main identifier, against analysis-core's own averaging copied, and Java's recorded
+        answer. What T015a's fixture must pin is in T037b.
+      - The recorded answer's order claim corrected (all four columns, above); the T039 note
+        narrowed to the null met once `min` is set; B-L1's tree-bin tie noted;
+        `contracts/operations.md`'s "agree bit for bit" limited to the stored side.
+      - Mutants, all 28 caught: the 20 above as they now read, and the stored averages not
+        made, not read, read back without their names, or unchecked (the last two survived
+        first: a case now stores a NaN average and refuses a cell that is not a double); the
+        TOTAL's averages reused for any slot; a set of two not simulated.
   - [ ] **T037b** The expression corpus cases pass against the fixed Java and golden, with
-        averages within 1e-12 between the sides (T037's done-criterion). After T015a (whose
-        JUnit fixture should give `Expression.java`'s weighting) and with T045's run; its
-        answers' orders show B-L1 for the sums' last bits.
+        averages within 1e-12 between the sides (T037's done-criterion). After T015a and with
+        T045's run; its answers' orders show B-L1 for the sums' last bits.
+    - T015a's JUnit fixture must pin two things T037a chose (#1587's review), and T037a
+      follows what it pins: the order a main identifier's rows are summed in (with three or
+      more rows the last bit depends on it; T037a sums them in the walk's order); and whether
+      "the rows of the submitted identifiers mapped to it" are a pathway's (T037a: those
+      found in the pathway) or the whole analysis's. They differ where an identifier (an
+      isoform, say) reaches a main identifier only in some pathways.
 - [ ] T038 [US3] Species comparison: operation 20, and its result through the token
       operations; a repeated comparison gives back its token, as Java does. Seen failing:
       the comparison against a species' own projection (not human's).
@@ -2573,9 +2616,11 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     imported case against golden (research R2), so this task's spec shows it.
   - An imported result's `exp` may hold nulls, and a pathway's average may then be null
     (T037a's `expression.ts` skips nulls as `calculateAverage` does). Java's operation 22
-    then throws its NullPointerException (`exp < min` on a null Double, a 500), where
-    T037a's loop passes a null over: measured on an imported result, then matched or
-    declared (T037a, #1587).
+    (`AnalysisStoredResult.java` lines 471-476) sets `min` to a null met while `min` is still
+    null, which changes nothing, as T037a's loop passing it over changes nothing; but a null
+    met once `min` is set throws its NullPointerException (`exp < min` unboxing null, a 500),
+    where T037a's loop passes it over. That second case is to be measured on an imported
+    result, then matched or declared (T037a, #1587).
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -2704,6 +2749,14 @@ decision with its date and reasons.
     information only, so "at today's speed" is measured. It is not set against the Node
     service's.
   - C7–C9 are gathered for the Node service (and the fixed Java, as information).
+  - **Owed** (#1587's review): an expression analysis's stored averages are made on the
+    service's main thread, once, as the result is stored. A synthetic result of 20,000
+    identifiers by 10 columns, 2,000 pathways and 535,666 found triples took 2.5 s to make
+    them (the Kryo walk 0.9 s of it); its token reads then took about 0.4 s (operation 21
+    with no page, operation 22, `importableOnly` or not), of which decoding the stored file
+    is 0.12-0.16 s and most of the rest writing 20,000 doubles as Java does. Measure on a
+    real large expression submission; if it does not pass, the averages can be made in the
+    worker with the analysis.
   - **Owed** (#1586's review): a timed whole-proteome submission with interactors on, for
     the Node service, with its memory (the worker's RSS) and its stored result's size. The
     Node core keeps every interactor record and `foundTotal` key per pathway and ancestor,

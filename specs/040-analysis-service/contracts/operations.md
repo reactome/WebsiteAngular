@@ -199,7 +199,10 @@ as the fixed Java, except for the declared differences. "Task" names the
     accession), its submitted row. Each average skips nulls and is null where none is left;
     an analysis without values has `[]`. Today's Java keeps one row per main identifier,
     which one differing between a fresh and a stored result (bug R12): where a main
-    identifier has one row the two agree bit for bit; otherwise T023's row declares it.
+    identifier has one row the two agree bit for bit on a stored result (the token reads);
+    Java's fresh answers to 3–8 walk its maps in its analysis's order, so their last bit may
+    differ (B-L1); otherwise T023's row declares it. Each counter's averages are made once,
+    as the result is stored, and kept with it.
   - The sums in Java's order: a fresh `HashSet` of the main identifiers and interactors (by
     `String.hashCode` and `Objects.hash`), added as the pathway's `entities` and
     `interactors` are walked as Kryo 5.3.0 reads them back (B-L1 as below).

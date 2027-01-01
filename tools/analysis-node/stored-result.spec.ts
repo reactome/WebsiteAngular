@@ -281,6 +281,25 @@ describe('the bytes', () => {
     expect(Object.is(back.values[0]?.[1], -0)).toBe(true);
   });
 
+  it('keeps each counter’s averages, read back by name where JSON has none (T037a)', () => {
+    const stored = made(['P00001', 'P00002'], null, {
+      columnNames: ['a', 'b'],
+      values: [
+        [Number.NaN, -1],
+        [Infinity, 1],
+      ],
+    });
+    const r1 = stored.pathways.find((p) => p.stId === 'R-HSA-1');
+    // R-HSA-1 holds both: the TOTAL's [NaN, 0.0].
+    expect(r1?.exp[0]).toEqual([Number.NaN, 0]);
+    const back = decodeStored(encodeStored(stored));
+    expect(back.pathways).toEqual(stored.pathways);
+    expect(back.pathways.find((p) => p.stId === 'R-HSA-1')?.exp[0]?.[0]).toBeNaN();
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const broken = { ...stored, pathways: stored.pathways.map((p) => ({ ...p, exp: [['1']] })) };
+    expect(() => decodeStored(bytes(broken))).toThrow(NotStored);
+  });
+
   it('reads -0.0 back as -0.0, which JSON alone writes 0', () => {
     const stored = made(['P00001'], null, { columnNames: ['a'], values: [[-0]] });
     expect(Object.is(stored.expression.min, -0)).toBe(true);

@@ -62,16 +62,24 @@ export function kryoMapSet<K, V>(
   keyHash: (key: K) => number,
   valueHash: (value: V) => number
 ): [K, V[]][] {
-  const filled = new JavaHashMap<K, JavaHashMap<V, true>>({ hash: keyHash });
-  for (const [key, value] of pairs)
-    filled
-      .computeIfAbsent(key, () => new JavaHashMap<V, true>({ hash: valueHash }))
-      .set(value, true);
+  // Each hash taken once; each set kept as the values it was given, each once, in order:
+  // a set of one is its value whatever the table, so only a larger one is simulated.
+  const hashes = new Map<K, number>();
+  const hashOf = (key: K) => {
+    let hash = hashes.get(key);
+    if (hash === undefined) hashes.set(key, (hash = keyHash(key)));
+    return hash;
+  };
+  const filled = new JavaHashMap<K, V[]>({ hash: hashOf });
+  for (const [key, value] of pairs) {
+    const values = filled.computeIfAbsent(key, () => []);
+    if (!values.includes(value)) values.push(value);
+  }
   const sets = new Map(filled.entries());
-  return kryoMap([...filled.keys()], keyHash).map((key) => [
-    key,
-    kryoSet([...(sets.get(key)?.keys() ?? [])], valueHash),
-  ]);
+  return kryoMap([...filled.keys()], hashOf).map((key) => {
+    const added = sets.get(key) ?? [];
+    return [key, added.length < 2 ? added : kryoSet(hashSet(added, valueHash), valueHash)];
+  });
 }
 
 /**

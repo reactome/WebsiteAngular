@@ -26,7 +26,9 @@
  *   (kryo-order.ts, with its B-L1); a main identifier's rows in that walk's
  *   order.
  *
- * A pathway's values are made once per slot for each stored pathway read.
+ * Each counter's averages are made once, when the result is stored
+ * (stored-result.ts), from the stored form itself, so a result read back
+ * answers as the one computed did.
  */
 import {
   entitiesRead,
@@ -45,100 +47,139 @@ export function averages(rows: Iterable<Values>): (number | null)[] {
   const sums: number[] = [];
   const totals: number[] = [];
   for (const row of rows)
-    row.forEach((value, column) => {
-      sums[column] ??= 0;
-      totals[column] ??= 0;
-      if (value === null) return;
-      sums[column] += value;
-      totals[column] += 1;
-    });
-  return sums.map((sum, column) =>
-    (totals[column] ?? 0) > 0 ? sum / (totals[column] ?? 1) : null
-  );
+    for (let column = 0; column < row.length; column += 1) {
+      if (column >= sums.length) {
+        sums.push(0);
+        totals.push(0);
+      }
+      const value = row[column];
+      if (value === null || value === undefined) continue;
+      sums[column] = (sums[column] ?? 0) + value;
+      totals[column] = (totals[column] ?? 0) + 1;
+    }
+  return sums.map((sum, column) => {
+    const total = totals[column] ?? 0;
+    return total > 0 ? sum / total : null;
+  });
+}
+
+/** A main identifier or an interactor in the aggregation: its key, its hash, its rows. */
+interface Member {
+  readonly key: string;
+  readonly hash: number;
+  readonly rows: number[];
 }
 
 /**
  * What one slot averages, as the walk meets it: each main identifier's id
- * with the rows of the submitted identifiers mapped to it (rows of the
- * result's `identifiers`), and each interactor's submitted identifier and
- * accession.
+ * with a submitted identifier mapped to it (a row of the result's
+ * `identifiers`), and each interactor's submitted identifier and accession.
  */
 export interface Averaged {
-  readonly mainIdentifiers: Iterable<readonly [id: string, identifier: number]>;
-  readonly interactors: Iterable<readonly [identifier: number, accession: string]>;
+  readonly mainIdentifiers: Iterable<readonly [id: string, identifier: number, ...unknown[]]>;
+  readonly interactors: Iterable<readonly [identifier: number, accession: string, ...unknown[]]>;
 }
 
 /**
  * The averages of what one slot holds: one value per main identifier (its
- * rows averaged first), one per interactor, summed in a fresh `HashSet`'s
- * order, the main identifiers added first.
+ * rows, each once, averaged first), one per interactor, summed in a fresh
+ * `HashSet`'s order, the main identifiers added first. A main identifier is
+ * keyed by its id (a tree bin orders ids as `compareTo` does), an interactor
+ * by a key no id has (a NUL first).
  */
 export function slotAverages(
   averaged: Averaged,
   identifiers: readonly string[],
   values: readonly Values[]
 ): (number | null)[] {
-  const rowsOf = new Map<string, Set<number>>();
+  const members = new Map<string, Member>();
   for (const [id, identifier] of averaged.mainIdentifiers) {
-    const rows = rowsOf.get(id) ?? new Set<number>();
-    rows.add(identifier);
-    rowsOf.set(id, rows);
-  }
-  // The HashSet<AnalysisIdentifier>: a main identifier keyed by its id, an
-  // interactor by a key no id has (a NUL first), each with its own hash.
-  const hashes = new Map<string, number>();
-  const valuesOf = new Map<string, Values>();
-  for (const [id, rows] of rowsOf) {
-    hashes.set(id, stringHash(id));
-    valuesOf.set(id, averages([...rows].map((row) => values[row] ?? [])));
+    let member = members.get(id);
+    if (!member) members.set(id, (member = { key: id, hash: stringHash(id), rows: [] }));
+    if (!member.rows.includes(identifier)) member.rows.push(identifier);
   }
   for (const [identifier, accession] of averaged.interactors) {
     const id = identifiers[identifier] ?? '';
     const key = `\u0000${id}\u0000${accession}`;
-    hashes.set(key, interactorHash(id, accession));
-    valuesOf.set(key, values[identifier] ?? []);
+    if (!members.has(key))
+      members.set(key, { key, hash: interactorHash(id, accession), rows: [identifier] });
   }
-  const order = hashSet(valuesOf.keys(), (key) => hashes.get(key) ?? 0);
-  return averages(order.map((key) => valuesOf.get(key) ?? []));
+  const order = hashSet(members.keys(), (key) => members.get(key)?.hash ?? 0);
+  return averages(
+    order.map((key) => {
+      const rows = members.get(key)?.rows ?? [];
+      // One row averages to itself: x / 1, and 0.0 + -0.0 is 0.0 at the next level either way.
+      return rows.length === 1
+        ? (values[rows[0] ?? 0] ?? [])
+        : averages(rows.map((row) => values[row] ?? []));
+    })
+  );
+}
+
+/** A pathway's maps walked once: what each slot's averages filter. */
+interface Walk {
+  /** Main identifiers: the id, the submitted identifier's row, the main resource. */
+  readonly mainIdentifiers: (readonly [id: string, identifier: number, resource: number])[];
+  /** Interactors: the submitted identifier's row, the accession, the main resource. */
+  readonly interactors: (readonly [identifier: number, accession: string, resource: number])[];
+}
+
+/** `getEntitiesDuplication` and `getInteractorsDuplication`'s walk, over the maps as Kryo reads them back. */
+function walk(result: StoredResult, pathway: StoredPathway): Walk {
+  const mainIdentifiers: [string, number, number][] = [];
+  for (const [identifier, samples] of entitiesRead(result, pathway))
+    for (const sample of samples) {
+      const [resource, id] = result.samples[sample] ?? [0, ''];
+      mainIdentifiers.push([id, identifier, resource]);
+    }
+  const interactors: [number, string, number][] = [];
+  for (const [[resource], found] of interactorsRead(result, pathway))
+    for (const [identifier, accession] of found)
+      interactors.push([identifier, result.names[accession] ?? '', resource]);
+  return { mainIdentifiers, interactors };
+}
+
+/** Whether main resource `resource` is in counter slot `slot`: 0 TOTAL, 1 the importable TOTAL, 2 + r. */
+const inSlot = (result: StoredResult, slot: number, resource: number) =>
+  slot === 0 || (slot === 1 ? !result.resources[resource]?.aux : resource === slot - 2);
+
+/** `getExpressionValuesAvg` in each of these slots of a pathway, its maps walked once. */
+export function pathwayAverages(
+  result: StoredResult,
+  pathway: StoredPathway,
+  slots: readonly number[]
+): (number | null)[][] {
+  if (result.expression.columnNames.length === 0) return slots.map(() => []);
+  const { mainIdentifiers, interactors } = walk(result, pathway);
+  let total: { size: number; values: (number | null)[] } | undefined;
+  return slots.map((slot) => {
+    const averaged = {
+      mainIdentifiers: mainIdentifiers.filter(([, , r]) => inSlot(result, slot, r)),
+      interactors: interactors.filter(([, , r]) => inSlot(result, slot, r)),
+    };
+    // A slot whose walk keeps all of the TOTAL's, in the same order, has the TOTAL's averages.
+    const size = averaged.mainIdentifiers.length + averaged.interactors.length;
+    if (size === total?.size) return [...total.values];
+    const values = slotAverages(averaged, result.identifiers, result.values);
+    if (slot === 0) total = { size, values };
+    return values;
+  });
 }
 
 /**
  * `getExpressionValuesAvg` for one counter slot of a stored pathway: 0 the
  * TOTAL, 1 the importable TOTAL (no auxiliary main resource), 2 + r main
- * resource r. Empty for an analysis without values, as Java's empty rows
- * average to nothing.
+ * resource r. A counter's were made when the result was stored
+ * (stored-result.ts); a slot without a counter (a resource operation 22 names
+ * that the pathway has none in) is made here. Empty for an analysis without
+ * values, as Java's empty rows average to nothing.
  */
 export function expressionValues(
   result: StoredResult,
   pathway: StoredPathway,
   slot: number
 ): (number | null)[] {
-  if (result.expression.columnNames.length === 0) return [];
-  const made = MADE.get(pathway) ?? new Map<number, (number | null)[]>();
-  MADE.set(pathway, made);
-  const known = made.get(slot);
-  if (known) return known;
-  const values = slotValues(result, pathway, slot);
-  made.set(slot, values);
-  return values;
-}
-
-/** What expressionValues made, per stored pathway read (gone with it) and slot. */
-const MADE = new WeakMap<StoredPathway, Map<number, (number | null)[]>>();
-
-function slotValues(result: StoredResult, pathway: StoredPathway, slot: number) {
-  const inSlot = (resource: number) =>
-    slot === 0 || (slot === 1 ? !result.resources[resource]?.aux : resource === slot - 2);
-  const mainIdentifiers: [string, number][] = [];
-  for (const [identifier, samples] of entitiesRead(result, pathway))
-    for (const sample of samples) {
-      const [resource, id] = result.samples[sample] ?? [0, ''];
-      if (inSlot(resource)) mainIdentifiers.push([id, identifier]);
-    }
-  const interactors: [number, string][] = [];
-  for (const [[resource], found] of interactorsRead(result, pathway))
-    if (inSlot(resource))
-      for (const [identifier, accession] of found)
-        interactors.push([identifier, result.names[accession] ?? '']);
-  return slotAverages({ mainIdentifiers, interactors }, result.identifiers, result.values);
+  const at = pathway.counters.findIndex((counter) => counter[0] === slot);
+  const stored = at < 0 ? undefined : pathway.exp[at];
+  return stored ? [...stored] : (pathwayAverages(result, pathway, [slot])[0] ?? []);
 }
