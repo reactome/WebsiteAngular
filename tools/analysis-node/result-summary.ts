@@ -119,7 +119,8 @@ const EQUIVALENCES: Readonly<Record<string, string>> = {
 
 /** `name.toUpperCase().replaceAll("\\s", "_").trim()`, as both ResourceFactory lookups begin. */
 const JAVA_SPACE_UNIT = new RegExp(`[${JAVA_SPACE}]`, 'g');
-const normalised = (name: string) => javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
+export const normalised = (name: string) =>
+  javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
 
 /** `ResourceFactory.getResource`'s name: normalised, then its equivalence. */
 export const resourceName = (name: string) => {
