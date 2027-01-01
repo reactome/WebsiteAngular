@@ -61,25 +61,21 @@ import {
   sampleName,
   SubmissionError,
 } from './core/parse.ts';
-import type { Analyses, Answer, Endpoint, Request, Service } from './endpoint.ts';
+import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { PoolUnavailable } from './pool.ts';
-import { readStored } from './held.ts';
+import { held } from './held.ts';
 import { namesResource, PageOutOfRange, resultAnswer, type ResultQuery } from './result-summary.ts';
-import { resultKey, TokenRefused } from './results.ts';
+import { resultKey } from './results.ts';
 import { SpeciesPastLong, speciesList } from './species-list.ts';
 import {
   booleanWithDefault,
   doubleWithDefault,
   parameterValues,
   pathVariable,
+  serverName,
   springText,
 } from './spring.ts';
-import {
-  encodeStored,
-  storedResult,
-  type StoredResult,
-  type StoredSummary,
-} from './stored-result.ts';
+import { storedResult, type StoredSummary } from './stored-result.ts';
 import { originalFilename } from '../java-compat/multipart.ts';
 import { javaSplit } from '../java-compat/java-strings.ts';
 import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
@@ -164,68 +160,6 @@ const UPLOAD_FIELDS = [
   'max',
   'importableOnly',
 ] as const;
-
-/** `getServerName`: the protocol, made https by a `supports-ssl: true` header, and the host. */
-function serverName(request: Request): string | null {
-  const host = request.hostname;
-  if (!host) return null;
-  const ssl = (request.get?.('supports-ssl') ?? '').toLowerCase() === 'true';
-  const protocol = request.protocol ?? 'http';
-  return `${ssl && !protocol.endsWith('s') ? `${protocol}s` : protocol}://${host}`;
-}
-
-/**
- * A held result read back, or undefined where it is gone, unusable, not a
- * stored form of this format (held.ts discards those), or another release's:
- * as Java's analyse, which analyses again when it cannot read the result
- * back. Any other failure is the service's own, its 500, and the result
- * stays held.
- */
-async function readHeld(analyses: Analyses, token: string, release: number) {
-  let stored: StoredResult | undefined;
-  try {
-    stored = await readStored(analyses.results, token);
-  } catch (failure) {
-    // Removed meanwhile, or by hand: not held, so nothing to discard.
-    if (failure instanceof TokenRefused) return undefined;
-    throw failure;
-  }
-  if (stored === undefined || stored.release === release) return stored;
-  // The store stops holding it, so the input is analysed again under a new token.
-  await analyses.results.discard(token);
-  return undefined;
-}
-
-/**
- * The result held for `key`, read through the store, or a new analysis kept
- * under a new token. A result the store no longer has (removed by hand, or
- * by the bound since it was found) is analysed again, and so is one it cannot
- * read (a file the folder will not let it read, or another format) or of
- * another release than the data file's, which the store stops holding.
- * Any other failure to read it is the service's 500, and it stays held.
- */
-async function held(
-  analyses: Analyses,
-  release: number,
-  key: string,
-  analyse: () => Promise<StoredResult>
-): Promise<{ token: string; stored: StoredResult }> {
-  const found = await analyses.results.find(key);
-  const stored = found === undefined ? undefined : await readHeld(analyses, found, release);
-  if (found !== undefined && stored) return { token: found, stored };
-  const fresh = await analyse();
-  const bytes = encodeStored(fresh);
-  // Another request for the same input may have kept its result meanwhile: `put` then
-  // gives its token, and the answer is what it kept, as a later read of the token is
-  // (Java answers its own analysis here; declared). Gone or unreadable, it is put again.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const { token, wrote } = await analyses.results.put(key, bytes);
-    if (wrote) return { token, stored: fresh };
-    const kept = await readHeld(analyses, token, release);
-    if (kept) return { token, stored: kept };
-  }
-  throw new Error('the results folder gave a token for this input it could not read three times');
-}
 
 /**
  * The upload's file name as the summary keeps it: `getOriginalFilename`
