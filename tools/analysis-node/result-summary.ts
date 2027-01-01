@@ -39,8 +39,10 @@
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { javaJson } from '../java-compat/java-json.ts';
+import { JavaNumberFormat, javaParseInt } from '../java-compat/java-numbers.ts';
 import { JAVA_SPACE, javaTrim } from '../java-compat/java-strings.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
+import type { AnalysisData } from './core/data.ts';
 import {
   C,
   compareDoubles,
@@ -50,12 +52,16 @@ import {
 } from './stored-result.ts';
 import type { SpeciesRef } from './species-list.ts';
 import type {
+  AnalysisBin,
   AnalysisEntityStatistics,
   AnalysisPathway,
+  AnalysisPathwayBase,
   AnalysisReactionStatistics,
   AnalysisResourceSummary,
   AnalysisResult,
+  AnalysisSpeciesFilteredResult,
   AnalysisSummary,
+  NotFoundIdentifier,
 } from '../../projects/contract/analysis.ts';
 
 /** What the filters and the page are asked for, as Spring bound them. */
@@ -111,10 +117,43 @@ const JAVA_SPACE_UNIT = new RegExp(`[${JAVA_SPACE}]`, 'g');
 const normalised = (name: string) => javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
 
 /** `ResourceFactory.getResource`'s name: normalised, then its equivalence. */
-export const resourceName = (name: string) => {
+const resourceName = (name: string) => {
   const upper = normalised(name);
   return EQUIVALENCES[upper] ?? upper;
 };
+
+/** Whether a resource names one: TOTAL, or one of the data file's, by `getResource`'s name (FR-024). */
+export function namesResource(data: AnalysisData, resource: string): boolean {
+  const name = resourceName(resource);
+  if (name === TOTAL) return true;
+  const names = data.sections['resources.name'];
+  for (let r = 0; r < names.length; r += 1) if (data.string(names[r] ?? 0) === name) return true;
+  return false;
+}
+
+/**
+ * `getMainResource`'s counter slot (2 + r): one of ResourceFactory.MAIN,
+ * which the data file's main resources that are not auxiliary are; -1 for
+ * none, where Java reads the TOTAL.
+ */
+function mainSlot(result: StoredResult, resource: string): number {
+  const upper = normalised(resource);
+  const main = result.resources.findIndex((r) => r.name === upper && !r.aux);
+  return main < 0 ? -1 : 2 + main;
+}
+
+/**
+ * `SpeciesNode.isIn`: the result's species rows with the database id or the
+ * taxonomy id of one listed; null for no list, or an empty one (no filter).
+ */
+function speciesRows(result: StoredResult, species: readonly SpeciesRef[] | null) {
+  if (!species?.length) return null;
+  return new Set(
+    result.species.flatMap((own, row) =>
+      species.some((s) => s.dbId === own.dbId || s.taxId === own.taxId) ? [row] : []
+    )
+  );
+}
 
 /** A pathway's counter in a slot; undefined where it has none (Java's missing Counter). */
 const counterOf = (pathway: StoredPathway, slot: number): StoredCounter | undefined =>
@@ -196,8 +235,11 @@ function genericCompare(a: StoredPathway, b: StoredPathway, slot: number): numbe
   );
 }
 
+/** What the order is asked for by. */
+type SortQuery = Pick<ResultQuery, 'sortBy' | 'order' | 'resource'>;
+
 /** `AnalysisStoredResult.getComparator`. */
-function comparator(result: StoredResult, query: ResultQuery) {
+function comparator(result: StoredResult, query: SortQuery) {
   const upper = query.sortBy?.toUpperCase();
   const type = SORT_TYPES.find((t) => t === upper) ?? 'ENTITIES_PVALUE';
   const name = resourceName(query.resource);
@@ -253,21 +295,12 @@ function summaries(result: StoredResult) {
 /** `filterPathways`: the pathways kept, in order, and the counts. */
 function filtered(result: StoredResult, query: ResultQuery) {
   const { interactors } = result.summary;
-  const upper = normalised(query.resource);
-  // getMainResource: ResourceFactory.MAIN alone, which the data file's main resources that are not auxiliary are.
-  const main = result.resources.findIndex((r) => r.name === upper && !r.aux);
-  const slot = main >= 0 ? 2 + main : query.importableOnly ? 1 : 0;
+  const main = mainSlot(result, query.resource);
+  const slot = main >= 0 ? main : query.importableOnly ? 1 : 0;
   const kept: StoredPathway[] = [];
   const resourceHits = new Map<string, number>();
   const speciesHits = new Map<number, number>();
-  // SpeciesNode.isIn: the result's species rows with the database id or the taxonomy id of one listed.
-  const listed = query.species?.length
-    ? new Set(
-        result.species.flatMap((own, row) =>
-          query.species?.some((s) => s.dbId === own.dbId || s.taxId === own.taxId) ? [row] : []
-        )
-      )
-    : null;
+  const listed = speciesRows(result, query.species);
   for (const pathway of result.pathways) {
     if (!query.includeDisease && pathway.inDisease) continue;
     const counter = counterOf(pathway, slot);
@@ -292,7 +325,11 @@ function filtered(result: StoredResult, query: ResultQuery) {
 }
 
 /** `EntityStatistics` and `ReactionStatistics` for a pathway, under the resource asked for (`PathwaySummary`). */
-function statistics(result: StoredResult, pathway: StoredPathway, query: ResultQuery) {
+function statistics(
+  result: StoredResult,
+  pathway: StoredPathway,
+  query: Pick<ResultQuery, 'resource' | 'importableOnly'>
+) {
   const upper = query.resource.toUpperCase();
   let slot: number;
   let curated: StoredCounter | undefined;
@@ -334,7 +371,11 @@ function statistics(result: StoredResult, pathway: StoredPathway, query: ResultQ
 }
 
 /** A pathway as `PathwaySummary` writes it. */
-function pathwayJson(result: StoredResult, pathway: StoredPathway, query: ResultQuery): RawJson {
+function pathwayJson(
+  result: StoredResult,
+  pathway: StoredPathway,
+  query: Pick<ResultQuery, 'resource' | 'importableOnly'>
+): RawJson {
   const species = result.species[pathway.species];
   const { entities, reactions } = statistics(result, pathway, query);
   return nonNullJson<AnalysisPathway>([
@@ -365,8 +406,8 @@ function pathwayJson(result: StoredResult, pathway: StoredPathway, query: Result
  * (`pageSize=-5&page=2`) is no pathway, as Java's. The caller's 400.
  */
 export class PageOutOfRange extends Error {
-  constructor(from: number) {
-    super(`pageSize * (page - 1) is ${from}: a page cannot start before the first pathway`);
+  constructor(from: number, why = 'a page cannot start before the first pathway') {
+    super(`pageSize * (page - 1) is ${from}: ${why}`);
     this.name = 'PageOutOfRange';
   }
 }
@@ -443,4 +484,214 @@ export function resultAnswer(token: string, result: StoredResult, query: ResultQ
     ],
     ['warnings', [...result.warnings]],
   ]);
+}
+
+/** What filterPathways reads when a read asks it for `resource` and `importableOnly` alone. */
+const UNFILTERED = {
+  pValue: null,
+  includeDisease: true,
+  min: null,
+  max: null,
+  species: null,
+} as const;
+
+/**
+ * `PathwayNodeSummary.is`: an identifier (trimmed) starting `R-` is the
+ * stable id; any other, read by `Long.valueOf`, the database id, and one it
+ * cannot read is no pathway.
+ */
+export function pathwayIs(pathway: StoredPathway, identifier: string): boolean {
+  const id = javaTrim(identifier);
+  if (id.startsWith('R-')) return pathway.stId === id;
+  try {
+    return javaParseInt(id, 10, 64) === BigInt(pathway.dbId);
+  } catch (failure) {
+    if (failure instanceof JavaNumberFormat) return false;
+    throw failure;
+  }
+}
+
+/**
+ * `filterPathways`, then `filterByPathways` (operation 23): what the first
+ * keeps, filtered again as `filterPathways(resource, importableOnly)` filters
+ * it (which a size of 0 between `min` and `max` does not pass), those the
+ * list names, in the stored order.
+ */
+export function pathwaysAnswer(result: StoredResult, query: ResultQuery, ids: readonly string[]) {
+  const { kept } = filtered(result, query);
+  const again = filtered({ ...result, pathways: kept }, { ...query, ...UNFILTERED });
+  // The ids as getInputIdentifiers gives them, `R-` ones as sent and the rest as
+  // Long.toString, so `is` matches the stable id or the database id's text.
+  const wanted = new Set(ids);
+  return jsonList(
+    again.kept
+      .filter((pathway) => wanted.has(pathway.stId) || wanted.has(String(pathway.dbId)))
+      .map((pathway) => pathwayJson(result, pathway, query))
+  );
+}
+
+/**
+ * `filterBySpecies` (operation 22): `filterPathways(resource,
+ * importableOnly)`, sorted, those of the species with this database id, each
+ * as `PathwayBase`. The expression summary's bounds come from each pathway's
+ * expression values, which are T037's: with none, they are null.
+ */
+export function speciesFilteredAnswer(
+  result: StoredResult,
+  query: Pick<ResultQuery, 'resource' | 'importableOnly' | 'sortBy' | 'order'>,
+  dbId: number
+) {
+  const { kept } = filtered(result, { ...query, ...UNFILTERED, page: null, pageSize: null });
+  kept.sort(comparator(result, query));
+  const pathways = kept
+    .filter((pathway) => result.species[pathway.species]?.dbId === dbId)
+    .map((pathway) =>
+      nonNullJson<AnalysisPathwayBase>([
+        ['stId', pathway.stId],
+        ['dbId', pathway.dbId],
+        ['entities', statistics(result, pathway, query).entities],
+        ['disease', pathway.inDisease],
+      ])
+    );
+  return nonNullJson<AnalysisSpeciesFilteredResult>([
+    ['type', result.summary.type],
+    [
+      'expressionSummary',
+      nonNullJson<AnalysisResult['expression']>([
+        ['columnNames', [...result.expression.columnNames]],
+      ]),
+    ],
+    ['pathways', jsonList(pathways)],
+  ]);
+}
+
+/**
+ * A page size of 0 where the pathway is found, which Java's `i / pageSize`
+ * refuses with an ArithmeticException, its 500. The caller's 400.
+ */
+export class PageSizeZero extends Error {
+  constructor() {
+    super('pageSize must not be 0');
+    this.name = 'PageSizeZero';
+  }
+}
+
+/**
+ * `getPage` (operation 26): the pathways `filterPathways` keeps (no species
+ * list), sorted; the page, of `pageSize` (20 by default), the pathway is on,
+ * counted from 1 (`i / pageSize + 1` in Java's int arithmetic); -1 where it
+ * is not among them.
+ */
+export function pageOf(
+  result: StoredResult,
+  query: Omit<ResultQuery, 'species' | 'page'>,
+  pathwayId: string
+): number {
+  const { kept } = filtered(result, { ...query, species: null, page: null });
+  kept.sort(comparator(result, query));
+  const size = query.pageSize ?? PAGE_SIZE;
+  const at = kept.findIndex((pathway) => pathwayIs(pathway, pathwayId));
+  if (at < 0) return -1;
+  if (size === 0) throw new PageSizeZero();
+  return Math.trunc(at / size) + 1;
+}
+
+/** `getResourceSummary` (operation 24): the summary as stored, each `filtered` its `pathways`. */
+export function resourcesAnswer(result: StoredResult) {
+  return jsonList(
+    summaries(result).resources.map(([name, pathways]) =>
+      nonNullJson<AnalysisResourceSummary>([
+        ['resource', resourceJson(name)],
+        ['pathways', pathways],
+        ['filtered', pathways],
+      ])
+    )
+  );
+}
+
+/**
+ * `getNotFoundIdentifiers` (operation 25), out of the HashSet of
+ * AnalysisIdentifier (hashed by its id's String.hashCode; two in one bucket
+ * in the parser's order, where Java's are in the analysis's) as Java has it:
+ * read back from the result's file by Kryo 5.3.0, whose
+ * `CollectionSerializer.create` makes `new HashSet(Math.max((int) (size /
+ * 0.75f) + 1, 16))` and adds the elements in the saved set's order, so a
+ * set of 12, 24, 48 … (3·2^k) is in a table twice the saved one's. Then
+ * `AnalysisHelper.filter`: when both are given, a negative `pageSize` or
+ * `page` read as 0, and `pageSize` from `pageSize * (page - 1)`, nothing
+ * where that is not within the list. Each identifier's values are T037's:
+ * `exp` is empty.
+ */
+export function notFoundAnswer(result: StoredResult, pageSize: number | null, page: number | null) {
+  const saved = new JavaHashMap<string, true>();
+  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', true);
+  const read = new JavaHashMap<string, true>({ capacity: JavaHashMap.capacityFor(saved.size) });
+  for (const id of saved.keys()) read.set(id, true);
+  let ids = [...read.keys()];
+  if (pageSize !== null && page !== null) {
+    const [size, number] = [Math.max(pageSize, 0), Math.max(page, 0)];
+    const from = Math.imul(size, number - 1);
+    const to = Math.min((from + size) | 0, ids.length);
+    // An end past the largest int wraps before the start (pageSize=2147483646&page=2147483647
+    // with five or more): subList(from, to), Java's IllegalArgumentException, its 500.
+    if (from >= 0 && from < ids.length && to < from)
+      throw new PageOutOfRange(from, 'the page would end past the largest int');
+    ids = from >= 0 && from < ids.length ? ids.slice(from, to) : [];
+  }
+  return jsonList(
+    ids.map((id) =>
+      nonNullJson<NotFoundIdentifier>([
+        ['id', id],
+        ['exp', doubleList([])],
+      ])
+    )
+  );
+}
+
+/** What `getBinnedPathwaySize` is asked for, as the controller passes it. */
+export interface BinQuery {
+  /** At least 100 (the controller's `Math.max`). */
+  readonly binSize: number;
+  readonly resource: string;
+  readonly species: readonly SpeciesRef[] | null;
+  readonly pValue: number;
+  readonly includeDisease: boolean;
+}
+
+/**
+ * `getBinnedPathwaySize` (operation 27), over every stored pathway: in
+ * disease left out unless `includeDisease`; of a species listed, when any is
+ * found; its p-value, the main resource's or the TOTAL's (never the
+ * importable one), present and at most `pValue`; binned by its size
+ * (entities, and interactors when the analysis ran with them) over
+ * `binSize`, in Java's int division. The bins out of a HashMap of Integer
+ * keys (an Integer's hash is itself), each with its distinct pathways.
+ */
+export function binnedAnswer(result: StoredResult, query: BinQuery) {
+  const { interactors } = result.summary;
+  const main = mainSlot(result, query.resource);
+  const slot = main >= 0 ? main : 0;
+  const listed = speciesRows(result, query.species);
+  const bins = new JavaHashMap<number, Set<number>>({ hash: (key) => key });
+  for (const pathway of result.pathways) {
+    if (!query.includeDisease && pathway.inDisease) continue;
+    if (listed && !listed.has(pathway.species)) continue;
+    const counter = counterOf(pathway, slot);
+    const pValue = nullable(counter, C.pValue);
+    if (pValue === null || !(pValue <= query.pValue)) continue;
+    const size =
+      count(counter, C.entitiesTotal) + (interactors ? count(counter, C.interactorsTotal) : 0);
+    const key = Math.trunc(size / query.binSize);
+    const ids = bins.get(key) ?? new Set<number>();
+    ids.add(pathway.dbId);
+    bins.set(key, ids);
+  }
+  return jsonList(
+    [...bins.entries()].map(([key, ids]) =>
+      nonNullJson<AnalysisBin>([
+        ['key', key],
+        ['value', ids.size],
+      ])
+    )
+  );
 }

@@ -29,8 +29,7 @@ import { mapIdentifiers, speciesRow } from './core/mapping.ts';
 import { parseSubmission, SubmissionError } from './core/parse.ts';
 import type { AnalysisData } from './core/data.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
-import { booleanWithDefault } from './spring.ts';
-import { servletParameters } from '../java-compat/servlet-parameters.ts';
+import { booleanWithDefault, parameterValues } from './spring.ts';
 import type { AnalysisMappedEntity } from '../../projects/contract/analysis.ts';
 
 const JSON_TYPE = ['application', 'json'] as const;
@@ -55,10 +54,8 @@ interface Flags {
  * Spring's 400 for one it cannot read.
  */
 function flags(request: Request, fields?: ReadonlyMap<string, readonly string[]>): Flags | Answer {
-  const url = String(request.originalUrl ?? '');
-  const query = servletParameters(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
-  const read = (name: string) =>
-    booleanWithDefault([...(fields?.get(name) ?? []), ...(query.get(name) ?? [])]);
+  const values = parameterValues(request, fields);
+  const read = (name: string) => booleanWithDefault(values(name));
   const interactors = read('interactors');
   const importableOnly = read('importableOnly');
   if (interactors === undefined || importableOnly === undefined) return springError(request, 400);

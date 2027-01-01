@@ -97,6 +97,27 @@ function found(data: AnalysisData, part: string): number | undefined {
   return at((row) => data.string(s['species.name'][row] ?? 0) === name);
 }
 
+/** The species a found row is, as `isA` compares it. */
+function ref(data: AnalysisData, row: number): SpeciesRef {
+  const s = data.sections;
+  return {
+    dbId: s['species.dbId'][row] ?? 0,
+    taxId: data.string(s['species.taxId'][row] ?? 0),
+  };
+}
+
+/** `trim().replaceAll("  +", " ")`, as both of AnalysisHelper's lookups read a part. */
+const tidied = (part: string) => javaTrim(part).replace(/ {2,}/g, ' ');
+
+/**
+ * `AnalysisHelper.getSpecies` (operation 22's path): the species found, or
+ * undefined; `SpeciesPastLong` for a database id past a Long.
+ */
+export function speciesOf(data: AnalysisData, species: string): SpeciesRef | undefined {
+  const row = found(data, tidied(species));
+  return row === undefined ? undefined : ref(data, row);
+}
+
 /**
  * `getSpeciesList`: null for no list (the parameter absent or empty), else
  * the species found, each part in turn; `SpeciesPastLong` for a part whose
@@ -106,13 +127,8 @@ export function speciesList(data: AnalysisData, species: string | null): Species
   if (species === null || species === '') return null;
   const list: SpeciesRef[] = [];
   for (const each of javaSplit(species, ',')) {
-    const row = found(data, javaTrim(each).replace(/ {2,}/g, ' '));
-    if (row === undefined) continue;
-    const s = data.sections;
-    list.push({
-      dbId: s['species.dbId'][row] ?? 0,
-      taxId: data.string(s['species.taxId'][row] ?? 0),
-    });
+    const row = found(data, tidied(each));
+    if (row !== undefined) list.push(ref(data, row));
   }
   return list;
 }

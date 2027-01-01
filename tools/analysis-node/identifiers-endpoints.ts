@@ -61,32 +61,32 @@ import {
   sampleName,
   SubmissionError,
 } from './core/parse.ts';
-import type { AnalysisData } from './core/data.ts';
 import type { Analyses, Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { PoolUnavailable } from './pool.ts';
-import { PageOutOfRange, resultAnswer, resourceName, type ResultQuery } from './result-summary.ts';
+import { readStored } from './held.ts';
+import { namesResource, PageOutOfRange, resultAnswer, type ResultQuery } from './result-summary.ts';
 import { resultKey, TokenRefused } from './results.ts';
 import { SpeciesPastLong, speciesList } from './species-list.ts';
-import { booleanWithDefault, doubleWithDefault, rawPath } from './spring.ts';
 import {
-  decodeStored,
+  booleanWithDefault,
+  doubleWithDefault,
+  parameterValues,
+  pathVariable,
+  springText,
+} from './spring.ts';
+import {
   encodeStored,
-  NotStored,
   storedResult,
   type StoredResult,
   type StoredSummary,
 } from './stored-result.ts';
 import { originalFilename } from '../java-compat/multipart.ts';
-import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { javaSplit } from '../java-compat/java-strings.ts';
-import { servletParameters } from '../java-compat/servlet-parameters.ts';
 import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 
 const JSON_TYPE = ['application', 'json'] as const;
 const TEXT = ['text', 'plain'] as const;
 const UPLOAD = ['multipart', 'form-data'] as const;
-/** Operations 3 and 4's path, up to `{id}`. */
-const IDENTIFIER = '/AnalysisService/identifier/';
 /** SpeciesNodeFactory.HUMAN_DB_ID. */
 const HUMAN = 48887;
 
@@ -110,15 +110,8 @@ function parameters(
   takesSpecies: boolean,
   fields?: ReadonlyMap<string, readonly string[]>
 ): Parameters | Answer {
-  const url = String(request.originalUrl ?? '');
-  const query = servletParameters(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
-  const values = (name: string) => [...(fields?.get(name) ?? []), ...(query.get(name) ?? [])];
-  // A String: repeated values arrive joined by ',', as Spring binds a String[] to a
-  // String (content-node's exporters-endpoints.ts); absent or one empty value, the default.
-  const text = (name: string): string | null => {
-    const given = values(name);
-    return given.length > 1 ? given.join(',') : given[0] || null;
-  };
+  const values = parameterValues(request, fields);
+  const text = (name: string) => springText(values(name));
   // An `Integer` with `required = false` and no default: absent, or converted to null, is null.
   const integer = (name: string) => springIntegerWithDefault(values(name), null);
   const interactors = booleanWithDefault(values('interactors'));
@@ -172,15 +165,6 @@ const UPLOAD_FIELDS = [
   'importableOnly',
 ] as const;
 
-/** Whether a resource names one: TOTAL, or one of the data file's, by `getResource`'s name (FR-024). */
-function namesResource(data: AnalysisData, resource: string): boolean {
-  const name = resourceName(resource);
-  if (name === 'TOTAL') return true;
-  const names = data.sections['resources.name'];
-  for (let r = 0; r < names.length; r += 1) if (data.string(names[r] ?? 0) === name) return true;
-  return false;
-}
-
 /** `getServerName`: the protocol, made https by a `supports-ssl: true` header, and the host. */
 function serverName(request: Request): string | null {
   const host = request.hostname;
@@ -191,31 +175,22 @@ function serverName(request: Request): string | null {
 }
 
 /**
- * The read failures that say the held file itself is unusable -- the folder
- * will not let it be read, or it is no file -- not that the service is
- * short of something for a moment (EMFILE, ENOMEM, EAGAIN, EINTR), which
- * would lose a good result if it were discarded.
- */
-const UNUSABLE = new Set(['EACCES', 'EPERM', 'EIO', 'EISDIR']);
-const unusable = (failure: unknown) =>
-  failure instanceof Error && 'code' in failure && UNUSABLE.has(String(failure.code));
-
-/**
- * A held result read back, or undefined where it is gone, unusable (UNUSABLE),
- * not a stored form of this format, or another release's: as Java's analyse,
- * which analyses again when it cannot read the result back. Any other failure
- * is the service's own, its 500, and the result stays held.
+ * A held result read back, or undefined where it is gone, unusable, not a
+ * stored form of this format (held.ts discards those), or another release's:
+ * as Java's analyse, which analyses again when it cannot read the result
+ * back. Any other failure is the service's own, its 500, and the result
+ * stays held.
  */
 async function readHeld(analyses: Analyses, token: string, release: number) {
   let stored: StoredResult | undefined;
   try {
-    stored = decodeStored(await analyses.results.read(token));
+    stored = await readStored(analyses.results, token);
   } catch (failure) {
     // Removed meanwhile, or by hand: not held, so nothing to discard.
     if (failure instanceof TokenRefused) return undefined;
-    if (!(failure instanceof NotStored) && !unusable(failure)) throw failure;
+    throw failure;
   }
-  if (stored?.release === release) return stored;
+  if (stored === undefined || stored.release === release) return stored;
   // The store stops holding it, so the input is analysed again under a new token.
   await analyses.results.discard(token);
   return undefined;
@@ -264,27 +239,6 @@ function summaryFileName(name: string): string | null | undefined {
   const original = originalFilename(name);
   if (typeof original !== 'string') return undefined;
   return original === '' ? null : javaSplit(original, '?')[0];
-}
-
-/**
- * A path segment percent-decoded as Spring decodes a path variable
- * (StringUtils.uriDecode): the bytes read as UTF-8, each malformed sequence
- * U+FFFD, where decodeURIComponent would throw.
- */
-function pathDecoded(segment: string): string {
-  const bytes: number[] = [];
-  for (let at = 0; at < segment.length; at += 1) {
-    const escape = /^%([0-9A-Fa-f]{2})/.exec(segment.slice(at, at + 3));
-    if (escape?.[1]) {
-      bytes.push(parseInt(escape[1], 16));
-      at += 2;
-    } else {
-      const char = String.fromCodePoint(segment.codePointAt(at) ?? 0);
-      bytes.push(...Buffer.from(char, 'utf8'));
-      at += char.length - 1;
-    }
-  }
-  return javaUtf8(bytes);
 }
 
 /** What an operation binds, and whether it projects. */
@@ -389,22 +343,14 @@ const fromText =
     return analysed(request, service, operation, { text }, bound);
   };
 
-/**
- * One identifier in the path analysed (3, 4): `{id}` as Spring hands it
- * over, the raw segment decoded as Tomcat decodes it (the server has
- * answered Tomcat's 400 for an escape it cannot, and a raw `;`).
- */
+/** One identifier in the path analysed (3, 4): `{id}` as Spring hands it over. */
 const fromPath =
   (operation: Operation) =>
   async (request: Request, service: Service): Promise<Answer> => {
-    // The segment after the route's own prefix, whatever form the request's target took.
-    const path = rawPath(String(request.originalUrl ?? ''));
-    const segment = path.startsWith(IDENTIFIER)
-      ? (path.slice(IDENTIFIER.length).split('/')[0] ?? '')
-      : '';
     const bound = parameters(request, operation.species);
     if ('status' in bound) return bound;
-    return analysed(request, service, operation, { text: pathDecoded(segment) }, bound);
+    const text = pathVariable('/AnalysisService/identifier/{id}', request, 'id');
+    return analysed(request, service, operation, { text }, bound);
   };
 
 /** An uploaded file analysed (7, 8), its name in the summary. */

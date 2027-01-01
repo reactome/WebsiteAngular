@@ -32,7 +32,7 @@
   and T033b (T033b-1, T033b-2) on 31 Dec 2026, when T033 was split; T033c and T033d on
   31 Dec 2026, by the periodic review of that day (c); T033b-2a and T033b-2b on 31 Dec
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
-  (#1579).
+  (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581).
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1941,7 +1941,7 @@ answering 501 first.
         `recentToken`'s counter 2 (replay.spec). #1580's review: 200k inputs through the
         old and new `tokenName`, no difference; `recentToken` the same over 100k dates in
         4 zones; no name reaches the filesystem.
-- [ ] T033c-owed **(main)** `scripts/check-move.mjs` reads only content-node and
+- [ ] T033e **(main)** `scripts/check-move.mjs` reads only content-node and
       java-compat (`SHARED_DIRS`), so a move between analysis-node and java-compat
       (T033c-2, #1580) was checked with a copy patched to read `../analysis-node/` too.
       The directories it reads should be an argument, not patched for each such move.
@@ -1960,7 +1960,8 @@ answering 501 first.
   - Then, in its own pull request: a String with a default (absent or one empty value the
     default, several joined by `,`) is written three times: content-node's
     `exporters-endpoints.ts` (`exporterParameters`' `text`), `search-diagram-endpoints.ts`
-    (`singleString`) and, on `v100`, analysis-node's `identifiers-endpoints.ts` (`text`);
+    (`singleString`) and, on `v100`, analysis-node's `spring.ts` (`springText`, moved there
+    from `identifiers-endpoints.ts` by T034);
     and a Boolean with a default twice: `exporters-endpoints.ts`' `boolean` and
     analysis-node's `spring.ts` `booleanWithDefault`. One `springStringWithDefault` and one
     `springBooleanWithDefault` in `spring-binding.ts`, used by content-node's two files on
@@ -1987,7 +1988,7 @@ answering 501 first.
       `springIntegerWithDefault`'s steps with `javaParseDouble`; if the String and
       Boolean helpers move, a `springDoubleWithDefault` beside them, or a comment saying
       why not.
-- [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
+- [x] T034 [US3] (#1581) Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
       Seen failing: a `pValue` filter whose boundary differs from Java's recorded answer;
@@ -2006,12 +2007,131 @@ answering 501 first.
     first pathway") names operation 6 alone: it widens to the token reads' operations
     when T034 answers them. Seen failing: a token read with
     `pageSize=2&page=1073741825` answered 500.
+  - **Done in #1581, on v100 (1 Jan 2027).** Read from analysis-service `9b147e1`
+    (`TokenController` lines 41–137, 146–178, 288–298 and 376–410,
+    `AnalysisHelper.getSpecies`, `getSpeciesList`, `getInputIdentifiers` and `filter`,
+    `HandlerExceptionResolverImpl`) and analysis-core `74e3ffe` (`TokenUtils.getFromToken`,
+    `ResultDataUtils`, `AnalysisStoredResult.filterPathways`, `getResultSummary`,
+    `filterByPathways`, `filterBySpecies`, `getPage`, `getBinnedPathwaySize`,
+    `getNotFoundIdentifiers`, `PathwayNodeSummary.is`, `ResourceSummary`, `PathwayBase`,
+    `Bin`, `MapSet`, `HierarchiesData`'s HashSet of the identifiers not found).
+    - `token-endpoints.ts` (new family) answers all seven, each binding its method's
+      parameters in their order: `includeDisease` a `Boolean` with no default (absent or
+      blank, the result's own; given, 21's summary says it, as the controller sets it);
+      `importableOnly` false by default; `pValue` 1; `binSize` 100, then `Math.max(…, 100)`;
+      the Integers as 3–8's; Strings joined by `,`. Then the controller's steps before the
+      token, the token (`TokenRefused`: 400, 410 within 7 days, else 404, in Java's
+      envelope with no message, as `ResourceGoneException`), and the steps after it, in
+      Java's order (22: `getSpecies` past a Long before the token, a species not found
+      after it, as `getFromToken(token).filterBySpecies(s.getDbId(), …)` evaluates; 27:
+      `binSize`'s null before, `pValue`'s after). 21's summary token is the one minted
+      (`tokenFor`), whatever spelling asked for it.
+    - `result-summary.ts`: `pathwaysAnswer` (23: `filterPathways`, then
+      `filterByPathways`' second `filterPathways(resource, importableOnly)`, which drops a
+      size of 0 that `min`/`max` let through, in the stored order), `speciesFilteredAnswer`
+      (22), `pageOf` (26: `i / pageSize + 1`, Java's int division, so `pageSize=-2` puts
+      the fourth pathway on page 0; -1 where not kept), `resourcesAnswer` (24),
+      `notFoundAnswer` (25: a JavaHashMap by the id's String.hashCode, then
+      `AnalysisHelper.filter`), `binnedAnswer` (27: TOTAL's slot 0, never the importable
+      one, and a JavaHashMap of Integer keys), `pathwayIs` (`Long.valueOf` through
+      java-compat's `javaParseInt`, so `+001` and other scripts' digits are a database
+      id), and `namesResource` (moved from `identifiers-endpoints.ts`). `held.ts` (new
+      leaf): `readStored`, what `readHeld` and the token reads share. `spring.ts`:
+      `pathVariable` (the path decoder moved there, each `{name}` at its template's
+      segment), `parameterValues`, `springText` and `booleanOrNull`; `species-list.ts`:
+      `speciesOf`.
+    - **Decided: a token whose held result is of another release is answered as
+      stored.** `TokenUtils.getFromToken` reads whatever file the token names
+      (`ResultDataUtils.getAnalysisResult`, Kryo) and checks no release; the stored
+      result is self-contained in Java and here (names, species and counters copied), so
+      Node answers as Java does, and no row is declared. The identifiers operations still
+      discard such a result when the same input comes again (T033b-1's review), so the
+      token is then 410 within its 7 days. **For the owner**: Java's own description of
+      every token operation documents 410 as "Result deleted due to a new data release",
+      which Java's code does not do itself; here the tokens volume outlives a data file,
+      so an earlier release's token is answered until the bound removes it. If the owner
+      wants the documented 410, it is a `stored.release` check in `fromToken` and a row.
+    - A held file the service can no longer read (another stored format, or unreadable)
+      is discarded and answered as a token not held (410, then 404), where Java's Kryo
+      would answer 500 on every read: declared (a row). Four more of Java's 500s are the
+      caller's 4xx here, declared in one row: 22's species not found (404), 23's body with
+      nothing after its `=` (400), 26's `pageSize=0` for a pathway kept (400), 27's blank
+      `binSize` or `pValue` (400). Rows widened: the flag's null (`importableOnly`, 21–23
+      and 26), the page (21, and 25's end wrapping past the largest int,
+      `pageSize=2147483646&page=2147483647`), the species list and the species past a Long
+      (21–23, 27). The section 18, the register 225.
+    - The recordings: of the 14 recorded requests to operations 21–27, the 13 Java
+      answered 200 answer 200; `token/not-a-token`, Java's 500, is 400 by T020's rule
+      (T023's row).
+      Comparing the answers waits for T045. **Owed to T037**: each identifier not found's
+      `exp`, and 22's expression bounds (from each pathway's values), are empty or absent;
+      the stored form does not yet keep the values.
+    - Seen failing, the new specs against `v100`'s sources: all 19 of
+      `token-endpoints.spec.ts` and the 8 new `result-summary.spec.ts` cases. Mutants,
+      each from a kept copy, restored and compared with `cmp`, all run again after
+      /simplify (40, 39 caught): the three
+      T034 names (`<` for `<=` in the p-value filter, and in the bins; the page counted
+      from 0; a token within 7 days no longer held answered 404), the page by `floor`,
+      `pageSize=0` not refused, `PageOutOfRange` not caught (500), the bins on the
+      importable TOTAL, without interactors, in insertion order, `binSize` not at least
+      100, its null after the token, `pValue`'s null before it; the identifiers not found
+      in stored order, `pageSize` not clamped, the wrap not refused; `pathwayIs` untrimmed,
+      or by `Number`; 23's second filter dropped, its `=` not read, or nothing after it
+      taken; 22's species by another id, unsorted, filtered with `includeDisease` false,
+      its 404 before the token, its Long past after it; the resources' `filtered` 0; 21's
+      summary `includeDisease` not set, or true by default; the token as asked; another
+      release refused; an unreadable file not discarded; the flag's null and the resource
+      unchecked; token refusals not caught; the path by `decodeURIComponent`; `getSpecies`
+      untidied; 23's identifiers kept as given rather than `Long.valueOf`'s text, or
+      matched by stable id alone. One survives, equivalent: 25's negative `page` read as
+      itself (every such start is negative or past the list, as 0 makes it).
+    - /simplify (one reviewer, the host's one-agent rule): `tokenRead` builds each
+      endpoint from its path's suffix and hands the steps the path's variables and the
+      token; one `filters()` binding for 21, 23 and 26 (every binding failure is the same
+      400, so their order shows nowhere); `SpeciesPastLong` caught once; 23 matches the
+      normalised identifiers by a set (`R-` as sent, the rest as `Long.toString`, which
+      is `PathwayNodeSummary.is` for them), not `pathwayIs` per pair; `booleanWithDefault`
+      reads through `booleanOrNull`; `mapping-endpoints.ts`' flags through
+      `parameterValues`. Left, **owed** (already in T033b-2b's list): the path decoder,
+      now `spring.ts`'s `pathDecoded`, is content-node's `javaPathDecode` again and
+      belongs in `tools/java-compat`, moved on `main` first.
+    - **#1581's review** (1 Jan 2027), each fix's case seen failing first (on the
+      reviewed head `258033ca`, or on a mutant from a kept copy, restored, `cmp`):
+      - Operation 25's order was wrong at 12, 24, 48 … (3·2^k) identifiers not found:
+        Java answers the set Kryo read back, and Kryo 5.3.0 (the jar in the deployed
+        AnalysisService war; `kryo.version` 5.3.0 in reactome-parent 1.0.5-SNAPSHOT)
+        rebuilds a HashSet in `CollectionSerializer.create` as `new
+HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
+        the saved set's order. `notFoundAnswer` now rebuilds so (`JavaHashMap.capacityFor`,
+        `tableSizeFor`). The twelve-id case's order was measured: that HashSet written and
+        read back by Kryo 5.3.0 as `ResultDataUtils` does, on JDK 11. Seen failing on
+        `258033ca`; mutants: no rebuild, a rebuild at 16.
+      - Operation 27 reading the result's own `includeDisease`, and operation 21's
+        `order`, had no case (`?? true` and `order: null` survived): cases added, each
+        mutant caught.
+      - FR-024's `resource` 400: this PR extends it to operations 21–23, 26 and 27; its
+        row stays T023's, as before.
+      - Spring's suffix pattern on `{pathway}` and `{token}`: off. The war ships Spring
+        Boot 2.7.6 (spring-webmvc 5.3.24), whose `WebMvcProperties.Pathmatch` defaults to
+        `PATH_PATTERN_PARSER` with `useSuffixPattern` false (its bytecode), and
+        analysis-service `9b147e1` sets no path matching (`WebConfig`,
+        `application.properties`). So `/page/R-HSA-1.x` names `R-HSA-1.x` (-1), as here; a
+        case added, and a mutant stripping the suffix caught.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
+  - **Owed** (#1581's review): every answer written from a HashMap, HashSet or MapSet
+    that Java reads back from Kryo takes Kryo 5.3.0's pre-sized rebuild order, not the
+    saved map's: `CollectionSerializer.create` makes `new HashSet(Math.max((int) (size /
+0.75f) + 1, 16))`, and `MapSerializer.create` `new HashMap(size < 3 ? size + 1 :
+(int) (size / 0.75f + 1f))` (no floor of 16; both from their bytecode), each filled
+    in the saved order (T034's `notFoundAnswer`). `getFoundReactions`' HashSet is made
+    fresh per request, so it is the plain HashSet order.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
       interactors together, fix c's definition), and operation 31. The interactors-on
       corpus cases pass against the fixed Java and golden. Seen failing: the combined
       p-value with entity-only k (bug c reintroduced).
+  - **Owed** (#1581's review): the interactors' maps and sets read back from Kryo
+    are in Kryo's pre-sized rebuild order, as T035's note says.
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
       identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results

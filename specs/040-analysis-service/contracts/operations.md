@@ -176,6 +176,30 @@ as the fixed Java, except for the declared differences. "Task" names the
   - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters; in T033b-2b:
     operations 3–5, 7 and 8 and the `species` list. Interactors counted in an analysis are
     T036's, the expression values per pathway T037's.
+- **The token reads (21–27)** (T034), as TokenController (analysis-service `9b147e1`) and
+  AnalysisStoredResult (analysis-core `74e3ffe`) answer them, from the stored result
+  (tools/analysis-node/token-endpoints.ts, result-summary.ts):
+  - Each parameter as the method declares it, in its order: `includeDisease` a `Boolean`
+    with no default (absent or blank, the result's own, and given, the summary of 21 says
+    it); `importableOnly` false by default (blank, Spring's 400, as 3–8); `pValue` 1 by
+    default; `binSize` 100 by default, then at least 100; the Integers as 3–8's.
+  - Then what the controller reads before the token (`getSpeciesList`, `getSpecies` past a
+    Long, 23's body after a `=`, 27's `binSize`), the token (400 undecodable, 410 not held
+    within 7 days, else 404), and what it reads after (22's species not found 404, the
+    flag's null, a `resource` naming none 400, 27's blank `pValue` 400). A held file the
+    service can no longer read is discarded and answered as not held (declared); one of
+    another release is answered as stored, as Java answers any file it holds.
+  - 21: `filterPathways` and `getResultSummary`, the summary's token as minted. 22:
+    `filterPathways(resource, importableOnly)`, sorted, the species' by its database id, as
+    `PathwayBase`. 23: the body's identifiers (`getInputIdentifiers`), filtered twice as
+    Java filters them, in the stored order. 24: the resource summary as stored, each
+    `filtered` its `pathways`. 25: the identifiers not found out of a Java HashSet as Kryo
+    5.3.0 rebuilds it (pre-sized for its number), paged as `AnalysisHelper.filter`. 26: the page, counted from 1, the pathway is on in the
+    order asked for (`i / pageSize + 1`, Java's int division), -1 where it is not kept.
+    27: every stored pathway binned by size, out of a Java HashMap of Integer keys.
+  - A page before the first pathway (21, 25) and a `pageSize` of 0 for a pathway found
+    (26), Java's 500, are 400 (declared). Expression values per pathway and per identifier
+    not found are T037's (`exp` is `[]`, and 22's bounds absent).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at
