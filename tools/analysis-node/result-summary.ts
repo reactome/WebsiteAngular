@@ -82,7 +82,7 @@ export interface ResultQuery {
 
 /** `AnalysisStoredResult.PAGE_SIZE`. */
 const PAGE_SIZE = 20;
-const TOTAL = 'TOTAL';
+export const TOTAL = 'TOTAL';
 
 /** `AnalysisSortType`. */
 const SORT_TYPES = [
@@ -117,7 +117,7 @@ const JAVA_SPACE_UNIT = new RegExp(`[${JAVA_SPACE}]`, 'g');
 const normalised = (name: string) => javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
 
 /** `ResourceFactory.getResource`'s name: normalised, then its equivalence. */
-const resourceName = (name: string) => {
+export const resourceName = (name: string) => {
   const upper = normalised(name);
   return EQUIVALENCES[upper] ?? upper;
 };
@@ -174,7 +174,7 @@ const nullable = (counter: StoredCounter | undefined, at: DoubleAt): number | nu
  * `NCBI_NUCLEOTIDE`, which the contract's AnalysisResource does not list (as
  * T031 found for the mapping's).
  */
-const resourceJson = (name: string) => new RawJson(javaJson(name));
+export const resourceJson = (name: string) => new RawJson(javaJson(name));
 
 /** `ComparatorFactory.compareTo`: a null last. */
 function compareNullable(a: number | string | null, b: number | string | null): number {
@@ -254,7 +254,7 @@ function comparator(result: StoredResult, query: SortQuery) {
 }
 
 /** A Long's hashCode: its two halves exclusive-or'd. */
-const longHash = (value: number) => {
+export const longHash = (value: number) => {
   const bits = BigInt(value);
   return Number(BigInt.asIntN(32, bits ^ (bits >> 32n)));
 };
@@ -291,6 +291,10 @@ function summaries(result: StoredResult) {
     species: byCountDescending([...bySpecies.entries()]),
   };
 }
+
+/** `filterPathways`'s pathways, in the stored order (operations 32 and 33 read them). */
+export const keptPathways = (result: StoredResult, query: ResultQuery) =>
+  filtered(result, query).kept;
 
 /** `filterPathways`: the pathways kept, in order, and the counts. */
 function filtered(result: StoredResult, query: ResultQuery) {

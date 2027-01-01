@@ -164,8 +164,6 @@ export interface AnalysisBin {
 
 /**
  * Identifiers of one resource.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface MappedIdentifiers {
   ids: string[];
@@ -186,8 +184,6 @@ export interface FoundEntities {
 
 /**
  * An identifier found, and what it maps to.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface FoundEntity {
   id: string;
@@ -209,8 +205,6 @@ export interface FoundInteractor {
 
 /**
  * The identifiers found in a pathway's entities (`/token/{token}/found/entities/{pathway}`).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisFoundIdentifiers {
   identifiers: FoundEntity[];
