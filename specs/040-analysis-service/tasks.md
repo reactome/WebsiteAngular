@@ -1524,10 +1524,10 @@ answering 501 first.
                 to two requests for one input at once.
           - [x] **T033b-2b** (#1577) Operations 3–5, 7 and 8: the identifier in the path
                 (`GET /identifier/{id}` and its projection), posted text unprojected
-                with its `species` list, and the uploads (form and address, projected
-                and not) with their file name in the summary; each with the Integer
-                parameters T033b-2a binds, and each compared against its recorded
-                request's parameters as operation 6 is.
+                with its `species` list, and the uploads (form, projected and not;
+                the address operations 9 and 10 are T040's) with their file name in
+                the summary; each with the Integer parameters T033b-2a binds, and each
+                compared against its recorded request's parameters as operation 6 is.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1772,14 +1772,46 @@ answering 501 first.
     - /simplify (one reviewer, the host's one-agent rule): the species filter reads a set
       of matching species rows, the path-variable route escapes its literal parts, and the
       mapping names its own upload fields (no default in `body.ts`). Left, as **owed**: the
-      path decoder, the raw segment, the Tomcat guard and `StringUtils.capitalize` are
-      copies of content-node's (`spring.ts`'s `javaPathDecode` and `rawSegment`,
-      `server.ts`'s guard, `pathways-events-endpoints.ts`'s `javaCapitalize`), and belong
-      in `tools/java-compat`, moved on `main` first as T033d's were; `fromUpload` and the
+      path decoder, the raw path, the Tomcat guard, `StringUtils.capitalize` and the
+      `getSpecies` rule are copies of content-node's (`spring.ts`'s `javaPathDecode` and
+      `rawSegment`, `server.ts`'s guard, `pathways-events-endpoints.ts`'s `javaCapitalize`
+      and `hierarchySpecies`), and belong in `tools/java-compat`, moved on `main` first as
+      T033d's were. Two divergences to settle in that move: content-node's `rawSegment`
+      reads the segment by its index in the whole target, so an absolute-form request
+      (`GET http://host/ContentService/…`) reads the wrong segment, which #1577's review
+      found here (analysis-node's `rawPath` now takes the scheme and host off first); and
+      content-node's `objects.ts` `speciesFilter` capitalises with `toUpperCase` alone, where
+      `javaCapitalize` and `species-list.ts` title-case (the digraphs). `fromUpload` and the
       query-and-fields reader repeat the mapping family's, a helper in `body.ts` for both;
       `UPLOAD_FIELDS` lists by hand what `parameters()` reads.
-    - Not covered: Tomcat's normalisation of `.` and `..` segments; a species sharing a
-      taxonomy id with another, or with none, beyond `isA`'s unit case.
+    - **#1577's review** (1 Jan 2027), each new case seen failing on the reviewed head
+      (`6966584f`) or on a mutant from a kept copy (8, all caught):
+      - An absolute-form request (`GET http://x/AnalysisService/identifier/P00001`)
+        analysed the identifier `AnalysisService`: `fromPath` took the fourth `/` part of
+        the whole target. Now `rawPath` (`spring.ts`) takes an absolute form's scheme and
+        host off, and the segment is what follows the route's own prefix. Java answers the
+        path's identifier (measured). A raw-socket case.
+      - A matrix parameter's 404 carried no CORS header, the guard running before the
+        CORS middleware; it now runs after it, as content-node's does. Tomcat's 400 stays
+        before, without the header, as Tomcat's own (measured: it reaches no filter).
+      - Raw-socket cases fetch cannot send: a raw backslash (Tomcat's 400; the guard's
+        `\\` survived every case before), `..`, `%2e%2e` and `.`.
+      - `getSpecies`'s order, taxonomy id before database id, in `species-list.spec.ts`
+        (new) on a data file where one species' taxonomy id is another's database id
+        (`spec-support.ts` takes `speciesTaxIds` and `speciesNames`); the swap survived
+        before.
+      - `capitalised` title-cases as commons-lang3 3.12's `StringUtils.capitalize`
+        (`Character.toTitleCase`, the jar analysis-service ships): the four digraphs, as
+        content-node's `javaCapitalize`. No species name of the data file begins with one,
+        so no answer changed; a unit case on a name that does.
+      - **Dot segments, measured on the local Java AnalysisService (1 Jan 2027):** Spring
+        matches the path as sent (`getRequestURI`, not Tomcat's normalised path), so
+        `/identifier/..` and `/identifier/%2e%2e` analyse the identifier `..` (one token),
+        `/identifier/.` the identifier `.`, and `/identifier/P04637/../P04637`,
+        `/identifier//projection` and `//identifier/P04637` are Spring's 404. This service
+        answers each alike (cases for the first four). Not a difference, and nothing owed.
+    - Not covered: a species sharing a taxonomy id with another, or with none, beyond
+      `isA`'s unit case.
   - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
     `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
     `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's

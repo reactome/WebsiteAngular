@@ -67,7 +67,7 @@ import { PoolUnavailable } from './pool.ts';
 import { PageOutOfRange, resultAnswer, resourceName, type ResultQuery } from './result-summary.ts';
 import { resultKey, TokenRefused } from './results.ts';
 import { SpeciesPastLong, speciesList } from './species-list.ts';
-import { booleanWithDefault, doubleWithDefault } from './spring.ts';
+import { booleanWithDefault, doubleWithDefault, rawPath } from './spring.ts';
 import {
   decodeStored,
   encodeStored,
@@ -85,6 +85,8 @@ import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 const JSON_TYPE = ['application', 'json'] as const;
 const TEXT = ['text', 'plain'] as const;
 const UPLOAD = ['multipart', 'form-data'] as const;
+/** Operations 3 and 4's path, up to `{id}`. */
+const IDENTIFIER = '/AnalysisService/identifier/';
 /** SpeciesNodeFactory.HUMAN_DB_ID. */
 const HUMAN = 48887;
 
@@ -395,10 +397,11 @@ const fromText =
 const fromPath =
   (operation: Operation) =>
   async (request: Request, service: Service): Promise<Answer> => {
-    const segment =
-      String(request.originalUrl ?? '')
-        .split('?')[0]
-        ?.split('/')[3] ?? '';
+    // The segment after the route's own prefix, whatever form the request's target took.
+    const path = rawPath(String(request.originalUrl ?? ''));
+    const segment = path.startsWith(IDENTIFIER)
+      ? (path.slice(IDENTIFIER.length).split('/')[0] ?? '')
+      : '';
     const bound = parameters(request, operation.species);
     if ('status' in bound) return bound;
     return analysed(request, service, operation, { text: pathDecoded(segment) }, bound);

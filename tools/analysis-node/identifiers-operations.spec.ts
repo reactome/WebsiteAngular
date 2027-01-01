@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -84,6 +84,22 @@ const rawUpload = (path: string, disposition: string, file: string) =>
     'multipart/form-data; boundary=b'
   );
 
+/** A GET written on a socket, its target as given: what fetch would rewrite (`\\`, `..`, an absolute URL). */
+const rawGet = (target: string) =>
+  new Promise<{ status: number; head: string; body: string }>((resolve, reject) => {
+    const { port } = server.address() as AddressInfo;
+    const socket = connect(port, '127.0.0.1', () =>
+      socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    );
+    let text = '';
+    socket.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+    socket.on('error', reject);
+    socket.on('end', () => {
+      const [head = '', body = ''] = text.split('\r\n\r\n');
+      resolve({ status: Number(head.split(' ')[1]), head, body });
+    });
+  });
+
 interface Result {
   summary: Record<string, unknown> & { token: string };
   pathways: { stId: string; species: { dbId: number } }[];
@@ -149,6 +165,39 @@ describe('GET /identifier/{id} and /identifier/{id}/projection', () => {
     const answer = await get(path);
     expect([answer.status, answer.type]).toEqual([status, 'text/html; charset=utf-8']);
     expect(answer.body).toContain('HTTP Status 400 – Bad Request');
+  });
+
+  // #1577's review: an absolute-form target (`GET http://host/…`), which Express and
+  // Tomcat route by its path, analysed its host's first segment.
+  it('reads the identifier of an absolute-form target from its path', async () => {
+    const answer = await rawGet('/AnalysisService/identifier/GENE%31?pageSize=1&page=1');
+    const absolute = await rawGet('http://x/AnalysisService/identifier/GENE%31?pageSize=1&page=1');
+    expect(absolute.status).toBe(200);
+    expect(result(absolute.body).pathwaysFound).toBe(3);
+    expect(result(absolute.body).summary.token).toBe(result(answer.body).summary.token);
+  });
+
+  // Measured on Java, 1 Jan 2027: Spring matches the path as sent, so `..` and
+  // `%2e%2e` are the identifier "..", `.` the identifier "."; a raw backslash is
+  // Tomcat's 400, and `/identifier/P04637/../P04637` Spring's 404.
+  it('takes dot segments as Java does, and a raw backslash as Tomcat does', async () => {
+    const dots = result((await rawGet('/AnalysisService/identifier/..')).body);
+    expect(dots.identifiersNotFound).toBe(1);
+    const encoded = result((await rawGet('/AnalysisService/identifier/%2e%2e')).body);
+    expect(encoded.summary.token).toBe(dots.summary.token);
+    const dot = result((await rawGet('/AnalysisService/identifier/.')).body);
+    expect(dot.summary.token).not.toBe(dots.summary.token);
+    expect((await rawGet('/AnalysisService/identifier/P00001/../P00001')).status).toBe(404);
+    const backslash = await rawGet('/AnalysisService/identifier/a\\b');
+    expect(backslash.status).toBe(400);
+    expect(backslash.body).toContain('HTTP Status 400 – Bad Request');
+    expect(backslash.head.toLowerCase()).not.toContain('access-control-allow-origin');
+  });
+
+  it('answers a matrix parameter with Spring’s 404 and the CORS header', async () => {
+    const response = await fetch(`${base}/AnalysisService/identifier/P00001;x=1`);
+    expect(response.status).toBe(404);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });
 
   it('answers a matrix parameter, no identifier or another segment with Spring’s 404', async () => {

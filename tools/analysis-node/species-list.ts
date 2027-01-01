@@ -43,18 +43,38 @@ export class SpeciesPastLong extends Error {
 
 const LONG_MAX = 9223372036854775807n;
 
+/** Character.toTitleCase where it is not toUpperCase: the four digraph letters. */
+const TITLE_CASE: Readonly<Record<string, string>> = {
+  Ǆ: 'ǅ',
+  ǅ: 'ǅ',
+  ǆ: 'ǅ',
+  Ǉ: 'ǈ',
+  ǈ: 'ǈ',
+  ǉ: 'ǈ',
+  Ǌ: 'ǋ',
+  ǋ: 'ǋ',
+  ǌ: 'ǋ',
+  Ǳ: 'ǲ',
+  ǲ: 'ǲ',
+  ǳ: 'ǲ',
+};
+
 /**
- * `StringUtils.capitalize`'s first code point, as it can matter here: its
- * upper case where that is one code point, else the letter as it is
- * (Character.toTitleCase leaves ß and ŉ). The four digraphs Java title-cases
- * otherwise (ǅ) begin no species name, so comparing against the data file's
- * names they read alike.
+ * `StringUtils.capitalize` (commons-lang3): the first code point in title
+ * case (Character.toTitleCase), the rest as they are. Title case is upper
+ * case but for the digraphs above; a letter whose upper case is more than
+ * one letter (ß, ŉ) stays as it is, as toTitleCase leaves it. The Greek
+ * letters with iota subscript, which Java title-cases to one letter, stay as
+ * they are here: the result is only compared with the data file's species
+ * names, none of which begins with one. content-node's `javaCapitalize`
+ * (pathways-events-endpoints.ts), copied; owed to java-compat.
  */
 function capitalised(text: string): string {
-  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
   if (text === '') return text;
+  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
   const upper = first.toUpperCase();
-  return ([...upper].length === 1 ? upper : first) + text.slice(first.length);
+  const title = TITLE_CASE[first] ?? ([...upper].length === 1 ? upper : first);
+  return title + text.slice(first.length);
 }
 
 /** The data file's species row `getSpecies` finds for one part, or undefined. */

@@ -64,6 +64,9 @@ interface PathwayModel {
 export interface Model {
   readonly resources: readonly (readonly [name: string, kind: number])[];
   readonly species: readonly number[];
+  /** Each species' taxonomy id and name; `tax <dbId>` and `species <dbId>` unless given. */
+  readonly speciesTaxIds?: readonly string[];
+  readonly speciesNames?: readonly string[];
   /** The pathways' database ids, and optionally each one's place and counters. */
   readonly pathways: readonly number[];
   readonly pathwayModels?: readonly PathwayModel[];
@@ -130,8 +133,10 @@ export function dataFile(model: Model): AnalysisData {
     'resources.name': model.resources.map(([name]) => string(name)),
     'resources.kind': model.resources.map(([, kind]) => kind),
     'species.dbId': model.species,
-    'species.name': model.species.map((id) => string(`species ${id}`)),
-    'species.taxId': model.species.map((id) => string(`tax ${id}`)),
+    'species.name': model.species.map((id, s) =>
+      string(model.speciesNames?.[s] ?? `species ${id}`)
+    ),
+    'species.taxId': model.species.map((id, s) => string(model.speciesTaxIds?.[s] ?? `tax ${id}`)),
     'pathways.species': model.pathways.map((_, p) => pathway(p).species ?? 0),
     'pathways.dbId': model.pathways,
     'pathways.stId': model.pathways.map((id) => string(`R-HSA-${id}`)),

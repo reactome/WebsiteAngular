@@ -24,7 +24,7 @@ import type { DataState } from './data-state.ts';
 import type { Answer, Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
 import { settings } from './settings.ts';
-import { acceptable } from './spring.ts';
+import { acceptable, rawPath } from './spring.ts';
 import { consumesProblem } from '../java-compat/spring-text.ts';
 
 /** Tomcat's 400 page, as content-node serves it: without the server's name and version. */
@@ -157,14 +157,11 @@ export function app(state: () => DataState) {
   // Before anything of Java's sees the path, as Tomcat reads it first: an encoded
   // slash or backslash, a raw backslash, an escape that is not two hex digits, or an
   // encoded NUL is Tomcat's 400 (its HTML page, as content-node measured it on the
-  // same Tomcat, without the server's name). A matrix parameter (`/x;y/`), which
-  // Spring would ignore, is its 404 here, as the ContentService's node decided
-  // (documentation/declared-differences.md); an encoded `;` (%3B) is part of a segment.
+  // same Tomcat, without the server's name). Before the CORS header too: Tomcat's
+  // answer never reaches Java's CorsFilter, and carries none (measured 1 Jan 2027).
   server.use('/AnalysisService', (request, response, next) => {
-    const path = String(request.originalUrl).split('?')[0] ?? '';
-    if (/%2f|%5c|\\|%(?![0-9A-Fa-f]{2})|%00/i.test(path))
+    if (/%2f|%5c|\\|%(?![0-9A-Fa-f]{2})|%00/i.test(rawPath(request.originalUrl)))
       return void response.status(400).type('text/html').send(TOMCAT_BAD_REQUEST);
-    if (path.includes(';')) return write(response, springError(request, 404));
     next();
   });
 
@@ -177,6 +174,15 @@ export function app(state: () => DataState) {
       response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
       response.setHeader('Access-Control-Max-Age', '1');
     }
+    next();
+  });
+
+  // A matrix parameter (`/x;y/`), which Spring would ignore, is its 404 here, as the
+  // ContentService's node decided (documentation/declared-differences.md), with the
+  // CORS header as any of Spring's; an encoded `;` (%3B) is part of a segment.
+  server.use('/AnalysisService', (request, response, next) => {
+    if (rawPath(request.originalUrl).includes(';'))
+      return write(response, springError(request, 404));
     next();
   });
 
