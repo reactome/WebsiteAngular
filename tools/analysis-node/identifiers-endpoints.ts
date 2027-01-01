@@ -3,9 +3,8 @@
  * what the AnalysisService's IdentifiersController (analysis-service
  * `9b147e1`) answers for identifiers posted to it, analysed by the worker
  * pool (T032), kept in the results folder (T033a) and answered through
- * result-summary.ts. This first part answers operation 6,
- * `POST /identifiers/projection`; operations 3-5, 7 and 8 and the `species`,
- * `page`, `pageSize`, `min` and `max` parameters are T033b's second part
+ * result-summary.ts. It answers operation 6, `POST /identifiers/projection`;
+ * operations 3-5, 7 and 8 and the `species` parameter are T033b-2b's
  * (tasks.md).
  *
  * In the order Spring and the controller run:
@@ -14,7 +13,8 @@
  *    parameter as Spring binds it, in the method's order: `interactors`,
  *    `pageSize`, `page`, `sortBy`, `order`, `resource`, `pValue` (1 by
  *    default), `includeDisease` (true by default), `min`, `max`,
- *    `importableOnly`; one Spring cannot convert is its 400;
+ *    `importableOnly`; one Spring cannot convert is its 400; the Integers
+ *    (`required = false`, no default) null when absent or converted to null;
  * 2. `getUserData`: the parser's errors, 400 (T030);
  * 3. a flag that trims to nothing, Spring's null `Boolean`, which Java unboxes
  *    into its 500: here Spring's 400, as the mapping family declares; and a
@@ -25,9 +25,16 @@
  *    result back, read through the store (a file removed by hand, one it
  *    cannot read or decode, or another release's is analysed again);
  *    otherwise it is analysed, projected to human (48887), and kept;
- * 5. `filterPathways` and `getResultSummary` (result-summary.ts).
+ * 5. `filterPathways` and `getResultSummary` (result-summary.ts); a page
+ *    that would start before the first pathway, Java's 500 (`List.get`),
+ *    is the caller's 400 here (FR-024; declared).
  *
  * The summary kept is the first submission's, as Java's (stored-result.ts).
+ * Two requests for one input analysed at once differ (declared): Java
+ * answers each with its own analysis and summary, and the last to write
+ * overwrites the result under their one token; here the first to write
+ * keeps it, and the other is answered from what it kept, so an answer is
+ * always what its token holds.
  * A pool that cannot take the analysis is the service's 503.
  */
 import { analysisError, jsonAnswer, springError } from './answers.ts';
@@ -42,9 +49,9 @@ import {
 import type { AnalysisData } from './core/data.ts';
 import type { Analyses, Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { PoolUnavailable } from './pool.ts';
-import { resultAnswer, resourceName, type ResultQuery } from './result-summary.ts';
+import { PageOutOfRange, resultAnswer, resourceName, type ResultQuery } from './result-summary.ts';
 import { resultKey, TokenRefused } from './results.ts';
-import { booleanWithDefault, doubleWithDefault, hasText } from './spring.ts';
+import { booleanWithDefault, doubleWithDefault } from './spring.ts';
 import {
   decodeStored,
   encodeStored,
@@ -54,13 +61,12 @@ import {
   type StoredSummary,
 } from './stored-result.ts';
 import { servletParameters } from '../java-compat/servlet-parameters.ts';
+import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 
 const JSON_TYPE = ['application', 'json'] as const;
 const TEXT = ['text', 'plain'] as const;
 /** SpeciesNodeFactory.HUMAN_DB_ID. */
 const HUMAN = 48887;
-/** The Integer parameters T033b's second part reads, once java-compat holds Spring's Integer. */
-const INTEGERS = ['pageSize', 'page', 'min', 'max'];
 
 /** The query's parameters as Spring binds them, or the answer for one it cannot. */
 interface Parameters {
@@ -80,15 +86,22 @@ function parameters(request: Request): Parameters | Answer {
     const given = values(name);
     return given.length > 1 ? given.join(',') : given[0] || null;
   };
+  // An `Integer` with `required = false` and no default: absent, or converted to null, is null.
+  const integer = (name: string) => springIntegerWithDefault(values(name), null);
   const interactors = booleanWithDefault(values('interactors'));
   if (interactors === undefined) return springError(request, 400);
-  for (const name of INTEGERS)
-    if (hasText(values(name)))
-      return analysisError(501, [`This service does not read ${name} yet`]);
+  const pageSize = integer('pageSize');
+  if (pageSize.error !== undefined) return springError(request, 400);
+  const page = integer('page');
+  if (page.error !== undefined) return springError(request, 400);
   const pValue = doubleWithDefault(values('pValue'), 1);
   if (pValue === undefined) return springError(request, 400);
   const includeDisease = booleanWithDefault(values('includeDisease'), true);
   if (includeDisease === undefined) return springError(request, 400);
+  const min = integer('min');
+  if (min.error !== undefined) return springError(request, 400);
+  const max = integer('max');
+  if (max.error !== undefined) return springError(request, 400);
   const importableOnly = booleanWithDefault(values('importableOnly'));
   if (importableOnly === undefined) return springError(request, 400);
   return {
@@ -98,12 +111,12 @@ function parameters(request: Request): Parameters | Answer {
     query: {
       resource: text('resource') ?? 'TOTAL',
       pValue,
-      min: null,
-      max: null,
+      min: min.value,
+      max: max.value,
       sortBy: text('sortBy'),
       order: text('order'),
-      page: null,
-      pageSize: null,
+      page: page.value,
+      pageSize: pageSize.value,
     },
   };
 }
@@ -175,7 +188,17 @@ async function held(
   const stored = found === undefined ? undefined : await readHeld(analyses, found, release);
   if (found !== undefined && stored) return { token: found, stored };
   const fresh = await analyse();
-  return { token: await analyses.results.put(key, encodeStored(fresh)), stored: fresh };
+  const bytes = encodeStored(fresh);
+  // Another request for the same input may have kept its result meanwhile: `put` then
+  // gives its token, and the answer is what it kept, as a later read of the token is
+  // (Java answers its own analysis here; declared). Gone or unreadable, it is put again.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { token, wrote } = await analyses.results.put(key, bytes);
+    if (wrote) return { token, stored: fresh };
+    const kept = await readHeld(analyses, token, release);
+    if (kept) return { token, stored: kept };
+  }
+  throw new Error('the results folder gave a token for this input it could not read three times');
 }
 
 /** Posted text analysed (5, 6). */
@@ -238,6 +261,7 @@ const fromText =
     } catch (failure) {
       if (failure instanceof PoolUnavailable)
         return { ...analysisError(503, [failure.message]), headers: { 'Retry-After': '10' } };
+      if (failure instanceof PageOutOfRange) return analysisError(400, [failure.message]);
       throw failure;
     }
   };

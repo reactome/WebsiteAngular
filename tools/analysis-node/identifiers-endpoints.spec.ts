@@ -27,6 +27,7 @@ import { tokenName } from '../content-node/analysis-token.ts';
  */
 const FIXTURE = join(__dirname, '../../deploy/analysis-export/src/test/resources/fixture.flat');
 const CORPUS = join(__dirname, '../analysis-gateway/replay/corpus');
+const RECORDED = join(__dirname, '../analysis-types/recorded');
 const scratch = mkdtempSync(join(tmpdir(), 'analysis-node-identifiers-'));
 
 let pool: AnalysisPool;
@@ -268,9 +269,72 @@ describe('POST /identifiers/projection', () => {
     ['?pValue=abc', 400],
     // FR-024 (the corpus's identifier-wrong-resource): a resource that names none.
     ['?resource=NOT_A_RESOURCE', 400],
-    ['?pageSize=5', 501],
+    // The Integers, as Spring binds an Integer (java-compat's springIntegerWithDefault).
+    ['?pageSize=x', 400],
+    ['?page=1.5', 400],
+    ['?min=abc', 400],
+    ['?max=2147483648', 400],
+    ['?page=%20', 200],
+    ['?pageSize=&pageSize=', 200],
   ])('answers %s with %i', async (query, status) => {
     expect((await post('P00001', query)).status).toBe(status);
+  });
+
+  // IdentifiersController's Integers (`required = false`, no default) and
+  // AnalysisStoredResult.getResultSummary's page and filterPathways' size.
+  it('pages and bounds the size as asked', async () => {
+    const body = 'P00001\nQ00005\nNOPE';
+    const ids = async (query: string) => {
+      const answer = result((await post(body, query)).body);
+      return [answer.pathwaysFound, answer.pathways.map((p) => p.stId)];
+    };
+    const all = ['R-HSA-3', 'R-HSA-2', 'R-HSA-1'];
+    expect(await ids('')).toEqual([3, all]);
+    expect(await ids('?pageSize=2&page=1')).toEqual([3, ['R-HSA-3', 'R-HSA-2']]);
+    expect(await ids('?pageSize=2&page=2')).toEqual([3, ['R-HSA-1']]);
+    // White space taken out, a `+` sign and Integer.decode's hex, as NumberUtils.parseNumber reads them.
+    expect(await ids('?pageSize=%201%20&page=0x2')).toEqual([3, ['R-HSA-2']]);
+    expect(await ids('?pageSize=1&page=%2B3')).toEqual([3, ['R-HSA-1']]);
+    expect(await ids('?pageSize=1&page=0')).toEqual([3, all]);
+    // 20 a page unless given.
+    expect(await ids('?page=1')).toEqual([3, all]);
+    // Entities in each pathway: 1, 2 and 3; both bounds, or neither.
+    expect(await ids('?min=1&max=2')).toEqual([2, ['R-HSA-3', 'R-HSA-2']]);
+    expect(await ids('?min=2')).toEqual([3, all]);
+    expect(await ids('?max=1')).toEqual([3, all]);
+  });
+
+  // getResultSummary's loop starts at pageSize * (page - 1) in int arithmetic and
+  // ends before min(pageSize * page, size); List.get of a negative index is Java's 500.
+  it.each([
+    ['a negative pageSize wrapping', '?pageSize=-2147483648&page=2', -2147483648],
+    ['pageSize * (page - 1) past an int', '?pageSize=2&page=1073741825', -2147483648],
+  ])('refuses a page starting before the first pathway (%s) with a 400', async (_, query, at) => {
+    const answer = await post('P00001\nQ00005\nNOPE', query);
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toMatchObject({
+      code: 400,
+      messages: [`pageSize * (page - 1) is ${at}: a page cannot start before the first pathway`],
+    });
+  });
+
+  it('answers no pathway, as Java, for a page that ends before it starts', async () => {
+    // pageSize -5, page 2: from -5 to before -10, a loop that never runs.
+    const answer = result((await post('P00001\nQ00005\nNOPE', '?pageSize=-5&page=2')).body);
+    expect([answer.pathwaysFound, answer.pathways]).toEqual([3, []]);
+  });
+
+  it('accepts every recorded request’s parameters', async () => {
+    const routes = ['expression', 'gene-names', 'metabolites', 'operations'].flatMap((name) =>
+      (JSON.parse(readFileSync(join(RECORDED, `${name}.json`), 'utf8')) as { route: string }[]).map(
+        ({ route }) => route
+      )
+    );
+    const queries = routes
+      .filter((route) => route.startsWith('POST /AnalysisService/identifiers/projection?'))
+      .map((route) => route.slice(route.indexOf('?')));
+    expect(queries).toHaveLength(4);
+    for (const query of queries) expect((await post('P00001', query)).status).toBe(200);
   });
 
   it('answers an empty body with Spring’s 400, and the parser’s errors in Java’s envelope', async () => {
@@ -322,6 +386,73 @@ describe('when the analyses cannot run', () => {
   });
 });
 
+describe('two requests for one input at once', () => {
+  const serve = async (state: DataState) =>
+    new Promise<string>((resolve) => {
+      const server = app(() => state).listen(0, '127.0.0.1', () =>
+        resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+      );
+      servers.push(server);
+    });
+
+  // #1573's review: the other request's result gone or unreadable by the time it
+  // is read, the input is put again, and answered under a token the store holds.
+  it('puts the input again when what the other kept cannot be read', async () => {
+    const results = await ResultStore.open(mkdtempSync(join(scratch, 'gone-')), 1_000_000);
+    const put = results.put.bind(results);
+    // A token in Java's format that the store does not hold (20261231000000_999).
+    const elsewhere = 'MjAyNjEyMzEwMDAwMDBfOTk5';
+    let first = true;
+    results.put = async (key, bytes) => {
+      if (!first) return put(key, bytes);
+      first = false;
+      return { token: elsewhere, wrote: false };
+    };
+    const base = await serve({ kind: 'ready', data, analyses: { pool, results } });
+    const answer = await post('P00001\nQ00005', '', base);
+    expect(answer.status).toBe(200);
+    const { token } = result(answer.body).summary;
+    expect(token).not.toBe(elsewhere);
+    expect((await results.read(token)).byteLength).toBeGreaterThan(0);
+  });
+
+  // The periodic review of 31 Dec 2026 (c): the second's put gave the first's
+  // token, but the second was answered with its own analysis, so its summary
+  // (`includeDisease` here) was its own where a later read of the token gives
+  // the first's. Java answers each its own, the last writer's kept (declared).
+  it('are answered with what the first kept, as a later read of the token is', async () => {
+    const results = await ResultStore.open(mkdtempSync(join(scratch, 'together-')), 1_000_000);
+    // Each analysis waits until both have been asked for, so neither finds the other's result.
+    let asked = 0;
+    let both: () => void = () => undefined;
+    const together = new Promise<void>((resolve) => (both = resolve));
+    const gated = {
+      analyse: async (request: Parameters<AnalysisPool['analyse']>[0]) => {
+        asked += 1;
+        if (asked === 2) both();
+        await together;
+        return pool.analyse(request);
+      },
+      close: () => Promise.resolve(),
+      get health() {
+        return pool.health;
+      },
+    };
+    const base = await serve({ kind: 'ready', data, analyses: { pool: gated, results } });
+    const input = 'P00002\nQ00005\nGENE1';
+    const [a, b] = await Promise.all([
+      post(input, '', base),
+      post(input, '?includeDisease=false', base),
+    ]);
+    expect(asked).toBe(2);
+    const later = result((await post(input, '', base)).body).summary;
+    for (const answer of [a, b]) {
+      expect(answer.status).toBe(200);
+      expect(result(answer.body).summary).toEqual(later);
+    }
+  });
+});
+
 describe('a Double parameter, as Spring binds it', () => {
   // StringToNumberConverterFactory (an empty value null, else NumberUtils.parseNumber:
   // white space taken out, then Double.valueOf), then CustomNumberEditor on the values
@@ -332,6 +463,9 @@ describe('a Double parameter, as Spring binds it', () => {
     [['', '0.5'], null],
     [[' 0.5 '], 0.5],
     [['0 .5'], 0.5],
+    // The first value converts with its white space taken out; the later ones are not read.
+    [['0 .5', 'abc'], 0.5],
+    [['0\u2003.5'], 0.5],
     [['1e-3'], 0.001],
     [[' '], null],
     [['abc'], undefined],

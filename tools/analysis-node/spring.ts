@@ -14,8 +14,9 @@
  * flags are read through java-compat, as content-node reads them
  * (spring-text.ts, spring-binding.ts; spec 040 T032a).
  */
+import { javaTrimAll } from '../java-compat/java-numbers.ts';
 import { springBoolean } from '../java-compat/spring-binding.ts';
-import { isJavaWhitespace, javaParseDouble } from '../java-compat/java-strings.ts';
+import { javaParseDouble } from '../java-compat/java-strings.ts';
 
 /** A media range's type and subtype, in lower case. */
 type Range = readonly [type: string, subtype: string];
@@ -64,17 +65,13 @@ export function booleanWithDefault(values: string[], fallback = false): boolean 
   return bound.error === undefined ? (bound.value ?? null) : undefined;
 }
 
-/** Spring's StringUtils.trimAllWhitespace: every Character.isWhitespace unit taken out. */
-const trimAll = (text: string) =>
-  [...text].filter((unit) => !isJavaWhitespace(unit.charCodeAt(0))).join('');
-
 /**
  * A `Double` request parameter with a `defaultValue`, as Spring binds it, by
  * the steps content-node measured for an `Integer` (java-compat's
  * spring-binding.ts, springIntegerWithDefault): none, or one empty value, is the default; an
  * empty first value converts to null; otherwise the first value through
  * StringToNumberConverterFactory (NumberUtils.parseNumber: every white space
- * taken out, then Double.valueOf), and failing that every value joined by
+ * taken out, java-compat's javaTrimAll, then Double.valueOf), and failing that every value joined by
  * `,` through the CustomNumberEditor, which reads one with no text as null.
  * `undefined` where both refuse it: Spring's 400.
  */
@@ -82,11 +79,8 @@ export function doubleWithDefault(values: string[], fallback: number): number | 
   if (values.length === 0 || (values.length === 1 && values[0] === '')) return fallback;
   const [first = ''] = values;
   if (first === '') return null;
-  const converted = javaParseDouble(trimAll(first));
+  const converted = javaParseDouble(javaTrimAll(first));
   if (converted !== undefined) return converted;
-  const joined = trimAll(values.join(','));
+  const joined = javaTrimAll(values.join(','));
   return joined === '' ? null : javaParseDouble(joined);
 }
-
-/** Whether any value has text: what Spring would have to convert, where a blank one binds to null. */
-export const hasText = (values: readonly string[]) => values.some((value) => trimAll(value) !== '');
