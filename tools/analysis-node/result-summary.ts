@@ -117,7 +117,7 @@ const JAVA_SPACE_UNIT = new RegExp(`[${JAVA_SPACE}]`, 'g');
 const normalised = (name: string) => javaTrim(name.toUpperCase().replace(JAVA_SPACE_UNIT, '_'));
 
 /** `ResourceFactory.getResource`'s name: normalised, then its equivalence. */
-export const resourceName = (name: string) => {
+const resourceName = (name: string) => {
   const upper = normalised(name);
   return EQUIVALENCES[upper] ?? upper;
 };
