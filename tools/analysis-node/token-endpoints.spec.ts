@@ -92,6 +92,13 @@ describe('the token', () => {
       expect([path, (await get(`/token/${recent}${path}`)).status]).toEqual([path, 410]);
     expect((await get(`/token/${recent}/filter/species/48887`)).status).toBe(410);
     expect((await post(`/token/${recent}/filter/pathways`, 'R-HSA-1')).status).toBe(410);
+    for (const path of ['/found/all/R-HSA-1', '/found/entities/R-HSA-1', '/reactions/R-HSA-1'])
+      expect([path, (await get(`/token/${recent}${path}`)).status]).toEqual([path, 410]);
+    for (const path of ['/found/all', '/reactions/pathways'])
+      expect([path, (await post(`/token/${recent}${path}`, 'R-HSA-1')).status]).toEqual([
+        path,
+        410,
+      ]);
     // Java's envelope, with no message (ResourceGoneException).
     expect((await get(`/token/${recent}`)).body).toBe(
       '{"code":410,"reason":"Gone","messages":[]}\n'
@@ -133,15 +140,26 @@ describe('the token', () => {
     });
     try {
       const at = `http://127.0.0.1:${(bare.address() as AddressInfo).port}/AnalysisService/token/${token}`;
-      for (const path of ['', '/resources', '/notFound', '/page/R-HSA-1', '/pathways/binned'])
+      for (const path of [
+        '',
+        '/resources',
+        '/notFound',
+        '/page/R-HSA-1',
+        '/pathways/binned',
+        '/filter/species/48887',
+        '/found/all/R-HSA-1',
+        '/found/entities/R-HSA-1',
+        '/reactions/R-HSA-1',
+      ])
         expect([path, (await fetch(at + path)).status]).toEqual([path, 503]);
-      expect((await fetch(`${at}/filter/species/48887`)).status).toBe(503);
-      const posted = await fetch(`${at}/filter/pathways`, {
-        method: 'POST',
-        body: 'R-HSA-1',
-        headers: { 'content-type': 'text/plain' },
-      });
-      expect(posted.status).toBe(503);
+      for (const path of ['/filter/pathways', '/found/all', '/reactions/pathways']) {
+        const posted = await fetch(at + path, {
+          method: 'POST',
+          body: 'R-HSA-1',
+          headers: { 'content-type': 'text/plain' },
+        });
+        expect([path, posted.status]).toEqual([path, 503]);
+      }
     } finally {
       await new Promise<void>((resolve) => bare.close(() => resolve()));
     }
@@ -358,6 +376,129 @@ describe('operation 27', () => {
   });
 });
 
+describe('operations 28-30 (T035)', () => {
+  it('answer each identifier found with the main identifiers it maps to', async () => {
+    // Projected, Q00005 (mouse) is found in R-HSA-1 as its human orthologue P00001.
+    const projected = await post('/identifiers/projection', SUBMITTED);
+    const other = (JSON.parse(projected.body) as { summary: { token: string } }).summary.token;
+    const all = await json(`/token/${other}/found/all/R-HSA-1`);
+    expect(all).toEqual({
+      pathway: 'R-HSA-1',
+      entities: [
+        { id: 'Q00005', exp: [], mapsTo: [{ resource: 'UNIPROT', ids: ['P00001'] }] },
+        { id: 'P00001', exp: [], mapsTo: [{ resource: 'UNIPROT', ids: ['P00001'] }] },
+        { id: 'P00002', exp: [], mapsTo: [{ resource: 'UNIPROT', ids: ['P00002'] }] },
+      ],
+      interactors: [],
+      resources: ['UNIPROT'],
+      expNames: [],
+      foundEntities: 3,
+      foundInteractors: 0,
+    });
+    const found = await get(`/token/${other}/found/entities/R-HSA-1?pageSize=1&page=2`);
+    expect(found.body).toBe(
+      '{"identifiers":[{"id":"P00001","exp":[],"mapsTo":[{"resource":"UNIPROT","ids":["P00001"]}]}],' +
+        '"resources":["UNIPROT"],"expNames":[],"found":3,"totalEntitiesCount":3,' +
+        '"resourceToMappedEntitiesCount":{"UNIPROT":2}}'
+    );
+    // An end past the largest int (from 2, to 2 + 2147483646): Java's 500, the caller's 400.
+    const wrapped = '?pageSize=2147483646&page=1073741824';
+    expect((await get(`/token/${other}/found/entities/R-HSA-1${wrapped}`)).status).toBe(400);
+    // The hidden, deprecated `/summary/{pathway}` answers as operation 30.
+    expect(await get(`/token/${other}/summary/R-HSA-1?pageSize=1&page=2`)).toEqual(
+      await get(`/token/${other}/found/entities/R-HSA-1?pageSize=1&page=2`)
+    );
+  });
+
+  it('answer every stored pathway, whatever the filters; 404 where none is named', async () => {
+    // R-HSA-2, in disease, of a result kept with includeDisease false: answered all the same.
+    // The path variable is trimmed to find it, and answered as sent.
+    const kept = await post('/identifiers/?includeDisease=false', 'P00001\nP00002');
+    const other = (JSON.parse(kept.body) as { summary: { token: string } }).summary.token;
+    expect(await json(`/token/${other}/found/all/%202`)).toMatchObject({
+      pathway: ' 2',
+      foundEntities: 1,
+    });
+    const listed = await post(`/token/${token}/found/all?resource=uniprot`, 'R-HSA-9,10\n1,10');
+    expect(listed.status).toBe(200);
+    const pathways = JSON.parse(listed.body) as { pathway: string; foundEntities: number }[];
+    expect(pathways.map((p) => [p.pathway, p.foundEntities])).toEqual([
+      ['10', 1],
+      ['1', 2],
+      ['10', 1],
+    ]);
+    expect(await get(`/token/${token}/found/all/R-HSA-9`)).toEqual({
+      status: 404,
+      body: '{"code":404,"reason":"Not Found","messages":[]}\n',
+    });
+    expect((await post(`/token/${token}/found/all`, 'R-HSA-9,nope')).status).toBe(404);
+    expect((await get(`/token/${token}/found/entities/R-HSA-9`)).status).toBe(404);
+  });
+
+  it('answer a page not within the identifiers, or `total` in lower case, with no body', async () => {
+    for (const query of ['page=2', 'resource=total', 'page=-1&pageSize=1']) {
+      const response = await fetch(
+        `${base}/AnalysisService/token/${token}/found/entities/R-HSA-1?${query}`
+      );
+      expect([
+        query,
+        response.status,
+        response.headers.get('content-type'),
+        await response.text(),
+      ]).toEqual([query, 200, null, '']);
+    }
+  });
+
+  it("is the caller's 400 for a resource naming none, or nothing after a `=`", async () => {
+    expect((await get(`/token/${token}/found/all/R-HSA-1?resource=NOPE`)).status).toBe(400);
+    expect((await get(`/token/${token}/found/entities/R-HSA-1?resource=NOPE`)).status).toBe(400);
+    expect((await post(`/token/${token}/found/all?resource=NOPE`, 'R-HSA-1')).status).toBe(400);
+    expect((await post(`/token/${token}/found/all`, 'R-HSA-1=')).status).toBe(400);
+    expect((await get(`/token/${token}/found/entities/R-HSA-1?page=x`)).status).toBe(400);
+  });
+});
+
+describe('operations 32 and 33 (T035)', () => {
+  it("answer the pathways' own reactions, never another species'", async () => {
+    // Unprojected: R-HSA-1 holds reactions 101 and 103; R-MMU-10, mouse, 110.
+    expect(await json(`/token/${token}/reactions/R-HSA-1`)).toEqual([101, 103]);
+    expect(await json(`/token/${token}/reactions/10`)).toEqual([110]);
+    expect((await post(`/token/${token}/reactions/pathways`, 'R-HSA-1')).body).toBe('[101,103]');
+    const both = await post(`/token/${token}/reactions/pathways`, 'ids=R-HSA-1, 10');
+    expect(both.body).toBe('[101,103,110]');
+  });
+
+  it('answer only the pathways filterPathways keeps, by the resource asked for', async () => {
+    // R-HSA-1's p-value is 0.984375; R-HSA-2 is in disease.
+    expect(await json(`/token/${token}/reactions/R-HSA-1?pValue=0.984375`)).toEqual([101, 103]);
+    expect(await json(`/token/${token}/reactions/R-HSA-1?pValue=0.98`)).toEqual([]);
+    expect(await json(`/token/${token}/reactions/R-HSA-2`)).toEqual([103]);
+    expect(await json(`/token/${token}/reactions/R-HSA-2?includeDisease=false`)).toEqual([]);
+    expect(await json(`/token/${token}/reactions/R-HSA-1?resource=uniprotkb`)).toEqual([101, 103]);
+    expect(await json(`/token/${token}/reactions/R-HSA-1?resource=CHEBI`)).toEqual([]);
+    // TOTAL as getFoundReactions reads it, upper-cased alone: `total\u0001` is getResource's
+    // TOTAL once trimmed (so a resource, FR-024), and no main resource: nothing.
+    expect(await json(`/token/${token}/reactions/R-HSA-1?resource=total%01`)).toEqual([]);
+    expect(await json(`/token/${token}/reactions/R-HSA-1?importableOnly=true`)).toEqual([101, 103]);
+  });
+
+  it("is the caller's 400 for a flag's null, a resource naming none or nothing after a `=`", async () => {
+    expect((await get(`/token/${token}/reactions/R-HSA-1?importableOnly=%20`)).status).toBe(400);
+    expect((await get(`/token/${token}/reactions/R-HSA-1?resource=NOPE`)).status).toBe(400);
+    expect((await get(`/token/${token}/reactions/R-HSA-1?min=x`)).status).toBe(400);
+    expect((await post(`/token/${token}/reactions/pathways`, 'R-HSA-1=')).status).toBe(400);
+    // Spring binds the parameters before the controller reads the body: its 400, not the envelope's.
+    const unbound = await post(`/token/${token}/reactions/pathways?pValue=abc`, 'R-HSA-1=');
+    expect(JSON.parse(unbound.body)).toMatchObject({ status: 400, error: 'Bad Request' });
+    expect((await ask('POST', `/token/${token}/reactions/pathways`, '')).status).toBe(400);
+    // Two mappings match `/reactions/pathways`: Spring allows both methods there.
+    const options = await fetch(`${base}/AnalysisService/token/${token}/reactions/pathways`, {
+      method: 'OPTIONS',
+    });
+    expect(options.headers.get('allow')).toBe('GET,HEAD,POST,OPTIONS');
+  });
+});
+
 describe('the recordings', () => {
   it('answers every recorded request to operations 21-27 with its recorded status', async () => {
     const recorded = ['expression', 'gene-names', 'metabolites', 'operations'].flatMap((name) =>
@@ -398,6 +539,44 @@ describe('the recordings', () => {
             // T020's rule, which T023 declares.
             await get('/token/not-a-token');
       expect([route, answer.status]).toEqual([route, status === 500 ? 400 : status]);
+    }
+  });
+
+  // T035: the recorded requests to operations 28-30, 32 and 33, each pathway
+  // the recording names read as the fixture's R-HSA-1 (the recordings' are of
+  // a full release); operation 31's are T036's.
+  it('answers every recorded request to operations 28-30, 32 and 33 with its recorded status', async () => {
+    const recorded = ['expression', 'gene-names', 'metabolites', 'operations'].flatMap((name) =>
+      (
+        JSON.parse(readFileSync(join(RECORDED, `${name}.json`), 'utf8')) as {
+          route: string;
+          status?: number;
+        }[]
+      ).filter(({ route }) =>
+        /^\w+ \/AnalysisService\/token\/T\/(found\/(all|entities)|reactions)/.test(route)
+      )
+    );
+    expect(
+      recorded.map(({ route }) => route.replace(/R-HSA-\d+/, 'P').replace(/\?.*/, '')).sort()
+    ).toEqual(
+      [
+        ...['expression', 'gene-names', 'metabolites'].flatMap(() => [
+          'GET /AnalysisService/token/T/found/all/P',
+          'GET /AnalysisService/token/T/reactions/P',
+        ]),
+        'POST /AnalysisService/token/T/found/all',
+        'GET /AnalysisService/token/T/found/entities/P',
+        'POST /AnalysisService/token/T/reactions/pathways',
+      ].sort()
+    );
+    for (const { route, status = 200 } of recorded) {
+      const [method = '', target = ''] = route.split(' ');
+      const path = target
+        .replace('/AnalysisService', '')
+        .replace('/token/T', `/token/${token}`)
+        .replace(/R-HSA-\d+/, 'R-HSA-1');
+      const answer = method === 'GET' ? await get(path) : await post(path, 'R-HSA-1');
+      expect([route, answer.status]).toEqual([route, status]);
     }
   });
 });

@@ -116,12 +116,18 @@ async function answer(
   write(response, await endpoint.handler(request, { data: state.data, analyses: state.analyses }));
 }
 
-/** The methods Spring allows on a path a GET mapping answers, as its OPTIONS and 405 name them. */
-function allowed(path: string) {
+/**
+ * The methods Spring allows on a path, as its OPTIONS and 405 name them: every
+ * mapping whose pattern the path matches (`/token/T/reactions/pathways` is
+ * both operation 33's POST and operation 32's GET), HEAD after a GET, in
+ * the registry's order (the order of two mappings' methods is not measured).
+ */
+function allowed(matches: (path: string) => boolean) {
   const methods = new Set(
-    endpoints.filter((e) => e.path === path).map((e) => (e.method ?? 'get').toUpperCase())
+    endpoints
+      .filter((e) => matches(e.path))
+      .flatMap((e) => (e.method === 'post' ? ['POST'] : ['GET', 'HEAD']))
   );
-  if (methods.has('GET')) methods.add('HEAD');
   return [...methods, 'OPTIONS'].join(',');
 }
 
@@ -192,14 +198,20 @@ export function app(state: () => DataState) {
     if (endpoint.method === 'post') server.post(route(endpoint.path), rawBody, handle);
     else server.get(route(endpoint.path), handle);
   }
+  // Each path's route, made once, for what a request's path matches.
+  const routes = new Map(endpoints.map((e) => [e.path, route(e.path)]));
+  const matching = (request: express.Request) => (path: string) => {
+    const spelt = routes.get(path) ?? [];
+    return Array.isArray(spelt) ? spelt.includes(request.path) : spelt.test(request.path);
+  };
   for (const path of new Set(endpoints.map((e) => e.path))) {
-    server.options(route(path), (_request, response) =>
-      write(response, { status: 200, headers: { Allow: allowed(path) } })
+    server.options(route(path), (request, response) =>
+      write(response, { status: 200, headers: { Allow: allowed(matching(request)) } })
     );
     // Any other method on the path: Spring's 405, naming those it allows.
     server.all(route(path), (request, response) => {
       const refused = springError(request, 405);
-      write(response, { ...refused, headers: { Allow: allowed(path) } });
+      write(response, { ...refused, headers: { Allow: allowed(matching(request)) } });
     });
   }
 

@@ -1,0 +1,91 @@
+{
+  "about": "Spec 040 T035: three pathways' entities and reactions, filled in this order as analysis-core 74e3ffe fills PathwayNodeData (MapSet's computeIfAbsent, then add), written and read back by Kryo 5.3.0 as ResultDataUtils does, on JDK 11, then FoundEntities and getFoundReactions run over them: the found identifiers with TOTAL, then the reactions with TOTAL, TOTAL importable only, AUXC, MAINA and MAINB. Main resources MAINA, MAINB and AUXC (auxiliary), rows 0-2; key resources UNIPROT, ENSEMBL and GENENAME, rows 0-2. Synthetic identifiers. Measured 1 Jan 2027.",
+  "cases": [
+    {
+      "identifiers": [
+        "IXDV0Q",
+        "I21YARL",
+        "K10JA3H",
+        "ER",
+        "JC5LP-K",
+        "I60",
+        "S3YFXVL",
+        "WA8MM6",
+        "G4",
+        "-A",
+        "2LY",
+        "C",
+        "TJ8B19",
+        "T5",
+        "V9ZTEK",
+        "FJ2F",
+        "M",
+        "XPDK9M",
+        "1D28W",
+        "N",
+        "BP7",
+        "2B4",
+        "S",
+        "HWDNYJ",
+        "IJ-XQ",
+        "BWYAFM",
+        "X9V",
+        "2KCGBI6"
+      ],
+      "samples": [
+        [0, "Y3"],
+        [0, "S5-SXC"]
+      ],
+      "found": [27, 0, 0, 10, 2, 1],
+      "reactions": [
+        55, 4295557978, 4, 2072561, 5528070, 4295358476, 4295291519, 14, 51, 4295548004, 4295691210,
+        3910233, 6, 4211419, 4295789929, 4018319, 3811641, 15, 4416237, 24, 4295538280, 4295817439,
+        55, 2688055, 61, 5196749, 49, 49, 4295798623, 4823314, 636138, 1912120, 51, 17, 31, 1795760,
+        15, 4295786694, 4295912464, 30, 4294981080, 13, 3787571, 4984728, 2112960, 4295249638
+      ],
+      "pairs": [
+        0, 0, 2, 1, 2, 2, 2, 3, 1, 4, 1, 5, 1, 6, 1, 7, 0, 8, 1, 9, 2, 10, 1, 11, 2, 12, 0, 13, 1,
+        14, 0, 15, 0, 16, 1, 17, 1, 18, 1, 19, 1, 20, 0, 21, 2, 22, 0, 23, 2, 24, 1, 25, 1, 26, 2,
+        27, 0, 28, 2, 29, 1, 30, 0, 31, 2, 32, 2, 33, 0, 34, 2, 35, 2, 36, 0, 37, 2, 38, 1, 39, 1,
+        40, 0, 41, 1, 42, 2, 43, 1, 44, 2, 45
+      ],
+      "entities": "{\"identifiers\":[{\"id\":\"2LY\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINA\",\"ids\":[\"S5-SXC\"]}]},{\"id\":\"2KCGBI6\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINA\",\"ids\":[\"Y3\"]}]}],\"resources\":[\"MAINA\"],\"expNames\":[],\"found\":2,\"totalEntitiesCount\":2,\"resourceToMappedEntitiesCount\":{\"MAINA\":2}}",
+      "reactionsByQuery": "[4295691210,5196749,3811641,4,6,4295358476,3787571,4295786694,13,14,15,17,4295557978,5528070,4295817439,4295798623,4984728,24,4294981080,4823314,4211419,30,2688055,4295912464,31,2112960,4295538280,3910233,4295249638,636138,4295789929,1912120,1795760,4295548004,2072561,4416237,49,4018319,51,55,4295291519,61] [5196749,3811641,4295358476,3787571,4295786694,13,14,15,5528070,4295817439,4295798623,24,4294981080,4211419,30,2688055,31,2112960,4295538280,3910233,636138,4295789929,1912120,4295548004,4416237,49,4018319,51,55,4295291519] AUXC=[4295691210,4295249638,4,6,1795760,2072561,15,49,17,4295557978,51,4984728,55,4823314,61,4295912464] MAINA=[4018319,4295817439,4295798623,3811641,51,1912120,55,4295786694,4211419,13,2688055,31] MAINB=[2112960,4295538280,3910233,5196749,636138,4295789929,4295358476,3787571,4295548004,14,4416237,15,49,5528070,24,4294981080,4295291519,30]"
+    },
+    {
+      "identifiers": ["WB", "T0JVP", "00T", "0AUKU7", "JZ2QP0O", "YQOP", "N2UC5", "U3", "LBSRVJL"],
+      "samples": [
+        [1, "5"],
+        [2, "X42Q"],
+        [2, "BX10OD-"],
+        [1, "AY"],
+        [0, "SF3L"],
+        [1, "3VEA"],
+        [1, "FS"]
+      ],
+      "found": [2, 1, 0, 7, 1, 1, 1, 2, 2, 8, 0, 2, 8, 0, 3, 3, 2, 1, 2, 2, 4, 1, 0, 5, 2, 1, 6],
+      "reactions": [
+        41, 2267248, 7310772, 4295322102, 60, 58, 3491007, 4295581093, 61, 5081020, 6271250, 705679,
+        8531321, 20, 5, 5
+      ],
+      "pairs": [
+        2, 0, 2, 1, 1, 2, 2, 3, 0, 4, 2, 5, 2, 6, 1, 7, 0, 8, 0, 9, 1, 10, 1, 11, 2, 12, 2, 13, 2,
+        14, 1, 15
+      ],
+      "entities": "{\"identifiers\":[{\"id\":\"T0JVP\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINB\",\"ids\":[\"3VEA\"]},{\"resource\":\"AUXC\",\"ids\":[\"BX10OD-\"]}]},{\"id\":\"00T\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINB\",\"ids\":[\"5\",\"FS\"]},{\"resource\":\"MAINA\",\"ids\":[\"SF3L\"]}]},{\"id\":\"0AUKU7\",\"exp\":[],\"mapsTo\":[{\"resource\":\"AUXC\",\"ids\":[\"X42Q\"]}]},{\"id\":\"LBSRVJL\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINB\",\"ids\":[\"AY\"]},{\"resource\":\"AUXC\",\"ids\":[\"BX10OD-\"]}]},{\"id\":\"U3\",\"exp\":[],\"mapsTo\":[{\"resource\":\"AUXC\",\"ids\":[\"X42Q\"]}]}],\"resources\":[\"AUXC\",\"MAINB\",\"MAINA\"],\"expNames\":[],\"found\":5,\"totalEntitiesCount\":9,\"resourceToMappedEntitiesCount\":{\"AUXC\":2,\"MAINB\":4,\"MAINA\":1}}",
+      "reactionsByQuery": "[5,705679,41,3491007,4295581093,6271250,5081020,2267248,4295322102,20,58,8531321,7310772,60,61] [5081020,705679,5,7310772,60,4295581093,6271250,61] AUXC=[2267248,4295322102,20,5,41,58,3491007,8531321] MAINA=[5081020,60,61] MAINB=[705679,5,7310772,4295581093,6271250]"
+    },
+    {
+      "identifiers": ["A7HVKZ", "SI53PEQ", "174", "NZ", "18", "6I2ZRSL", "WC41Q", "K77A6"],
+      "samples": [
+        [2, "MVU2C"],
+        [0, "0"]
+      ],
+      "found": [2, 2, 0, 5, 1, 1],
+      "reactions": [],
+      "pairs": [],
+      "entities": "{\"identifiers\":[{\"id\":\"174\",\"exp\":[],\"mapsTo\":[{\"resource\":\"AUXC\",\"ids\":[\"MVU2C\"]}]},{\"id\":\"6I2ZRSL\",\"exp\":[],\"mapsTo\":[{\"resource\":\"MAINA\",\"ids\":[\"0\"]}]}],\"resources\":[\"AUXC\",\"MAINA\"],\"expNames\":[],\"found\":2,\"totalEntitiesCount\":2,\"resourceToMappedEntitiesCount\":{\"AUXC\":1,\"MAINA\":1}}",
+      "reactionsByQuery": "[] [] AUXC=[] MAINA=[] MAINB=[]"
+    }
+  ]
+}

@@ -200,6 +200,36 @@ as the fixed Java, except for the declared differences. "Task" names the
   - A page before the first pathway (21, 25) and a `pageSize` of 0 for a pathway found
     (26), Java's 500, are 400 (declared). Expression values per pathway and per identifier
     not found are T037's (`exp` is `[]`, and 22's bounds absent).
+- **What was found, and the reactions (28–30, 32, 33)** (T035), as TokenController
+  (analysis-service `9b147e1`, lines 186–243 and 306–369) and analysis-core `74e3ffe`'s
+  `FoundEntities`, `FoundElements` and `AnalysisStoredResult.getFoundReactions` answer them
+  (tools/analysis-node/found-summary.ts):
+  - Each parameter in its method's order, as 21–27's: `resource` `TOTAL` by default;
+    30's `page` and `pageSize` Integers; 32 and 33 bind 21's filters. 28's and 33's body is
+    `getInputIdentifiers`' (nothing after a `=`, 400, declared), read after Spring's binding,
+    before the token. Then the token, then a `resource` naming none 400 (FR-024).
+  - 28–30 read every stored pathway, whatever the filters (`getPathway`, the first whose
+    `is` the identifier matches): 29 and 30 are 404 where it names none, 28 where its list
+    names none; 28 answers each listed pathway in the list's order, repeats kept, each
+    `pathway` as listed (29's as the path gives it). The entities are `FoundEntities`'s,
+    with `TOTAL` as written all of them, otherwise (upper-cased) each identifier's map of
+    that resource alone; 30 filters twice, as the controller does, so a lower-case `total`
+    is none. 30's counts are over every identifier found; its `resources` all the pathway's
+    for TOTAL, else the one asked for; its page (`pageSize` all of them unless given, `page`
+    1; negatives 0) not within the identifiers is Java's null, answered 200 with no body
+    and no Content-Type; an end wrapping past the largest int, Java's 500, is 400
+    (declared). The hidden, deprecated `/token/{token}/summary/{pathway}` (not among the 39) answers as 30, as Java's does.
+  - 32 and 33: `filterPathways`, then `getFoundReactions`: of the pathways kept that the
+    identifiers name, with `TOTAL` (upper-cased alone) every resource's reactions, or the
+    importable resources' with `importableOnly`; with a main or auxiliary resource its
+    reactions there; otherwise none. Each database id once.
+  - The orders are Java's: `entities` and `reactions` as Kryo 5.3.0 rebuilds them
+    (`MapSerializer`'s `n < 3 ? n + 1 : (int) (n / 0.75f + 1f)`, `CollectionSerializer`'s
+    `max((int) (n / 0.75f) + 1, 16)`), after the analysis filled them (`computeIfAbsent`,
+    a new key at its bucket's head); the rest fresh HashSets and HashMaps. Two keys that
+    share a bucket keep the stored order, where Java's is its analysis's (B-L1).
+  - Interactors (28, 29's `interactors`, `foundInteractors`) are T036's: none yet.
+    Expression values (`exp`) are T037's: `[]`.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

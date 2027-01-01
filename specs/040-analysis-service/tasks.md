@@ -2194,8 +2194,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         No other answer of operations 3–8 or 21–27 is read from a set or map Kryo rebuilds.
         `resourceSummary` and `speciesSummary` are lists, sorted when the analysis ran,
         and operation 27's `MapSet` is made fresh on each read.
-- [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
-      identifiers without their main identifiers; reactions from another species.
+- [x] T035 [US3] (#1583) Found and reactions: operations 28–30, 32 and 33. Seen failing:
+      found identifiers without their main identifiers; reactions from another species.
   - **Owed** (#1581's review): every answer written from a HashMap, HashSet or MapSet
     that Java reads back from Kryo takes Kryo 5.3.0's pre-sized rebuild order, not the
     saved map's: `CollectionSerializer.create` makes `new HashSet(Math.max((int) (size /
@@ -2203,6 +2203,87 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
 (int) (size / 0.75f + 1f))` (no floor of 16; both from their bytecode), each filled
     in the saved order (T034's `notFoundAnswer`). `getFoundReactions`' HashSet is made
     fresh per request, so it is the plain HashSet order.
+  - **Done in #1583, on v100 (1 Jan 2027).** Read from analysis-service `9b147e1`
+    (`TokenController` lines 186–243, 250–255 and 306–369) and analysis-core `74e3ffe`
+    (`AnalysisStoredResult.getFoundElmentsForPathway(s)`, `getFoundEntities`,
+    `getFoundReactions`, `getPathway`; `FoundEntities`, `FoundEntity`, `FoundElements`,
+    `FoundInteractors`, `IdentifierMap`, `IdentifierSummary`, `PathwayNodeData`'s
+    `entities`, `reactions` and `getReactions`, `PathwayNode.process`,
+    `EnrichmentAnalysis.analyse`, `Identifier`, `Resource`, `AnalysisReaction`, `MapSet`,
+    `ResourceFactory.getResource`, `ResultDataUtils`' Kryo).
+    - **Bindings**, each in its method's order. 28 (`getTokenHitEntitiesPathways`): the
+      token, the text/plain body (missing, Spring's 400), `resource` (`TOTAL`); then
+      `getInputIdentifiers` before the token. 29 (`getTokenHitEntitiesPathway`): the token,
+      `{pathway}`, `resource`. 30 (`getTokenIdentifiersPathway`): the token, `{pathway}`,
+      `page` and `pageSize` (`Integer`, no default), `resource`; the hidden, deprecated
+      `/summary/{pathway}` (`getTokenSummaryPathway`) calls it and answers the same here.
+      32 (`getTokenFilterPathwayReactions`): the token, `{pathway}`, `resource`, `pValue`
+      (`Double`, 1), `includeDisease` (`Boolean`, none: the result's own), `min`, `max`,
+      `importableOnly` (`false`). 33 (`getTokenFilterPathwaysReactions`): as 32 with the
+      body for `{pathway}`, `getInputIdentifiers` after Spring's binding and before the
+      token. After the token: the flag's null 400 (32, 33) and a `resource` naming none 400
+      (FR-024, now 21–23, 26–30, 32 and 33; its row stays T023's).
+    - `found-summary.ts` (new, shared, above `answers` and `result-summary`):
+      `FoundEntities` and `FoundElements` over every stored pathway (28–30 never filter),
+      `getFoundReactions` over `filterPathways`' (`result-summary.ts`' `keptPathways`, new,
+      with `resourceName`, `resourceJson` and `longHash` exported). 28 and 29 answer
+      `interactors` `[]` and `foundInteractors` 0 (T036's), `exp` `[]` (T037's). 30's
+      page not within the identifiers is Java's null: 200, no body, no Content-Type, as
+      Spring writes a null `@ResponseBody`; `pageSize=0` is an empty page, as Java's. 30's
+      end past the largest int (`pageSize=2147483646&page=1073741824` with three found) is
+      `PageOutOfRange`'s 400, where Java's `subList` throws. `server.ts`: OPTIONS and 405
+      name the methods of every mapping the path matches (`/reactions/pathways` is 32's GET
+      and 33's POST), as Spring's partial matches do; the order of two mappings' methods is
+      not measured.
+    - **The stored form is unchanged** (`FORMAT` 1): each pathway's `found` triples (the
+      submitted identifier, the key's resource, the sample's main identifier) are
+      `PathwayNodeData.entities`' keys and elements, and its `reactions` pairs its
+      `reactions`.
+    - **Kryo's order, measured.** Each pathway's `entities` and `reactions` are built as
+      the analysis fills them (`MapSet.getOrCreate`'s `computeIfAbsent`, a new key at its
+      bucket's head; each set's `add`), then as Kryo 5.3.0 reads them back (the map
+      pre-sized `n < 3 ? n + 1 : (int) (n / 0.75f + 1f)`, each set `max((int) (n / 0.75f) +
+1, 16)`, filled in the saved order); what `FoundEntities` and `getFoundReactions`
+      make per request are fresh HashSets and HashMaps, an `IdentifierMap` keeping the
+      bucket of its hash when added though `merge` adds ids to it later. A program copying
+      those classes' fields, equals and hashCodes and `FoundEntities`' and
+      `getFoundReactions`' loops, run with the war's Kryo 5.3.0 jars and `ResultDataUtils`'
+      Kryo settings on JDK 11, answered 3,300 random pathways (up to 80 entities and 100
+      reactions, database ids past 2^32 among them) exactly as `found-summary.ts` does:
+      the found identifiers with TOTAL, and the reactions with TOTAL, TOTAL importable only
+      and each resource. Three are kept as `fixtures/found-order-kryo.json`. Mutants against
+      that run (600 cases each): the map not pre-sized (110 differ), the sets not (28), the
+      map with a floor of 16 (17), the analysis's map filled by put (304), an
+      `IdentifierMap` hashed by its resource alone (262). Left open (B-L1, the owner's): two
+      keys in one bucket of both tables come in the stored order, where Java's is the order
+      its analysis met them.
+    - The register: rows widened, none added (the section 18, the register 225): the
+      flag's null (32, 33), the page wrapping past the largest int (30), the body with
+      nothing after a `=` (28, 33).
+    - The recordings: the 9 recorded requests to 28–30, 32 and 33 (operation 31's are
+      T036's) answer their recorded 200, each pathway read as the fixture's `R-HSA-1`.
+      Comparing the answers waits for T045.
+    - Seen failing, the new specs against `v100`'s sources: all 11 new or widened cases
+      of `token-endpoints.spec.ts` (the token's 410 and 503 for the new operations among
+      them), both of `found-summary.spec.ts` (its module missing), and the route order.
+      Mutants, each from a kept copy, restored and compared with `cmp`, all caught, all run again after /simplify (18):
+      the two T035 names (the found identifiers mapped to the submitted identifier, not
+      its main identifiers; the reactions of every kept pathway, the list ignored, so
+      R-HSA-1 gets the mouse pathway's 110); 30's null as 404; 30's counts over the
+      filtered identifiers; the resource unchecked in 29, and in 30; 28 and 29 on the kept
+      pathways alone; `Allow` by one mapping; the wrap not refused; 30's resources all for
+      any resource; 28's list de-duplicated; TOTAL by `getResource`'s name
+      (`total%01`); `importableOnly` ignored; `FoundEntities.filter`'s TOTAL in any case;
+      no merge; 33's body read before the parameters' binding (caught once a case with
+      `pValue=abc` was added); 32's flag's null unchecked; 30's negative start taken.
+    - /simplify (one reviewer, the host's one-agent rule): 30's second filter (a no-op once
+      the first has kept one map of the resource) dropped; `TOTAL` exported once; a map of
+      the identifiers by id for `merge`, not a search per key; 32 and 33 share one answer,
+      23 reads its body through `body()`; the server's routes made once for `Allow`; the
+      Kryo comparison run again after it (3,200 random pathways, all the same). Left, as
+      they reach past this diff: one `longHash` and the Kryo map capacity in
+      `tools/java-compat` (moved on `main` first), `notFoundAnswer` through `kryoSet`, one
+      `subList` paging helper for 25 and 30, and normalising 32's and 33's identifiers once.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
       interactors together, fix c's definition), and operation 31. The interactors-on
       corpus cases pass against the fixed Java and golden. Seen failing: the combined

@@ -39,6 +39,12 @@
 import { analysisError, jsonAnswer, RawJson, springError } from './answers.ts';
 import { textBody } from './body.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
+import {
+  foundAllAnswer,
+  foundAllListAnswer,
+  foundEntitiesAnswer,
+  foundReactionsAnswer,
+} from './found-summary.ts';
 import { readStored } from './held.ts';
 import {
   binnedAnswer,
@@ -126,6 +132,9 @@ interface Context {
   readonly service: Service;
   readonly variable: (name: string) => string;
 }
+
+/** What filterPathways is not asked for by operations 32 and 33: no species, sort or page. */
+const UNPAGED = { species: null, sortBy: null, order: null, page: null, pageSize: null } as const;
 
 /** `importableOnly`, which Java unboxes after the token: its null Spring's 400 here (declared). */
 function unboxed(request: Request, flag: boolean | null): boolean {
@@ -227,6 +236,29 @@ function inputIdentifiers(input: string): string[] {
   return ids;
 }
 
+/** What the controller answers for nothing found: its ResourceNotFoundException, 404 with no message. */
+function foundOr404(answer: RawJson | undefined): Answer {
+  if (!answer) throw new Refused(analysisError(404, []));
+  return jsonAnswer(answer);
+}
+
+/** The text/plain body (23, 28, 33), as Spring binds it: missing, its 400. */
+function body(request: Request): string {
+  const input = textBody(request);
+  if (typeof input !== 'string') throw new Refused(input);
+  return input;
+}
+
+/** 32's and 33's answer: `filterPathways`, then `getFoundReactions` of the pathways named. */
+function reactions(
+  stored: StoredResult,
+  bound: { ids: string[]; filters: Filters },
+  context: Context
+): Answer {
+  const query = filters(context, stored, bound.filters);
+  return jsonAnswer(foundReactionsAnswer(stored, { ...UNPAGED, ...query }, bound.ids));
+}
+
 export const tokenEndpoints: Endpoint[] = [
   // 21: TokenController.getToken (lines 41-75).
   tokenRead(
@@ -279,8 +311,7 @@ export const tokenEndpoints: Endpoint[] = [
     (p, { request, service }) => {
       const species = p.text('species');
       const filtersBound = p.filters();
-      const input = textBody(request);
-      if (typeof input !== 'string') throw new Refused(input);
+      const input = body(request);
       const list = speciesList(service.data, species);
       return { filters: filtersBound, species: list, ids: inputIdentifiers(input) };
     },
@@ -342,5 +373,64 @@ export const tokenEndpoints: Endpoint[] = [
       const includeDisease = bound.includeDisease ?? stored.summary.includeDisease;
       return jsonAnswer(binnedAnswer(stored, { ...bound, pValue, includeDisease }));
     }
+  ),
+  // 28: TokenController.getTokenHitEntitiesPathways (lines 205-220): every stored pathway.
+  tokenRead(
+    '/found/all',
+    (p, { request }) => {
+      const input = body(request);
+      const resource = p.resource();
+      return { ids: inputIdentifiers(input), resource };
+    },
+    (stored, { ids, resource }, { service }) => {
+      resourceChecked(service, resource);
+      return foundOr404(foundAllListAnswer(stored, ids, resource));
+    },
+    { method: 'post', consumes: ['text', 'plain'] }
+  ),
+  // 29: TokenController.getTokenHitEntitiesPathway (lines 186-197): every stored pathway.
+  tokenRead(
+    '/found/all/{pathway}',
+    (p, { variable }) => ({ pathway: variable('pathway'), resource: p.resource() }),
+    (stored, { pathway, resource }, { service }) => {
+      resourceChecked(service, resource);
+      return foundOr404(foundAllAnswer(stored, pathway, resource));
+    }
+  ),
+  // 30: TokenController.getTokenIdentifiersPathway (lines 228-243), and the hidden,
+  // deprecated `/summary/{pathway}` (lines 250-255), which calls it with the same parameters.
+  ...['/found/entities/{pathway}', '/summary/{pathway}'].map((suffix) =>
+    tokenRead(
+      suffix,
+      (p, { variable }) => {
+        const pathway = variable('pathway');
+        const page = p.integer('page');
+        const pageSize = p.integer('pageSize');
+        return { pathway, page, pageSize, resource: p.resource() };
+      },
+      (stored, { pathway, ...query }, { service }) => {
+        resourceChecked(service, query.resource);
+        const answer = foundEntitiesAnswer(stored, pathway, query);
+        // A page not within the identifiers: `filter` returns null, which Spring writes as nothing.
+        return answer === null ? { status: 200 } : foundOr404(answer);
+      }
+    )
+  ),
+  // 32: TokenController.getTokenFilterPathwayReactions (lines 306-332).
+  tokenRead(
+    '/reactions/{pathway}',
+    (p, { variable }) => ({ ids: [variable('pathway')], filters: p.filters() }),
+    reactions
+  ),
+  // 33: TokenController.getTokenFilterPathwaysReactions (lines 340-369).
+  tokenRead(
+    '/reactions/pathways',
+    (p, { request }) => {
+      const input = body(request);
+      const filtersBound = p.filters();
+      return { ids: inputIdentifiers(input), filters: filtersBound };
+    },
+    reactions,
+    { method: 'post', consumes: ['text', 'plain'] }
   ),
 ];

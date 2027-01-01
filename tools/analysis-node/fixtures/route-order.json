@@ -17,5 +17,11 @@
   "GET /AnalysisService/token/{token}/resources",
   "GET /AnalysisService/token/{token}/notFound",
   "GET /AnalysisService/token/{token}/page/{pathway}",
-  "GET /AnalysisService/token/{token}/pathways/binned"
+  "GET /AnalysisService/token/{token}/pathways/binned",
+  "POST /AnalysisService/token/{token}/found/all",
+  "GET /AnalysisService/token/{token}/found/all/{pathway}",
+  "GET /AnalysisService/token/{token}/found/entities/{pathway}",
+  "GET /AnalysisService/token/{token}/summary/{pathway}",
+  "GET /AnalysisService/token/{token}/reactions/{pathway}",
+  "POST /AnalysisService/token/{token}/reactions/pathways"
 ]
