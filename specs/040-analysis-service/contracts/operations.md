@@ -154,9 +154,28 @@ as the fixed Java, except for the declared differences. "Task" names the
     the size only when both are given; a page is `pageSize` (20 unless given) from
     `pageSize * (page - 1)` in Java's int arithmetic when `page` is above 0. A page that
     would start before the first pathway, Java's 500 (`List.get`), is a 400 here (declared).
-  - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters. T033b-2b: operations
-    3–5, 7 and 8 and the `species` list. Interactors counted in an analysis are T036's, the
-    expression values per pathway T037's.
+  - The input: the path's `{id}` decoded as Spring decodes a path variable (UTF-8, a malformed
+    sequence U+FFFD), a text/plain body, or an upload's first `file` part read as the mapping's
+    (T031: missing, Spring's 400; not text to Tika, or empty, 415). An upload's parameters come
+    from its fields, then the query. The same text keys alike however it came, as Java's MD5
+    of it does, so an upload after the same text posted answers with the text's summary.
+  - `species` (operations 3, 4, 5 and 7, as their methods declare it): `getSpeciesList`, each
+    `,`-separated part trimmed and found as graph-core's `SpeciesService.getSpecies` finds it
+    (digits a taxonomy id, then a database id; a name lower-cased, `_` and spaces one space,
+    capitalised), among the data file's species by the name the data file gives each
+    (declared: another of its names, or a species only the graph holds, is not found); those
+    not found dropped, and no filter when none is left. A pathway is kept when its species has
+    the database id or the taxonomy id of one found. A part of digits past a Long, Java's 500,
+    is 400 (declared), after the parser's errors.
+  - The upload's file name in the summary (`text` false): `getOriginalFilename` (after its
+    last `/` or `\`), up to its first `?`; none, or empty, a text summary. One holding a NUL,
+    or of `?` alone, Java's 500, is 400 (declared).
+  - Before any operation: a path Tomcat refuses (an encoded slash or backslash, a raw
+    backslash, a malformed escape, an encoded NUL) is its 400 page, without the server's name
+    (declared); a matrix parameter (`;`) is Spring's 404 (declared).
+  - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters; in T033b-2b:
+    operations 3–5, 7 and 8 and the `species` list. Interactors counted in an analysis are
+    T036's, the expression values per pathway T037's.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

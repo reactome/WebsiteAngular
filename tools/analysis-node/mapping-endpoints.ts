@@ -36,6 +36,8 @@ import type { AnalysisMappedEntity } from '../../projects/contract/analysis.ts';
 const JSON_TYPE = ['application', 'json'] as const;
 const TEXT = ['text', 'plain'] as const;
 const UPLOAD = ['multipart', 'form-data'] as const;
+/** The fields an upload's flags are read from (the server asks readForm for them). */
+const FIELDS = ['interactors', 'importableOnly'];
 /** SpeciesNodeFactory.HUMAN_DB_ID. */
 const HUMAN = 48887;
 /** A species row no entity is in. */
@@ -102,7 +104,7 @@ const fromText =
 const fromUpload =
   (projection: boolean) =>
   (request: Request, { data }: Service): Answer => {
-    const form = readForm(request);
+    const form = readForm(request, FIELDS);
     if ('status' in form) return form;
     // Java decodes every field, then asks for the file: its 400 before node's own 415.
     if (form.file === null) return springError(request, 400);
@@ -133,6 +135,7 @@ export const mappingEndpoints: Endpoint[] = [
     path: '/AnalysisService/mapping/form',
     method: 'post',
     consumes: UPLOAD,
+    fields: FIELDS,
     produces: JSON_TYPE,
     handler: fromUpload(false),
   },
@@ -140,6 +143,7 @@ export const mappingEndpoints: Endpoint[] = [
     path: '/AnalysisService/mapping/form/projection',
     method: 'post',
     consumes: UPLOAD,
+    fields: FIELDS,
     produces: JSON_TYPE,
     handler: fromUpload(true),
   },

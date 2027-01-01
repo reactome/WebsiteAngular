@@ -1,0 +1,98 @@
+/**
+ * The `species` parameter of operations 3, 4, 5 and 7 (spec 040 T033b-2b),
+ * as analysis-service `9b147e1`'s `AnalysisHelper.getSpeciesList` reads it
+ * and analysis-core `74e3ffe`'s `filterPathways` applies it: null or empty,
+ * no list; otherwise split at `,` (Java's split, trailing empty parts gone),
+ * each part trimmed (String.trim) with runs of two or more spaces made one,
+ * then found as graph-core's `SpeciesService.getSpecies(Object)` finds it,
+ * and those not found dropped. An empty list filters nothing
+ * (`species.isEmpty()`); otherwise a pathway is kept when its species
+ * `isA` one of them: the same database id, or the same taxonomy id
+ * (`Objects.equals`, so two without one match).
+ *
+ * `getSpecies`, read from graph-core 3.0.0-SNAPSHOT's bytecode (the jar
+ * analysis-service ships): empty is none; all digits
+ * (`StringUtils.isNumeric`, any script's) a taxonomy id as written, then a
+ * database id by `Long.valueOf`, whose overflow is Java's
+ * NumberFormatException (its 500; here `SpeciesPastLong`, the caller's 400,
+ * declared); anything else lower-cased, each run of `_` and space made one
+ * space, capitalised (`StringUtils.capitalize`), and matched against a
+ * Species' names.
+ *
+ * Found among the data file's species (those with a hierarchy or an entity),
+ * not the graph's, and by the one name the data file gives each (the
+ * species' display name, the first of its names): another of its names, or a
+ * species only the graph holds, is not found here (declared).
+ */
+import { javaNumeric, javaSplit, javaTrim, asciiDigits } from '../java-compat/java-strings.ts';
+import type { AnalysisData } from './core/data.ts';
+
+/** A species as `SpeciesNode.isA` compares it. */
+export interface SpeciesRef {
+  readonly dbId: number;
+  readonly taxId: string;
+}
+
+/** A part `Long.valueOf` refuses: Java's NumberFormatException, the caller's 400 here. */
+export class SpeciesPastLong extends Error {
+  constructor(part: string) {
+    super(`'${part}' is no species: a database id must be at most 9223372036854775807`);
+    this.name = 'SpeciesPastLong';
+  }
+}
+
+const LONG_MAX = 9223372036854775807n;
+
+/**
+ * `StringUtils.capitalize`'s first code point, as it can matter here: its
+ * upper case where that is one code point, else the letter as it is
+ * (Character.toTitleCase leaves ß and ŉ). The four digraphs Java title-cases
+ * otherwise (ǅ) begin no species name, so comparing against the data file's
+ * names they read alike.
+ */
+function capitalised(text: string): string {
+  const first = String.fromCodePoint(text.codePointAt(0) ?? 0);
+  if (text === '') return text;
+  const upper = first.toUpperCase();
+  return ([...upper].length === 1 ? upper : first) + text.slice(first.length);
+}
+
+/** The data file's species row `getSpecies` finds for one part, or undefined. */
+function found(data: AnalysisData, part: string): number | undefined {
+  const s = data.sections;
+  const rows = s['species.dbId'].length;
+  const at = (test: (row: number) => boolean) => {
+    for (let row = 0; row < rows; row += 1) if (test(row)) return row;
+    return undefined;
+  };
+  if (part === '') return undefined;
+  if (javaNumeric(part)) {
+    const byTaxId = at((row) => data.string(s['species.taxId'][row] ?? 0) === part);
+    if (byTaxId !== undefined) return byTaxId;
+    const dbId = BigInt(asciiDigits(part));
+    if (dbId > LONG_MAX) throw new SpeciesPastLong(part);
+    return at((row) => BigInt(s['species.dbId'][row] ?? 0) === dbId);
+  }
+  const name = capitalised(part.toLowerCase().replace(/[_ ]+/g, ' '));
+  return at((row) => data.string(s['species.name'][row] ?? 0) === name);
+}
+
+/**
+ * `getSpeciesList`: null for no list (the parameter absent or empty), else
+ * the species found, each part in turn; `SpeciesPastLong` for a part whose
+ * database id is past a Long.
+ */
+export function speciesList(data: AnalysisData, species: string | null): SpeciesRef[] | null {
+  if (species === null || species === '') return null;
+  const list: SpeciesRef[] = [];
+  for (const each of javaSplit(species, ',')) {
+    const row = found(data, javaTrim(each).replace(/ {2,}/g, ' '));
+    if (row === undefined) continue;
+    const s = data.sections;
+    list.push({
+      dbId: s['species.dbId'][row] ?? 0,
+      taxId: data.string(s['species.taxId'][row] ?? 0),
+    });
+  }
+  return list;
+}

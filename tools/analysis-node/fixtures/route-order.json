@@ -1,7 +1,12 @@
 [
   "GET /AnalysisService/database/name",
   "GET /AnalysisService/database/version",
+  "GET /AnalysisService/identifier/{id}",
+  "GET /AnalysisService/identifier/{id}/projection",
+  "POST /AnalysisService/identifiers/",
   "POST /AnalysisService/identifiers/projection",
+  "POST /AnalysisService/identifiers/form",
+  "POST /AnalysisService/identifiers/form/projection",
   "POST /AnalysisService/mapping/",
   "POST /AnalysisService/mapping/projection",
   "POST /AnalysisService/mapping/form",

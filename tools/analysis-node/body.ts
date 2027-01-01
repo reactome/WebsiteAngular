@@ -85,18 +85,17 @@ export function textBody(request: Request): string | Answer {
   return plainText(bytes, header) ?? analysisError(415, [unreadableCharset(header)]);
 }
 
-/** The fields the controllers ask Spring for. */
-const FIELDS = ['interactors', 'importableOnly'];
-
 /**
  * An upload as the controller has it: its first `file` part (null if
- * none) and the flags' fields; or, node's own, the charset of a field or
+ * none), with the name commons-fileupload gives it, and the fields asked
+ * for; or, node's own, the charset of a field or
  * an encoded name this cannot read as Java does, with the file as far as
  * the walk found it (undefined where the boundary's encoded word stopped it).
  */
 export type Form =
   | {
       readonly file: Buffer | null;
+      readonly fileName: string;
       readonly fields: ReadonlyMap<string, readonly string[]>;
       readonly unreadable?: undefined;
     }
@@ -113,13 +112,14 @@ const forms = new WeakMap<Request, Form | Answer>();
  * part with no boundary) is its 500 in Java, here Spring's 400, a caller's
  * wrong input (documentation/declared-differences.md). The server reads it
  * first, before any route's checks, as DispatcherServlet resolves an upload
- * before it finds the handler.
+ * before it finds the handler, asking for the fields its endpoint names
+ * (`fields`); the handler's call is given the same form.
  */
-export function readForm(request: Request): Form | Answer {
+export function readForm(request: Request, fields: readonly string[]): Form | Answer {
   const known = forms.get(request);
   if (known) return known;
   const body = bytesOf(request);
-  const read = readMultipartForm(body, request.get?.('content-type') ?? '', FIELDS);
+  const read = readMultipartForm(body, request.get?.('content-type') ?? '', fields);
   const found = 'form' in read ? read.form : undefined;
   const file = found && (found.file ? body.subarray(found.file.start, found.file.end) : null);
   const form: Form | Answer =
@@ -129,7 +129,7 @@ export function readForm(request: Request): Form | Answer {
         ? springError(request, 400)
         : 'unreadable' in read
           ? { file, unreadable: read.unreadable }
-          : { file: file ?? null, fields: read.form.fields };
+          : { file: file ?? null, fileName: found?.file?.fileName ?? '', fields: read.form.fields };
   forms.set(request, form);
   return form;
 }
