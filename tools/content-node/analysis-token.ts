@@ -11,50 +11,13 @@
  * The AnalysisService's own failure is a third party's: 504 when it timed
  * out, 502 for any other.
  */
-import { javaBase64Decode } from '../java-compat/java-strings.ts';
-import { javaUrlDecode } from '../java-compat/java-decoding.ts';
+import { shouldBeAlive, tokenName, type TokenName } from '../java-compat/analysis-token.ts';
 import { settings } from './settings.ts';
 import { isTimeoutError } from './timeout-error.ts';
 
-/**
- * analysis-core's Tokenizer.getName: the token URL-decoded until it no longer
- * changes, then Base64-decoded -- each step's failure Java's own message,
- * which the content service answers as a 400. The decoded token is what the
- * AnalysisService is asked with; the name is the result file's.
- */
-export function tokenName(token: string) {
-  let aux = javaUrlDecode(token);
-  while (aux !== token) {
-    token = aux;
-    aux = javaUrlDecode(token);
-  }
-  const bytes = javaBase64Decode(aux);
-  // The AnalysisService is asked with the bytes' canonical spelling: Java's
-  // decoder ignores unused trailing bits, so `M/` opens what `Mw` opens.
-  return {
-    canonical: Buffer.from(bytes).toString('base64'),
-    name: new TextDecoder().decode(bytes),
-  };
-}
-
-/**
- * Tokenizer.shouldBeAlive, for a token the AnalysisService cannot be asked
- * about (its decoded form holds a '/'): whether its name starts with a date,
- * yyyyMMddHHmmss before an underscore, at most seven days ago. Read as fourteen
- * digits, which every token analysis-core makes is; SimpleDateFormat's lenient
- * reading of anything else is not followed.
- */
-function shouldBeAlive(name: string) {
-  if (!name.includes('_')) return false;
-  const date = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(name.split('_')[0] ?? '');
-  if (!date) return false;
-  const [, y, mo, d, h, mi, se] = date.map(Number) as number[];
-  const when = new Date(y as number, (mo as number) - 1, d, h, mi, se);
-  return Math.floor((Date.now() - when.getTime()) / 86_400_000) <= 7;
-}
-
-/** A token's name, as tokenName gives it. */
-export type TokenName = ReturnType<typeof tokenName>;
+// Reading a token, and its 7-day rule, are analysis-core's (Tokenizer), shared
+// with the analysis service in java-compat (spec 040 T033c).
+export { tokenName, type TokenName };
 
 /** The statuses a token that cannot be read is answered with. */
 export type TokenRefusal = 400 | 404 | 410;
@@ -74,7 +37,7 @@ export const TOKEN_REFUSED = {
  */
 export function noTokenPath(token: TokenName): 404 | 410 | null {
   if (token.canonical !== '' && !token.canonical.includes('/')) return null;
-  return shouldBeAlive(token.name) ? 410 : 404;
+  return shouldBeAlive(token.name, new Date()) ? 410 : 404;
 }
 
 /** The AnalysisService failing, as node answers it: 504 when it timed out, 502 for any other. */
