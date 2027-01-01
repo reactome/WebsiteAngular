@@ -6,8 +6,9 @@
  *
  * - **The text**: strict JSON (no comments, single quotes, leading zeros,
  *   `NaN` tokens, raw control characters in a string or a byte order mark),
- *   one value read and whatever follows it left unread; a key met twice,
- *   the last.
+ *   one value read and whatever follows it left unread. A member given
+ *   twice is bound from the last alone, where Jackson binds each in turn, so
+ *   that a first it cannot bind refuses the import (declared, T039b).
  * - **Each member** by the classes' properties, case as written; one they
  *   have not got refused (FAIL_ON_UNKNOWN_PROPERTIES), but `expValues` and
  *   `resources`, which they ignore (`@JsonIgnore`). A member absent and one
@@ -19,8 +20,8 @@
  *   `parseDouble` reads (`INF` and `-INF` as well), once trimmed; a Boolean
  *   `true` or `false`, a whole number (0 false, any other true), or the text
  *   `true`, `True`, `TRUE` or their `false`s, trimmed. A text that trims to
- *   nothing is null for these four. A list only an array, an object only an
- *   object.
+ *   nothing, or to `null` (Jackson's `_checkTextualNull`; `NULL` is refused),
+ *   is null for these four. A list only an array, an object only an object.
  *
  * What Jackson refuses is the service's 400, as Java's DataFormatException
  * is; its message is this reader's own, not Jackson's (declared).
@@ -184,7 +185,10 @@ const refuse = (name: string, what: string): never => {
  */
 class NeedsSource extends Error {}
 
-/** Whether the text being read may hold a whole `-0` (or `-0` in a text, which is taken for one). */
+/**
+ * Whether the text being read may hold a whole `-0` (or `-0` in a text, which is taken for one):
+ * set by readJson for the text it binds, which it reads at once, so no other text's is read.
+ */
 let wholeMinusZero = false;
 
 /** A String: any scalar, a number as written. */
@@ -196,11 +200,10 @@ export const text: Bind<string> = (node, name) => {
 };
 
 /** Integer (32 bits) or Long (64): the value, as a number; a Long past a double's exact integers refused. */
-const whole =
-  (bits: 32 | 64): Bind<number> =>
-  (node, name) => {
-    const kind = bits === 32 ? 'an Integer' : 'a Long';
-    const max = 2 ** (bits - 1);
+const whole = (bits: 32 | 64): Bind<number> => {
+  const kind = bits === 32 ? 'an Integer' : 'a Long';
+  const max = 2 ** (bits - 1);
+  return (node, name) => {
     let value: number;
     if (node === null) return null;
     const number = node instanceof JsonNumber ? Number(node.text) : node;
@@ -217,7 +220,7 @@ const whole =
       value = Math.trunc(number) + 0;
     } else if (typeof node === 'string') {
       const trimmed = javaTrim(node);
-      if (trimmed === '') return null;
+      if (trimmed === '' || trimmed === 'null') return null;
       try {
         value = Number(javaParseInt(trimmed, 10, bits));
       } catch (failure) {
@@ -228,6 +231,7 @@ const whole =
     // Java's Long is exact; a number is not past 2^53, which no database id reaches.
     return Number.isSafeInteger(value) ? value : refuse(name, `${kind} this service holds`);
   };
+};
 export const integer = whole(32);
 export const long = whole(64);
 
@@ -242,8 +246,9 @@ export const double: Bind<number> = (node, name) => {
   }
   if (typeof node !== 'string') return refuse(name, 'a Double');
   const trimmed = javaTrim(node);
-  if (trimmed === '') return null;
-  if (trimmed === 'INF' || trimmed === '-INF') return trimmed === 'INF' ? Infinity : -Infinity;
+  if (trimmed === '' || trimmed === 'null') return null;
+  if (trimmed === 'INF') return Infinity;
+  if (trimmed === '-INF') return -Infinity;
   return javaParseDouble(trimmed) ?? refuse(name, 'a Double');
 };
 
@@ -255,7 +260,7 @@ export const flag: Bind<boolean> = (node, name) => {
   if (typeof node === 'number' && Number.isInteger(node)) throw new NeedsSource();
   if (typeof node !== 'string') return refuse(name, 'a Boolean');
   const trimmed = javaTrim(node);
-  if (trimmed === '') return null;
+  if (trimmed === '' || trimmed === 'null') return null;
   if (['true', 'True', 'TRUE'].includes(trimmed)) return true;
   if (['false', 'False', 'FALSE'].includes(trimmed)) return false;
   return refuse(name, 'a Boolean');
@@ -314,7 +319,13 @@ export function readJson<T>(input: string, bind: Bind<T>): T | null {
   }
 }
 
-/** parseFirst, a text nested past the stack refused (Java's StackOverflowError, its 500). */
+/**
+ * parseFirst, a text nested past its stack refused. Jackson refuses such nesting
+ * where it binds a member (its type does not take it), but skips an ignored
+ * member's children in a loop and takes them: a text JSON.parse cannot read
+ * (one with text after it) nested so deep under `expValues` or `resources` is
+ * refused here and taken by Java (declared, T039b).
+ */
 function exactly(input: string): unknown {
   try {
     return parseFirst(input);

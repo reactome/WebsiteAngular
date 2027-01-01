@@ -45,7 +45,7 @@ import {
 import { normalised, TOTAL } from './result-summary.ts';
 import type { StoredCounter, StoredPathway, StoredResult } from './stored-result.ts';
 
-/** `ResourceFactory.MAIN`, in its order: the resources an import may name (slot 2 + r). */
+/** `ResourceFactory.MAIN`: the resources an import may name (`getMainResource`). */
 const MAIN = ['UNIPROT', 'ENSEMBL', 'MIRBASE', 'CHEBI', 'IUPHAR', 'NCBI_NUCLEOTIDE'];
 const ANALYSIS_TYPES = [
   'SPECIES_COMPARISON',
@@ -224,8 +224,10 @@ function need<T>(value: T | null | undefined, where: string): T {
 /** `ResourceFactory.getMainResource`'s index in MAIN; -1 for none. */
 const mainIndex = (name: string) => MAIN.indexOf(normalised(name));
 /** `isValidResource`: TOTAL, or one of MAIN (its null Java's NullPointerException). */
-const validResource = (name: string | null, where: string) =>
-  need(name, where) === TOTAL || mainIndex(name ?? '') >= 0;
+const validResource = (name: string | null, where: string) => {
+  const resource = need(name, where);
+  return resource === TOTAL || MAIN.includes(normalised(resource));
+};
 
 /** `ExternalExpressionSummary.isValid`. */
 const within = (e: Expression, value: number) =>
@@ -239,13 +241,23 @@ function checkValues(
     none: string;
     count: (aux: number, expected: number) => string;
     value: (k: number, v: number | null) => string | undefined;
-  }
-): string[] {
+  },
+  messages: string[]
+): void {
   const expected = e.columnNames?.length ?? 0;
-  if (expected === 0) return exp !== null && exp.length > 0 ? [say.none] : [];
+  if (expected === 0) {
+    if (exp !== null && exp.length > 0) messages.push(say.none);
+    return;
+  }
   const aux = exp === null ? 0 : exp.length;
-  if (aux !== expected) return [say.count(aux, expected)];
-  return (exp ?? []).flatMap((v, k) => say.value(k + 1, v) ?? []);
+  if (aux !== expected) {
+    messages.push(say.count(aux, expected));
+    return;
+  }
+  (exp ?? []).forEach((v, k) => {
+    const message = say.value(k + 1, v);
+    if (message !== undefined) messages.push(message);
+  });
 }
 
 /**
@@ -306,8 +318,10 @@ function checkStatistics(s: Statistics, e: Expression, i: number, messages: stri
       `'${resource}' in the statistics for pathway ${String(i)} is not a valid MainResource`
     );
   const where = `the statics (resource:${resource}) for pathway ${String(i)}`;
-  messages.push(
-    ...checkValues(e, s.exp, {
+  checkValues(
+    e,
+    s.exp,
+    {
       none: `'exp' field must not contain any value in the statistics (resource:${resource}) for pathway ${String(i)}`,
       count: (aux, n) =>
         `'exp' field contains ${String(aux)} values but it must contain ${String(n)} values in the statistics (resource:${resource}) for pathway ${String(i)}`,
@@ -317,7 +331,8 @@ function checkStatistics(s: Statistics, e: Expression, i: number, messages: stri
           : within(e, v)
             ? undefined
             : `The value in position ${String(k)} in 'exp' field is not between the specified boundaries in ${where}`,
-    })
+    },
+    messages
   );
 }
 
@@ -348,7 +363,7 @@ function checkData(data: Data, e: Expression, i: number, messages: string[]) {
     const entity = need(entities[j - 1], 'entity');
     if (!entity.id) messages.push(`No identifier provided for entity ${String(j)} of pathway ${p}`);
     const loop = checkLoop(e, entity.exp, j, 'entity', i);
-    messages.push(...loop.messages);
+    for (const message of loop.messages) messages.push(message);
     j = loop.j;
     if (!entity.mapsTo?.length)
       messages.push(`No mapping provided in the entity ${String(j)} for pathway ${p}`);
@@ -371,7 +386,7 @@ function checkData(data: Data, e: Expression, i: number, messages: string[]) {
     if (!found.id)
       messages.push(`No identifier provided for interactor ${String(j)} of pathway ${p}`);
     const loop = checkLoop(e, found.exp, j, 'interactor', i);
-    messages.push(...loop.messages);
+    for (const message of loop.messages) messages.push(message);
     j = loop.j;
     if (!found.mapsTo?.length)
       messages.push(`No mapping provided in the interactor ${String(j)} for pathway ${p}`);
@@ -493,8 +508,10 @@ export function checkImport(
     const nf = need(found, 'identifier not found');
     const i = String(at + 1);
     if (!nf.id) messages.push(`'id' field not specified for the not found entity ${i}`);
-    messages.push(
-      ...checkValues(e, nf.exp, {
+    checkValues(
+      e,
+      nf.exp,
+      {
         none: `'exp' field must not contain any value in the not found entity ${i}`,
         count: (aux, n) =>
           `'exp' field contains ${String(aux)} values but it must contain ${String(n)} values in the not found entity ${i}`,
@@ -504,7 +521,8 @@ export function checkImport(
             : within(e, v)
               ? undefined
               : `The value in position ${String(k)} in 'exp' field is not between the specified boundaries in the not found entity ${i}`,
-      })
+      },
+      messages
     );
   });
   return messages.length > 0 ? { messages } : { result: x };
