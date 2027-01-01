@@ -26,9 +26,9 @@ import {
   kryoMapSet,
   stringHash,
 } from './kryo-order.ts';
+import { longHash } from './core/mapping.ts';
 import {
   keptPathways,
-  longHash,
   PageOutOfRange,
   pathwayIs,
   resourceJson,

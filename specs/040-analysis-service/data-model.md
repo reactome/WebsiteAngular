@@ -110,7 +110,7 @@ One analysis under one token, in each service's own folder.
 | Token                    | analysis-core's `Tokenizer` format (a name, encoded), readable by content-node's `analysis-token.ts`                                |
 | Summary                  | Type (`OVERREPRESENTATION`, `EXPRESSION`, `SPECIES_COMPARISON`), species, projection, interactors, release, expression column names |
 | `projectTo`              | After Release100 (T051a): the projection's target species' database id, absent for human. Not `species`, a species comparison's     |
-| Per pathway and resource | Counts, ratios, p-value, FDR; expression averages made when read, from what was found and the values (T037a)                        |
+| Per pathway and resource | Counts, ratios, p-value, FDR; expression averages made once when stored, from what was found and the values (T037a)                 |
 | Found                    | Per pathway: submitted identifier → main identifiers (and interactors), reactions                                                   |
 | Not found                | The submitted identifiers not found, in input order                                                                                 |
 | Values                   | Each submitted identifier's expression values, in input order (T037a)                                                               |

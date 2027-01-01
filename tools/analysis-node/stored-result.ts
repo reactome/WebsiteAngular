@@ -53,8 +53,8 @@ import { pathwayAverages } from './expression.ts';
 /**
  * The stored form's version: a file of any other is not read (NotStored),
  * so the token reads answer it as a token not held. 2 (T036) adds each
- * pathway's interactors and the `names` they name; 3 (T037) each submitted
- * identifier's values.
+ * pathway's interactors and the `names` they name; 3 (T037a) each submitted
+ * identifier's values and each counter's averages of them (`exp`).
  */
 const FORMAT = 3;
 

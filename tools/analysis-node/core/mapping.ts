@@ -74,8 +74,12 @@ const stringHash = JavaHashMap.stringHash;
 const objectsHash = (...hashes: number[]) =>
   hashes.reduce((h, value) => (Math.imul(31, h) + value) | 0, 1);
 
-/** `Long.hashCode`. */
-function longHash(value: number): number {
+/**
+ * `Long.hashCode`: its two halves exclusive-or'd. analysis-node's one copy,
+ * which result-summary.ts and found-summary.ts take from here, until T033i
+ * moves Java's hashCodes to java-compat.
+ */
+export function longHash(value: number): number {
   const big = BigInt.asUintN(64, BigInt(value));
   return Number(BigInt.asIntN(32, big ^ (big >> 32n)));
 }
