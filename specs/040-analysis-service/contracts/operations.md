@@ -26,8 +26,8 @@ as the fixed Java, except for the declared differences. "Task" names the
 | 14  | POST   | `/mapping/form/projection`                                   | mapping     | T031  |
 | 15  | POST   | `/mapping/url`                                               | mapping     | T040  |
 | 16  | POST   | `/mapping/url/projection`                                    | mapping     | T040  |
-| 17  | POST   | `/import/`                                                   | import      | T039a |
-| 18  | POST   | `/import/form`                                               | import      | T039b |
+| 17  | POST   | `/import/`                                                   | import      | T039b |
+| 18  | POST   | `/import/form`                                               | import      | T039c |
 | 19  | POST   | `/import/url`                                                | import      | T040  |
 | 20  | GET    | `/species/homoSapiens/{species}`                             | species     | T038  |
 | 21  | GET    | `/token/{token}`                                             | token       | T034  |
@@ -314,7 +314,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     is Java's: the pathway's `interactors` as Kryo 5.3.0 rebuilds them, after the analysis
     filled them, then fresh `MapSet`s (measured, T036a's record); B-L1 as above.
   - Each identifier's `exp` is its submitted row (T037a).
-- **The import (17)** (T039a), as ImporterController.getPostText and
+- **The import (17)** (T039a reads and checks it, T039b keeps and answers it), as ImporterController.getPostText and
   `AnalysisHelper.getAnalysisStoredResult(String, request)` (analysis-service `9b147e1`,
   analysis-core `74e3ffe`): the result JSON `result.json` gives, or ReactomeGSA writes.
   - The body as `@RequestBody String` has it, of the four types the mapping consumes
@@ -343,7 +343,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     (`fixtures/import-jdk11.json`), none judged against golden (research R2).
   - Where Java throws its NullPointerException (its 500), or keeps what its reads cannot
     answer, the caller's 400 (declared).
-- **The upload (18)** (T039b) reads the file as `getAnalysisStoredResult(InputStream)`
+- **The upload (18)** (T039c) reads the file as `getAnalysisStoredResult(InputStream)`
   does, Tika deciding whether it is a zip, gzip or text file, then as 17.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make

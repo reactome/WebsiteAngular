@@ -1,10 +1,10 @@
 /**
- * The import operation posting its result as text (spec 040 T039a,
+ * The import operation posting its result as text (spec 040 T039b,
  * contracts/operations.md 17): ImporterController.getPostText and
  * `AnalysisHelper.getAnalysisStoredResult(String, request)`
  * (analysis-service `9b147e1`) -- the result JSON, as `/download/{token}/
  * result.json` gives it or ReactomeGSA writes it, kept under a token of its
- * own, which every token operation reads. The upload (18) is T039b's, and
+ * own, which every token operation reads. The upload (18) is T039c's, and
  * the one by address (19) T040's.
  *
  * In the order Java runs:

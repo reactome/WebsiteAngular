@@ -20736,6 +20736,514 @@
       }
     },
     {
+      "case": "warning-null",
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"synthetic\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": null, \"gsaMethod\": null}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"Pathway three\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P6\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P6\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z1\", \"exp\": []}], \"warnings\": [\"w\", null]}",
+      "messages": [],
+      "answers": {
+        "summary": {
+          "token": "TOKEN",
+          "projection": true,
+          "interactors": false,
+          "type": "OVERREPRESENTATION",
+          "sampleName": "synthetic",
+          "text": false,
+          "includeDisease": true
+        },
+        "r21": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w", null]
+        },
+        "r21-importable": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w", null]
+        },
+        "r21-UNIPROT": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "UNIPROT",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w", null]
+        },
+        "r22-UNIPROT": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "disease": false
+            }
+          ]
+        },
+        "r21-uniprotkb": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "synthetic",
+            "text": false,
+            "includeDisease": true
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "Pathway three",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "UNIPROT",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w", null]
+        },
+        "r22-uniprotkb": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "disease": false
+            }
+          ]
+        },
+        "r22": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "disease": false
+            }
+          ]
+        },
+        "r24": [
+          {
+            "resource": "TOTAL",
+            "pathways": 1,
+            "filtered": 1
+          },
+          {
+            "resource": "UNIPROT",
+            "pathways": 1,
+            "filtered": 1
+          }
+        ],
+        "r25": [
+          {
+            "id": "Z1",
+            "exp": []
+          }
+        ],
+        "r27": [
+          {
+            "key": 0,
+            "value": 1
+          }
+        ],
+        "r23": [
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "Pathway three",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 10,
+              "found": 1,
+              "ratio": 0.0005,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": []
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          }
+        ],
+        "r28": [
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P6",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        ],
+        "r33": [3000],
+        "r23-UNIPROT": [
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "Pathway three",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "UNIPROT",
+              "total": 10,
+              "found": 1,
+              "ratio": 0.0005,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": []
+            },
+            "reactions": {
+              "resource": "UNIPROT",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          }
+        ],
+        "r28-UNIPROT": [
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P6",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        ],
+        "r33-UNIPROT": [3000],
+        "r26": {
+          "R-HSA-300": 1
+        },
+        "r30": {
+          "R-HSA-300": {
+            "identifiers": [
+              {
+                "id": "P6",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "found": 1,
+            "totalEntitiesCount": 1,
+            "resourceToMappedEntitiesCount": {
+              "UNIPROT": 1
+            }
+          }
+        },
+        "r31": {
+          "R-HSA-300": null
+        },
+        "r29": {
+          "R-HSA-300": {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P6",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        },
+        "r32": {
+          "R-HSA-300": [3000]
+        }
+      }
+    },
+    {
       "case": "missing-columnNames",
       "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"synthetic\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": null, \"gsaMethod\": null}, \"expressionSummary\": {\"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"Pathway three\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P6\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P6\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z1\", \"exp\": []}]}",
       "messages": [],

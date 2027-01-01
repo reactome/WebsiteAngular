@@ -148,7 +148,7 @@ const DECLARED: Record<string, string[]> = {
  * What Java keeps that its own reads cannot answer as they answer others, refused here
  * (documentation/declared-differences.md): an identifier's values null; an entry the check's
  * loop passes over mapping to no main resource (`FOO`); a reaction, or a mapping, of `TOTAL`; a
- * pathway's name or the column names null.
+ * pathway's name, the column names or a warning null.
  */
 const REFUSED = [
   'missing-entity-exp',
@@ -158,6 +158,7 @@ const REFUSED = [
   'resource-total',
   'missing-name',
   'missing-columnNames',
+  'warning-null',
 ];
 
 describe('an import stored as Java stores it, and read by every token operation', () => {
