@@ -36,6 +36,11 @@ ENV ANALYSIS_DATA_FILE=/data/analysis.flat
 # it (ANALYSIS_RESULTS_FOLDER); the service has no default on purpose.
 RUN mkdir /tokens && chown node:node /tokens
 ENV NODE_ENV=production
+# The zone a token's name is dated in and its 7 days counted in
+# (tools/java-compat/analysis-token.ts): the Java AnalysisService's, whose
+# image (deploy/analysis/Dockerfile) sets TZ=UTC, so a token it minted is read
+# here as it dated it. UTC is also Node's zone with no TZ at all.
+ENV TZ=UTC
 
 USER node
 CMD ["node", "tools/analysis-node/server.ts"]

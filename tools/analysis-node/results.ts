@@ -53,8 +53,12 @@
 import { createHash } from 'node:crypto';
 import { lstat, open, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { javaUrlDecode } from '../java-compat/java-decoding.ts';
-import { javaBase64Decode } from '../java-compat/java-strings.ts';
+import {
+  shouldBeAlive,
+  tokenFor,
+  tokenNameAt,
+  tokenName as javaTokenName,
+} from '../java-compat/analysis-token.ts';
 
 /** A token that names no result to read: 400 cannot be decoded, 404 unknown, 410 no longer held. */
 export class TokenRefused extends Error {
@@ -65,59 +69,16 @@ export class TokenRefused extends Error {
   }
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
-/** A token's name, as Tokenizer.getToken writes it: `yyyyMMddHHmmss_N`, the date in local time. */
-export function tokenNameAt(when: Date, counter: number): string {
-  const date =
-    `${String(when.getFullYear())}${two(when.getMonth() + 1)}${two(when.getDate())}` +
-    `${two(when.getHours())}${two(when.getMinutes())}${two(when.getSeconds())}`;
-  return `${date}_${String(counter)}`;
-}
-
 /**
- * The token for a name: Base64, then URLEncoder.encode(…, "UTF-8"). A name's
- * Base64 holds only letters, digits and `=`, which the encoder writes `%3D`.
- */
-export const tokenFor = (name: string) =>
-  Buffer.from(name, 'utf8').toString('base64').replaceAll('=', '%3D');
-
-/**
- * Tokenizer.getName: the token URL-decoded until it no longer changes, then
- * Base64-decoded, read as text. Either step's failure is the 400.
+ * Tokenizer.getName, as java-compat reads it: the name, read as text. A token
+ * that cannot be decoded is the 400.
  */
 export function tokenName(token: string): string {
   try {
-    let aux = javaUrlDecode(token);
-    while (aux !== token) {
-      token = aux;
-      aux = javaUrlDecode(token);
-    }
-    return new TextDecoder().decode(javaBase64Decode(aux));
+    return javaTokenName(token).name;
   } catch {
     throw new TokenRefused(400);
   }
-}
-
-/**
- * Tokenizer.shouldBeAlive: whether a name starts with a date, yyyyMMddHHmmss
- * before an underscore, at most 7 whole days before `now` -- Joda's
- * Days.daysBetween, counted in local time and truncated. The date is read as
- * exactly fourteen digits, a month or day past its end carried on as
- * SimpleDateFormat's lenient reading carries it; SimpleDateFormat.parse also
- * takes thirteen digits, fifteen, or digits followed by anything, which no
- * token analysis-core mints has, and which are read here as no date (404
- * where Java's 410; declared with T033b).
- */
-export function shouldBeAlive(name: string, now: Date): boolean {
-  if (!name.includes('_')) return false;
-  const date = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(name.split('_')[0] ?? '');
-  if (!date) return false;
-  const n = (i: number) => Number(date[i]);
-  const then = new Date(n(1), n(2) - 1, n(3), n(4), n(5), n(6));
-  // The wall-clock time, the zone's offset added, as Joda's zoned difference counts it.
-  const local = (at: Date) => at.getTime() - at.getTimezoneOffset() * 60_000;
-  return Math.trunc((local(now) - local(then)) / 86_400_000) <= 7;
 }
 
 /**
