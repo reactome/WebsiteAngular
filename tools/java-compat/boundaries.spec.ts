@@ -16,11 +16,12 @@ import { describe, expect, it } from 'vitest';
 /**
  * The modules that may use Node: their own `node:` imports and globals. The
  * readers of Java's charsets, case table and Tika's magics read their
- * snapshots with node:fs; the decoders and the upload reader use Buffer; and
- * Spring's text body, Boolean binding and Tomcat's parameters read through
- * those (spec 040 T032a).
+ * snapshots with node:fs; the decoders, the upload reader and the analysis
+ * token's spellings use Buffer; and Spring's text body, Boolean binding and
+ * Tomcat's parameters read through those (spec 040 T032a, T033c).
  */
 const NODE = new Set([
+  'analysis-token',
   'java-decoding',
   'java-charsets',
   'java-multibyte',
