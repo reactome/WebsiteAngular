@@ -41,7 +41,7 @@
  * `AnalysisSummary` and `AnalysisResult` (measured, T038).
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
-import { javaJson } from '../java-compat/java-json.ts';
+import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { JavaNumberFormat, javaParseInt } from '../java-compat/java-numbers.ts';
 import { JAVA_SPACE, javaTrim } from '../java-compat/java-strings.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
@@ -187,7 +187,7 @@ const nullable = (counter: StoredCounter | undefined, at: DoubleAt): number | nu
  * `NCBI_NUCLEOTIDE`, which the contract's AnalysisResource does not list (as
  * T031 found for the mapping's).
  */
-export const resourceJson = (name: string) => new RawJson(javaJson(name));
+export const resourceJson = (name: string) => new RawJson(jacksonUtf8(name));
 
 /** `ComparatorFactory.compareTo`: a null last. */
 function compareNullable(a: number | string | null, b: number | string | null): number {

@@ -1672,11 +1672,6 @@ describe('javaJson, JSON as Jackson writes it', () => {
     expect(javaJson('\u007f\u2028/"\\<')).toBe('"\u007f\u2028/\\"\\\\<"');
   });
 
-  it('escapes a lone surrogate with upper-case hex, and keeps a pair as it is (spec 040 T039)', () => {
-    expect(javaJson('x\ud83dy\ude00')).toBe('"x\\uD83Dy\\uDE00"');
-    expect(javaJson('\ud83d\ude00')).toBe('"\ud83d\ude00"');
-  });
-
   it('does not mistake an escaped backslash for an escape', () => {
     expect(javaJson('\\u001f')).toBe('"\\\\u001f"');
     expect(javaJson('\\\u001f')).toBe('"\\\\\\u001F"');

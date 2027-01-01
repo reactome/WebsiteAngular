@@ -191,6 +191,7 @@ import {
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
+import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { JavaAnswerFailure, entitiesJson } from './psicquic-answer.ts';
 import { type Made, cacheKey, cachedAnswer } from './psicquic-cache.ts';
 import { JavaNumberFormat } from './psicquic-clients.ts';
@@ -1083,19 +1084,6 @@ const admitUpload =
 /** A token read let in before its body is read, or its client's 429. */
 const admitTokenRead = (request: Request): Admitted =>
   tokenReadRate.refusal(request) ?? (() => undefined);
-
-/**
- * A value as Jackson's UTF-8 generator writes it, which Spring's message
- * converter writes an answer with: JSON.stringify's, an escape's hex in
- * upper case, and every surrogate, paired or not, an escape of its own
- * (`😀`), as psicquic-answer writes its strings.
- */
-const jacksonUtf8 = (value: unknown) =>
-  JSON.stringify(value)
-    .replace(/(\\+)u([0-9a-f]{4})/g, (match, slashes: string, hex: string) =>
-      slashes.length % 2 ? `${slashes}u${hex.toUpperCase()}` : match
-    )
-    .replace(/[\ud800-\udfff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /** A text member written as the converter writes it, for nonEmptyJson; none for null or empty. */
 const text = (value: string | null | undefined) =>

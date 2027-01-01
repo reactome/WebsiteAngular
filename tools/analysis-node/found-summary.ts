@@ -16,7 +16,7 @@
  * its submitted row (`IdentifierSummary.exp`, T037).
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
-import { javaJson } from '../java-compat/java-json.ts';
+import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
 import {
   entitiesRead,
@@ -317,7 +317,7 @@ export function foundEntitiesAnswer(
   // Collectors.toMap: a fresh HashMap, filled in the first one's order.
   const counts = new JavaHashMap<string, number>();
   for (const [name, ids] of byName.entries()) counts.set(name, ids.size);
-  const countsJson = [...counts.entries()].map(([name, n]) => `${javaJson(name)}:${n}`);
+  const countsJson = [...counts.entries()].map(([name, n]) => `${jacksonUtf8(name)}:${n}`);
   return nonNullJson<AnalysisFoundIdentifiers>([
     ['identifiers', jsonList(page.map((entity) => entityJson(result, entity)))],
     ['resources', jsonList((upper === TOTAL ? resources : [upper]).map(resourceJson))],

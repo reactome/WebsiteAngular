@@ -12,8 +12,9 @@ import { readDataFile } from './data-file.ts';
 import { foundAllAnswer, foundAllListAnswer, foundEntitiesAnswer } from './found-summary.ts';
 import { foundInteractorsAnswer, foundReactionsAnswer } from './found-summary.ts';
 import { NotImportable } from './import-json.ts';
-import { checkImport, importedResult, readImport } from './import-result.ts';
-import type { RawJson } from './answers.ts';
+import { checkImport, importedResult } from './import-result.ts';
+import { analysisError, type RawJson } from './answers.ts';
+import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { ResultStore, resultKey } from './results.ts';
 import {
   binnedAnswer,
@@ -29,27 +30,18 @@ import { app } from './server.ts';
 import { decodeStored, encodeStored, type StoredResult } from './stored-result.ts';
 
 /**
- * The import, operation 17 (spec 040 T039a, contracts/operations.md), against
- * Java's own answers: each fixture was measured on JDK 11 with analysis-core
- * `74e3ffe`'s classes compiled unchanged and jackson-databind 2.13.4.2
- * (fixtures/*-jdk11.json's `about`), the inputs synthetic, in ReactomeGSA's
- * shape. An imported result's statistics are the file's, so no golden file
- * judges them (research R2): this spec does, bit for bit.
+ * The import, operation 17 (spec 040 T039b, contracts/operations.md): an
+ * import stored, and read back by every token operation, against Java's own
+ * answers. fixtures/import-jdk11.json was measured on JDK 11 with analysis-core
+ * `74e3ffe`'s classes compiled unchanged and jackson-databind 2.13.4.2 (its
+ * `about`; java-probes/ImportProbe.java), the inputs synthetic, in
+ * ReactomeGSA's shape. An imported result's statistics are the file's, so no
+ * golden file judges them (research R2): this spec does, bit for bit. How the
+ * text is read and checked is import-result.spec.ts's.
  */
 const ROOT = join(__dirname, '../..');
 const fixture = <T>(name: string) =>
   JSON.parse(readFileSync(join(__dirname, 'fixtures', name), 'utf8')) as T;
-
-interface Outcome {
-  refused?: true;
-  read?: unknown;
-}
-const JACKSON = fixture<{
-  base: unknown;
-  slots: Record<string, (string | number)[]>;
-  outcomes: Record<string, Record<string, Outcome>>;
-  texts: Record<string, { text: string; refused?: true; messages?: string[]; throws?: string }>;
-}>('import-jackson-jdk11.json');
 
 interface Case {
   case: string;
@@ -58,6 +50,8 @@ interface Case {
   refused?: string;
   throws?: string;
   messages?: string[];
+  /** `new AnalysisStoredResult`'s exception, for one the check takes. */
+  construct?: string;
   answers?: Record<string, unknown>;
 }
 const CASES = fixture<{ cases: Case[] }>('import-jdk11.json').cases;
@@ -67,75 +61,6 @@ const caseNamed = (name: string) => {
   if (!found) throw new Error(`no case ${name}`);
   return found;
 };
-
-/** A value as the fixtures write a double Jackson read: a non-finite one, or -0.0, by its name. */
-const named = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(named)
-    : typeof value === 'number'
-      ? Number.isNaN(value)
-        ? 'NaN'
-        : value === Infinity
-          ? 'Infinity'
-          : value === -Infinity
-            ? '-Infinity'
-            : Object.is(value, -0)
-              ? '-0.0'
-              : value
-      : value;
-
-/** The member a path names, or null where a member on the way is. */
-function pluck(value: unknown, path: readonly (string | number)[]): unknown {
-  let at: unknown = value;
-  for (const step of path) {
-    if (at === null || typeof at !== 'object') return null;
-    at = (at as Record<string | number, unknown>)[step] ?? null;
-  }
-  return at;
-}
-
-describe("the import's text, as Jackson reads it", () => {
-  const base = JSON.stringify(JACKSON.base);
-  for (const [kind, outcomes] of Object.entries(JACKSON.outcomes)) {
-    const path = JACKSON.slots[kind] ?? [];
-    it(`reads each value of a ${kind} member as Java does`, () => {
-      for (const [value, outcome] of Object.entries(outcomes)) {
-        // The member's value, written into the base as it stands in the JSON.
-        const doc = JSON.parse(base) as Record<string, unknown>;
-        let holder = doc as Record<string | number, unknown>;
-        for (const step of path.slice(0, -1))
-          holder = holder[step] as Record<string | number, unknown>;
-        holder[path.at(-1) ?? ''] = '__VALUE__';
-        const text = JSON.stringify(doc).replace('"__VALUE__"', value);
-        if (outcome.refused) {
-          expect(() => readImport(text), value).toThrow(NotImportable);
-        } else {
-          const read =
-            kind === 'string'
-              ? pluck(readImport(text), path)
-              : named(pluck(readImport(text), path));
-          expect([kind, value, read]).toEqual([kind, value, outcome.read ?? null]);
-        }
-      }
-    });
-  }
-
-  it('reads whole texts as Java does: strict JSON, the rest unread, no member it has not got', () => {
-    for (const [name, c] of Object.entries(JACKSON.texts)) {
-      let got: unknown;
-      try {
-        const checked = checkImport(c.text, 99);
-        got = 'messages' in checked ? { messages: checked.messages } : { messages: [] };
-      } catch (failure) {
-        if (!(failure instanceof NotImportable)) throw failure;
-        got = 'refused';
-      }
-      // Java's check throwing (its NullPointerException) is the caller's 400 here: refused.
-      const expected = c.refused || c.throws ? 'refused' : { messages: c.messages };
-      expect([name, got]).toEqual([name, expected]);
-    }
-  });
-});
 
 /** Each token operation's answer for a stored import, as the harness asked Java for it. */
 function answers(s: StoredResult): Record<string, unknown> {
@@ -219,30 +144,46 @@ const DECLARED: Record<string, string[]> = {
   'op22-computed': ['r22-uniprotkb', 'r21-uniprotkb'],
 };
 
-describe('an import checked and stored as Java does, and read by every token operation', () => {
-  for (const c of CASES) {
+/**
+ * What Java keeps that its own reads cannot answer as they answer others, refused here
+ * (documentation/declared-differences.md): an identifier's values null; an entry the check's
+ * loop passes over mapping to no main resource (`FOO`); a reaction, or a mapping, of `TOTAL`; a
+ * pathway's name or the column names null.
+ */
+const REFUSED = [
+  'missing-entity-exp',
+  'missing-nf-exp',
+  'loop-skipped-stored',
+  'reaction-total',
+  'resource-total',
+  'missing-name',
+  'missing-columnNames',
+];
+
+describe('an import stored as Java stores it, and read by every token operation', () => {
+  const stores = CASES.filter((c) => c.messages?.length === 0);
+  for (const c of stores)
     it(c.case, () => {
-      const json = textOf(c);
-      if (c.refused !== undefined || c.throws !== undefined) {
-        // Jackson's refusal, Java's 400; Java's NullPointerException, its 500: here the caller's 400.
-        expect(() => {
-          const checked = checkImport(json, 99);
-          if ('result' in checked) importedResult(checked.result, 99, null);
-        }).toThrow(NotImportable);
-        return;
-      }
-      if (c.messages) {
-        expect(checkImport(json, 99)).toEqual({ messages: c.messages });
+      const checked = checkImport(textOf(c), 99);
+      if (!('result' in checked)) throw new Error(checked.messages.join('\n'));
+      if (c.construct !== undefined || REFUSED.includes(c.case)) {
+        // Java's NullPointerException (a 500), or a result its reads cannot answer: the caller's 400.
+        expect(() => importedResult(checked.result, 99, null)).toThrow(NotImportable);
         return;
       }
       const declared = DECLARED[c.case] ?? [];
-      const got = answers(stored(json));
+      const got = answers(stored(textOf(c)));
       for (const [name, expected] of Object.entries(c.answers ?? {})) {
         if (declared.includes(name)) continue;
         expect([name, got[name]]).toEqual([name, expected]);
       }
     });
-  }
+
+  it('refuses only what Java stored: each case declared is one Java answered', () => {
+    const answered = stores.filter((c) => c.answers !== undefined).map((c) => c.case);
+    expect(REFUSED.filter((name) => !answered.includes(name))).toEqual([]);
+    expect(stores.length).toBeGreaterThanOrEqual(20);
+  });
 
   it('answers what Java throws on in operation 22: the null average passed over (declared)', () => {
     const c = caseNamed('op22-null-after-min');
@@ -261,6 +202,24 @@ describe('an import checked and stored as Java does, and read by every token ope
     expect(total?.slice(9)).toEqual([-0, 0.30000000000000004, Infinity, NaN, 5e-324]);
     // Found counts are counted from its entities (one), not its `entitiesFound` (3).
     expect(total?.[2]).toBe(1);
+  });
+});
+
+describe("an imported text's surrogates, written as Java writes them", () => {
+  // Measured on jackson-databind 2.13.4.2 and tomcat-embed-core 9.0.69 (T039b's record).
+  it("escapes every surrogate in an answer, paired or not, as Jackson's UTF-8 generator does", () => {
+    expect(jacksonUtf8({ s: 'x\ud83dy' })).toBe('{"s":"x\\uD83Dy"}');
+    expect(jacksonUtf8({ s: 'x\ude00y' })).toBe('{"s":"x\\uDE00y"}');
+    expect(jacksonUtf8({ s: '\ude00\ud83d' })).toBe('{"s":"\\uDE00\\uD83D"}');
+    expect(jacksonUtf8({ s: '\ud83d\ude00' })).toBe('{"s":"\\uD83D\\uDE00"}');
+    expect(jacksonUtf8('\u001f\\u001f')).toBe('"\\u001F\\\\u001f"');
+  });
+
+  it("writes an error's lone surrogate ?, and a pair as it is, as AnalysisError.toString through Tomcat does", () => {
+    const { body } = analysisError(400, ["'x\ud83dy' stId", "'\ud83d\ude00' \u001f", '\ude00']);
+    expect(body).toBe(
+      '{"code":400,"reason":"Bad Request","messages":["\'x?y\' stId","\'\ud83d\ude00\' \\u001F","?"]}\n'
+    );
   });
 });
 
