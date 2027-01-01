@@ -36,12 +36,13 @@ const human = data.sections['species.dbId'].indexOf(48887);
 function made(
   identifiers: string[],
   projectTo: number | null = null,
-  more: Partial<Submitted> = {}
+  more: Partial<Submitted> = {},
+  interactors = false
 ) {
   const species = projectTo === null ? undefined : human;
-  return storedResult(data, analyse(data, { identifiers, species }), {
+  return storedResult(data, analyse(data, { identifiers, species, interactors }), {
     identifiers,
-    summary: { ...SUMMARY, projection: projectTo !== null },
+    summary: { ...SUMMARY, projection: projectTo !== null, interactors },
     projectTo,
     columnNames: [],
     values: identifiers.map(() => []),
@@ -211,6 +212,32 @@ describe('the pathways kept', () => {
     }
     expect(found.sort()).toEqual(['GENE1:HGNC:P00001', 'P00001:UNIPROT:P00001']);
   });
+
+  it('keeps the interactors found in each, with their counts and foundTotal’s', () => {
+    // The fixture's Q99999 interacts with P00001 in R-HSA-3 (T036).
+    const stored = made(['Q99999', 'P00001'], null, {}, true);
+    const r3 = stored.pathways.find((p) => p.stId === 'R-HSA-3');
+    const [accession, resource, withId, identifier] = r3?.interactors ?? [];
+    expect([
+      stored.names[accession ?? -1],
+      stored.resources[resource ?? -1]?.name,
+      stored.names[withId ?? -1],
+      stored.identifiers[identifier ?? -1],
+    ]).toEqual(['Q99999', 'UNIPROT', 'P00001', 'Q99999']);
+    expect(r3?.interactors.length).toBe(4);
+    const [total, importable, uniprot] = r3?.counters ?? [];
+    for (const counter of [total, importable, uniprot])
+      expect([
+        counter?.[C.entitiesFound],
+        counter?.[C.interactorsFound],
+        counter?.[C.combinedFound],
+      ]).toEqual([1, 1, 2]);
+    // Without interactors, none: Q99999 is not found.
+    const without = made(['Q99999', 'P00001']);
+    expect(without.notFound).toEqual([0]);
+    expect(without.pathways.every((p) => p.interactors.length === 0)).toBe(true);
+    expect(without.pathways[0]?.counters[0]?.[C.interactorsFound]).toBe(0);
+  });
 });
 
 describe('the expression summary', () => {
@@ -245,7 +272,11 @@ describe('the bytes', () => {
 
   it('refuses what is not a stored result of this format', () => {
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 2 }))).toThrow();
+    // Format 1 (before T036's interactors) is not read: its held results are discarded.
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 1 }))).toThrow(NotStored);
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 3 }))).toThrow();
+    const { names: _names, ...noNames } = made(['P00001']);
+    expect(() => decodeStored(bytes(noNames))).toThrow(NotStored);
     expect(() => decodeStored(bytes({ format: 1 }))).toThrow();
     expect(() => decodeStored(new TextEncoder().encode('not json'))).toThrow();
     // NotStored, which alone the operation takes for a result to analyse again (#1570's review).

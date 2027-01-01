@@ -92,7 +92,12 @@ describe('the token', () => {
       expect([path, (await get(`/token/${recent}${path}`)).status]).toEqual([path, 410]);
     expect((await get(`/token/${recent}/filter/species/48887`)).status).toBe(410);
     expect((await post(`/token/${recent}/filter/pathways`, 'R-HSA-1')).status).toBe(410);
-    for (const path of ['/found/all/R-HSA-1', '/found/entities/R-HSA-1', '/reactions/R-HSA-1'])
+    for (const path of [
+      '/found/all/R-HSA-1',
+      '/found/entities/R-HSA-1',
+      '/found/interactors/R-HSA-1',
+      '/reactions/R-HSA-1',
+    ])
       expect([path, (await get(`/token/${recent}${path}`)).status]).toEqual([path, 410]);
     for (const path of ['/found/all', '/reactions/pathways'])
       expect([path, (await post(`/token/${recent}${path}`, 'R-HSA-1')).status]).toEqual([
@@ -149,6 +154,7 @@ describe('the token', () => {
         '/filter/species/48887',
         '/found/all/R-HSA-1',
         '/found/entities/R-HSA-1',
+        '/found/interactors/R-HSA-1',
         '/reactions/R-HSA-1',
       ])
         expect([path, (await fetch(at + path)).status]).toEqual([path, 503]);
@@ -581,6 +587,164 @@ describe('the recordings', () => {
         .replace(/R-HSA-\d+/, 'R-HSA-1');
       const answer = method === 'GET' ? await get(path) : await post(path, 'R-HSA-1');
       expect([route, answer.status]).toEqual([route, status]);
+    }
+  });
+});
+
+describe('interactors (T036)', () => {
+  // The fixture's interactor Q99999 interacts with P00001 in R-HSA-3 (reaction
+  // R-HSA-103): with interactors, Q99999 is found there and in R-HSA-3's
+  // ancestors, R-HSA-1 and R-HSA-2, beside P00001 itself.
+  let interactors = '';
+  beforeAll(async () => {
+    const answer = await post('/identifiers/?interactors=true', 'Q99999\nP00001');
+    interactors = (JSON.parse(answer.body) as { summary: { token: string } }).summary.token;
+  });
+  const EXPECTED =
+    '{"identifiers":[{"id":"Q99999","exp":[],"mapsTo":["Q99999"],' +
+    '"interactsWith":{"resource":"UNIPROT","ids":["P00001"]}}],';
+
+  it('answer 31 with the interactors found, no resources for TOTAL, the page’s size', async () => {
+    for (const resource of ['', '?resource=TOTAL', '?resource=total'])
+      expect(await get(`/token/${interactors}/found/interactors/R-HSA-3${resource}`)).toEqual({
+        status: 200,
+        body: `${EXPECTED}"resources":[],"expNames":[],"found":1}`,
+      });
+    expect(await get(`/token/${interactors}/found/interactors/1?resource=uniprot`)).toEqual({
+      status: 200,
+      body: `${EXPECTED}"resources":["UNIPROT"],"expNames":[],"found":1}`,
+    });
+  });
+
+  it('answer 31 with no body for a page not within them, or a resource without any', async () => {
+    for (const query of ['page=2', 'resource=CHEBI', 'page=-1&pageSize=1']) {
+      const response = await fetch(
+        `${base}/AnalysisService/token/${interactors}/found/interactors/R-HSA-3?${query}`
+      );
+      expect([
+        query,
+        response.status,
+        response.headers.get('content-type'),
+        await response.text(),
+      ]).toEqual([query, 200, null, '']);
+    }
+  });
+
+  it('answer 31 with 404 where the pathway is none or found no interactor, 400 for a resource naming none', async () => {
+    const notFound = { status: 404, body: '{"code":404,"reason":"Not Found","messages":[]}\n' };
+    expect(await get(`/token/${interactors}/found/interactors/R-HSA-9`)).toEqual(notFound);
+    // The result without interactors: R-HSA-3 is stored, with none.
+    expect(await get(`/token/${token}/found/interactors/R-HSA-3`)).toEqual(notFound);
+    expect(
+      (await get(`/token/${interactors}/found/interactors/R-HSA-3?resource=NOPE`)).status
+    ).toBe(400);
+    expect((await get(`/token/${interactors}/found/interactors/R-HSA-3?page=x`)).status).toBe(400);
+  });
+
+  it('answer 31’s page as 30’s, an end past the largest int the caller’s 400', async () => {
+    // Three identifiers found as interactors in R-HSA-3, made by hand in the
+    // stored form: Q99999; P00001, by A1 and by A2; X3, by A1.
+    const stored = decodeStored(await results.read(interactors));
+    const names = [...stored.names, 'A1', 'A2'];
+    const [a1, a2] = [names.length - 2, names.length - 1];
+    const p00001 = names.indexOf('P00001');
+    const identifiers = [...stored.identifiers, 'X3'];
+    const pathways = stored.pathways.map((p) =>
+      p.stId === 'R-HSA-3'
+        ? {
+            ...p,
+            interactors: [
+              ...p.interactors,
+              ...[a1, 0, p00001, 1],
+              ...[a2, 0, p00001, 1],
+              ...[a1, 0, p00001, 2],
+            ],
+          }
+        : p
+    );
+    const { token: three } = await results.put(
+      resultKey('three interactors', null, true),
+      encodeStored({ ...stored, names, identifiers, pathways })
+    );
+    const at = `/token/${three}/found/interactors/R-HSA-3`;
+    const all = JSON.parse((await get(at)).body) as {
+      identifiers: { id: string; mapsTo: string[] }[];
+      found: number;
+    };
+    // P00001 once, with both accessions: Java keys mapsTo by the identifier alone.
+    expect(all.identifiers.map(({ id, mapsTo }) => `${id}:${mapsTo.join(',')}`).sort()).toEqual([
+      'P00001:A1,A2',
+      'Q99999:Q99999',
+      'X3:A1',
+    ]);
+    expect(JSON.parse((await get(`${at}?pageSize=2&page=2`)).body)).toMatchObject({
+      identifiers: [all.identifiers[2]],
+      found: 1,
+    });
+    // From 2 to 2 + 2147483646, past the largest int: Java's 500, the caller's 400.
+    expect((await get(`${at}?pageSize=2147483646&page=1073741824`)).status).toBe(400);
+  });
+
+  it('answer 28 and 29 with the interactors, filtered as FoundInteractors.filter(resource)', async () => {
+    const all = await json(`/token/${interactors}/found/all/R-HSA-3`);
+    expect(all).toMatchObject({
+      interactors: [
+        {
+          id: 'Q99999',
+          exp: [],
+          mapsTo: ['Q99999'],
+          interactsWith: { resource: 'UNIPROT', ids: ['P00001'] },
+        },
+      ],
+      resources: ['UNIPROT'],
+      foundEntities: 1,
+      foundInteractors: 1,
+    });
+    // `total` in lower case is no resource here: no interactors, as no entities.
+    expect(await json(`/token/${interactors}/found/all/R-HSA-3?resource=total`)).toMatchObject({
+      interactors: [],
+      foundInteractors: 0,
+    });
+    const listed = await post(`/token/${interactors}/found/all?resource=UNIPROT`, 'R-HSA-1');
+    expect(JSON.parse(listed.body)).toMatchObject([{ foundInteractors: 1 }]);
+  });
+
+  it('answer 21 with entities and interactors counted together, and the p-value of both (fix c)', async () => {
+    const result = (await json(`/token/${interactors}`)) as {
+      summary: { interactors: boolean };
+      pathways: { stId: string; entities: Record<string, unknown> }[];
+    };
+    expect(result.summary.interactors).toBe(true);
+    const r3 = result.pathways.find((p) => p.stId === 'R-HSA-3');
+    // R-HSA-3's TOTAL: P00001 and Q99999 found, its interactors ratio 0.4, n 2.
+    expect(r3?.entities).toMatchObject({
+      found: 2,
+      ratio: 0.4,
+      curatedFound: 1,
+      interactorsFound: 1,
+      pValue: 0.4 * 0.4,
+    });
+  });
+
+  // The recorded request to operation 31, its pathway read as the fixture's R-HSA-1.
+  it('answers the recorded request to operation 31 with its recorded status', async () => {
+    const recorded = ['expression', 'gene-names', 'metabolites', 'operations'].flatMap((name) =>
+      (
+        JSON.parse(readFileSync(join(RECORDED, `${name}.json`), 'utf8')) as {
+          route: string;
+          status?: number;
+        }[]
+      ).filter(({ route }) => route.includes('/found/interactors/'))
+    );
+    expect(recorded.map(({ route }) => route.replace(/R-HSA-\d+/, 'P'))).toEqual([
+      'GET /AnalysisService/token/T/found/interactors/P?resource=TOTAL',
+    ]);
+    for (const { route, status = 200 } of recorded) {
+      const path = (route.split(' ')[1] ?? '')
+        .replace('/AnalysisService', '')
+        .replace('/token/T', `/token/${interactors}`)
+        .replace(/R-HSA-\d+/, 'R-HSA-1');
+      expect([route, (await get(path)).status]).toEqual([route, status]);
     }
   });
 });

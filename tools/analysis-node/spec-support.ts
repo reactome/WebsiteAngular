@@ -86,7 +86,12 @@ export interface Model {
   >;
   readonly interactors: readonly {
     readonly accession: string;
-    readonly pathways: readonly { pathway: number; with: readonly (readonly [number, string])[] }[];
+    /** Each pathway it is in: what it interacts with there, and its reactions there (none unless given). */
+    readonly pathways: readonly {
+      pathway: number;
+      with: readonly (readonly [number, string])[];
+      reactions?: readonly number[];
+    }[];
   }[];
 }
 
@@ -187,7 +192,7 @@ export function dataFile(model: Model): AnalysisData {
   );
   list(
     'interactors.reactions',
-    rows.map(() => [])
+    rows.map((p) => p.reactions ?? [])
   );
   const text = strings.map((s) => [...Buffer.from(s)]);
   columns['strings.values'] = text.flat();

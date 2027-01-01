@@ -1,5 +1,5 @@
 /**
- * The token reads (spec 040 T034, contracts/operations.md 21-27): what the
+ * The token reads (spec 040 T034-T036, contracts/operations.md 21-33): what the
  * AnalysisService's TokenController (analysis-service `9b147e1`) answers
  * from a result kept in the results folder (results.ts) -- the result
  * filtered, sorted and paged (21), a species' pathways (22), the pathways a
@@ -43,6 +43,7 @@ import {
   foundAllAnswer,
   foundAllListAnswer,
   foundEntitiesAnswer,
+  foundInteractorsAnswer,
   foundReactionsAnswer,
 } from './found-summary.ts';
 import { readStored } from './held.ts';
@@ -398,8 +399,15 @@ export const tokenEndpoints: Endpoint[] = [
     }
   ),
   // 30: TokenController.getTokenIdentifiersPathway (lines 228-243), and the hidden,
-  // deprecated `/summary/{pathway}` (lines 250-255), which calls it with the same parameters.
-  ...['/found/entities/{pathway}', '/summary/{pathway}'].map((suffix) =>
+  // deprecated `/summary/{pathway}` (lines 250-255), which calls it with the same parameters;
+  // 31: getTokenInteractorsPathway (lines 263-279), bound alike. Both read every stored pathway.
+  ...(
+    [
+      ['/found/entities/{pathway}', foundEntitiesAnswer],
+      ['/summary/{pathway}', foundEntitiesAnswer],
+      ['/found/interactors/{pathway}', foundInteractorsAnswer],
+    ] as const
+  ).map(([suffix, answered]) =>
     tokenRead(
       suffix,
       (p, { variable }) => {
@@ -410,8 +418,8 @@ export const tokenEndpoints: Endpoint[] = [
       },
       (stored, { pathway, ...query }, { service }) => {
         resourceChecked(service, query.resource);
-        const answer = foundEntitiesAnswer(stored, pathway, query);
-        // A page not within the identifiers: `filter` returns null, which Spring writes as nothing.
+        const answer = answered(stored, pathway, query);
+        // A page not within the list: `filter` returns null, which Spring writes as nothing.
         return answer === null ? { status: 200 } : foundOr404(answer);
       }
     )

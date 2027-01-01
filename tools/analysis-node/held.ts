@@ -4,7 +4,7 @@
  * both the identifiers operations and the token reads do with a file the
  * service can no longer use, so that it is never a 500 that sticks (#1569's
  * and #1570's reviews): one the folder will not let it read, or not a
- * stored form of this format (T037's bump leaves every held result so), is
+ * stored form of this format (T036a's bump to format 2 left every held result so), is
  * discarded, and the store stops holding it.
  */
 import { NotStored, decodeStored, type StoredResult } from './stored-result.ts';

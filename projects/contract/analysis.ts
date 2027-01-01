@@ -193,8 +193,6 @@ export interface FoundEntity {
 
 /**
  * An identifier found as an interactor: what it interacts with, and the entities it stands for.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface FoundInteractor {
   id: string;
@@ -218,8 +216,6 @@ export interface AnalysisFoundIdentifiers {
 
 /**
  * The identifiers found as a pathway's interactors (`/token/{token}/found/interactors/{pathway}`).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisFoundInteractors {
   identifiers: FoundInteractor[];
