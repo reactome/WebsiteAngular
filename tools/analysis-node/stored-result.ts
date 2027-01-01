@@ -492,6 +492,15 @@ export function decodeStored(bytes: Uint8Array): StoredResult {
     throw new NotStored('not JSON');
   }
   if (!isStored(value)) throw new NotStored('not a stored result of this service');
+  // Each counter's averages, or none: a row of every column, or empty (nothing in the slot).
+  const columns = value.expression.columnNames.length;
+  for (const { exp, counters } of value.pathways)
+    if (
+      exp.length > 0 &&
+      (exp.length !== counters.length ||
+        exp.some((row) => row.length > 0 && row.length !== columns))
+    )
+      throw new NotStored('averages that do not fit the counters and columns');
   // The doubles a counter, a row of values or the expression summary may hold, by name where JSON has none.
   for (const pathway of value.pathways)
     for (const counter of pathway.counters)

@@ -296,8 +296,25 @@ describe('the bytes', () => {
     expect(back.pathways).toEqual(stored.pathways);
     expect(back.pathways.find((p) => p.stId === 'R-HSA-1')?.exp[0]?.[0]).toBeNaN();
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    const broken = { ...stored, pathways: stored.pathways.map((p) => ({ ...p, exp: [['1']] })) };
+    // A cell that is not a double, in rows of the right shape.
+    const broken = {
+      ...stored,
+      pathways: stored.pathways.map((p) => ({ ...p, exp: p.exp.map((row) => row.map(() => 'x')) })),
+    };
     expect(() => decodeStored(bytes(broken))).toThrow(NotStored);
+    // A row of another length, or a row too few, is not a stored form of this service's.
+    const short = (exp: number[][]) => ({
+      ...stored,
+      pathways: stored.pathways.map((p) => (p.stId === 'R-HSA-1' ? { ...p, exp } : p)),
+    });
+    const rows = r1?.exp.length ?? 0;
+    expect(() => decodeStored(bytes(short(Array.from({ length: rows }, () => [1]))))).toThrow(
+      NotStored
+    );
+    expect(() =>
+      decodeStored(bytes(short(Array.from({ length: rows - 1 }, () => [1, 2]))))
+    ).toThrow(NotStored);
+    expect(decodeStored(bytes(short(Array.from({ length: rows }, () => []))))).toBeTruthy();
   });
 
   it('reads -0.0 back as -0.0, which JSON alone writes 0', () => {

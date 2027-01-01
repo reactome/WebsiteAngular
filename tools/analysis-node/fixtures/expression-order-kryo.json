@@ -1,5 +1,5 @@
 {
-  "about": "Spec 040 T037: pathways' entities and interactors, each main identifier's value carrying its submitted row as EnrichmentAnalysis.analyse makes it, filled in this order as analysis-core 74e3ffe fills PathwayNodeData (addEntity, addInteractors: MapSet's computeIfAbsent, then add), written and read back by Kryo 5.3.0 as ResultDataUtils does, on JDK 11; then getExpressionValuesAvg's HashSet aggregation and calculateAverage with T015a's weighting (each main identifier's distinct submitted rows averaged first, in the walk's order). `java` is each slot's averages as Double.toString writes them, `;` between: TOTAL, the importable TOTAL, then each main resource in the result's order (EMBL and COMPOUND auxiliary). Picked from 600 measured cases (seed 7), each failing one mutant: the walk in the stored order, not Kryo's; the sums in insertion order, not the HashSet's; an interactor hashed by its id alone; the importable TOTAL with the auxiliary resources; one row kept per main identifier.",
+  "about": "Spec 040 T037: pathways' entities and interactors, each main identifier's value carrying its submitted row as EnrichmentAnalysis.analyse makes it, filled in this order as analysis-core 74e3ffe fills PathwayNodeData (addEntity, addInteractors: MapSet's computeIfAbsent, then add), written and read back by Kryo 5.3.0 as ResultDataUtils does, on JDK 11; then getExpressionValuesAvg's HashSet aggregation and calculateAverage with T015a's weighting (each main identifier's distinct submitted rows averaged first, in the walk's order). `java` is each slot's averages as Double.toString writes them, `;` between: TOTAL, the importable TOTAL, then each main resource in the result's order (EMBL and COMPOUND auxiliary). The first five picked from 600 measured cases (seed 7), each failing one mutant: the walk in the stored order, not Kryo's; the sums in insertion order, not the HashSet's; an interactor hashed by its id alone; the importable TOTAL with the auxiliary resources; one row kept per main identifier. The sixth (seed 32, case 273; #1587's second review) fails a set of two main identifiers left in the order given, not Kryo's (`added.length < 3`).",
   "cases": [
     {
       "result": {
@@ -469,6 +469,102 @@
         ]
       },
       "java": "[-7.7642418411000005,8.585457267,2.49688,0.7169562395662048];[-9.4824836822,9.394014534,2.111,-7.76608752086759];[];[-9.4824836822,9.394014534,2.111,-7.76608752086759];[];[];[];[-6.046,7.7769,2.88276,9.2]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0"], "min": null, "max": null },
+        "identifiers": ["HBE", "2FH", "G3", "E", "C", "G", "31", "CH", "FHJ", "03", "2B"],
+        "values": [
+          [-0.3100405354],
+          [6.035],
+          [8.4020817932],
+          [2.1],
+          [-1.92769007757],
+          [-1.1472279345616698],
+          [7.78],
+          [2.6168],
+          [-9.692721432074904],
+          [2.605758439749],
+          [6.56439485494047]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [
+          [3, "25"],
+          [4, "Q1"],
+          [2, "Q1"],
+          [0, "4P5"],
+          [0, "453"],
+          [5, "P"],
+          [2, "9"],
+          [4, "7"],
+          [5, "4U"],
+          [1, "SQV"],
+          [0, "SQV"],
+          [3, "1"]
+        ],
+        "keyResources": [
+          "NCBI_NUCLEOTIDE",
+          "EMBL",
+          "CHEBI",
+          "ENSEMBL",
+          "HGNC",
+          "COMPOUND",
+          "UNIPROT"
+        ],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [
+              9, 0, 0, 9, 1, 1, 1, 2, 2, 2, 3, 3, 6, 3, 4, 9, 4, 5, 6, 5, 6, 5, 1, 7, 7, 5, 8, 2, 3,
+              9, 8, 6, 10, 8, 0, 11
+            ],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[2.4625508706498476];[3.180685568776664];[2.1631201203750323];[8.4020817932];[6.907500000000001];[-3.5434814961629524];[0.7292652525936651];[2.6112792198745]"
     }
   ]
 }

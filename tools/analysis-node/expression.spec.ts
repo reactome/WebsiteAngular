@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyse } from './core/analysis.ts';
 import { readData } from './core/data.ts';
-import { averages, expressionValues, slotAverages } from './expression.ts';
+import { averages, expressionValues, pathwayAverages, slotAverages } from './expression.ts';
 import { entitiesRead } from './kryo-order.ts';
 import { speciesFilteredAnswer } from './result-summary.ts';
 import { fixtureSource } from './spec-support.ts';
@@ -262,6 +262,26 @@ describe('each row once, in the walk’s order', () => {
 });
 
 describe('the auxiliary main resources', () => {
+  it('leave an interactor under one of theirs out of the importable TOTAL, whose main identifiers are the TOTAL’s', () => {
+    // P1 (UNIPROT) from A [1]; B [3] an interactor of EMBL's E1, which nothing found as an
+    // entity: the two TOTALs hold the same main identifiers and differ in the interactor alone.
+    const result = handMade(
+      {
+        identifiers: ['A', 'B'],
+        values: [[1], [3]],
+        expression: { columnNames: ['a'], min: 1, max: 3 },
+        samples: [[0, 'P1']],
+        keyResources: ['UNIPROT'],
+        names: ['Q9', 'E1'],
+      },
+      [0, 0, 0]
+    );
+    const [pathway] = result.pathways;
+    if (!pathway) throw new Error('no pathway');
+    const withInteractor = { ...pathway, interactors: [0, 1, 1, 1] };
+    expect(pathwayAverages(result, withInteractor, [0, 1, 2, 3])).toEqual([[2], [1], [1], [3]]);
+  });
+
   it('are left out of the importable TOTAL, and counted in the TOTAL and their own', () => {
     const result = withAuxiliary();
     expect(valuesOf(result, 'R-HSA-1', 0)).toEqual([5.5, 11]);
@@ -288,13 +308,13 @@ describe('the auxiliary main resources', () => {
 });
 
 describe('the order of the sums, measured', () => {
-  // Five pathways measured with analysis-core's classes, Kryo 5.3.0 and JDK 11
+  // Six pathways measured with analysis-core's classes, Kryo 5.3.0 and JDK 11
   // (the fixture's `about`), each failing a mutant of the order or the weighting.
   it('gives the measured averages bit for bit, in every slot', () => {
     const { cases } = JSON.parse(readFileSync(MEASURED, 'utf8')) as {
       cases: { result: StoredResult; java: string }[];
     };
-    expect(cases).toHaveLength(5);
+    expect(cases).toHaveLength(6);
     for (const { result, java } of cases) {
       const [pathway] = result.pathways;
       if (!pathway) throw new Error('a case without its pathway');

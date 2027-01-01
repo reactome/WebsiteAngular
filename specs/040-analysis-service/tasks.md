@@ -2520,7 +2520,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         short ids sharing buckets, real resource names with two auxiliary), every slot:
         `expressionValues` equal to T015a's weighting bit for bit in all 3,300; today's Java
         equal to it in all 1,218 with one row per main identifier and differing in all 2,082
-        with several. Five are kept as `fixtures/expression-order-kryo.json`, each failing one
+        with several. Five are kept (six since the second review) as `fixtures/expression-order-kryo.json`, each failing one
         mutant (the walk in the stored order, the sums in insertion order, an interactor
         hashed by its id, the importable TOTAL with the auxiliary resources, one row kept).
       - **Against Java's recorded answers** (`tools/analysis-types/recorded/expression.json`,
@@ -2595,7 +2595,26 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       - Mutants, all 28 caught: the 20 above as they now read, and the stored averages not
         made, not read, read back without their names, or unchecked (the last two survived
         first: a case now stores a NaN average and refuses a cell that is not a double); the
-        TOTAL's averages reused for any slot; a set of two not simulated.
+        TOTAL's averages reused for any slot; Kryo's set read not simulated below 99 (first
+        listed as "a set of two not simulated": the edit was `< 99`, caught by
+        found-summary's Kryo fixtures; `< 3`, a set of two, survived: see below).
+    - **#1587's second review** (1 Jan 2027, of `7655d3b5`; no correctness bug: a fuzz against
+      `f710b25b`'s `expression.ts` and `kryo-order.ts` agreed on 15,119 slots bit for bit,
+      the TOTAL's reuse included). Each fix's case seen failing on its mutant, from a kept
+      copy, restored, `cmp`:
+      - **M2:** a set of two left in the order given (`kryoMapSet`'s `< 2` as `< 3`) passed
+        every spec, but is not equivalent (the fuzz: a last bit). A sixth measured case
+        (seed 32, case 273 of 1,000, 12 entities) is added to
+        `fixtures/expression-order-kryo.json`, found by running the measured cases against
+        that mutant; it fails it.
+      - **M1:** the TOTAL's reuse counted by main identifiers alone passed every spec. A
+        hand-made case, an interactor of an auxiliary resource's main identifier beside the
+        same main identifiers in both TOTALs, fails it.
+      - The stored averages' shape is checked on reading: a pathway's rows one per counter
+        (or none), each of every column (or empty), else NotStored. Its mutant, and the
+        cell check it masked in the first case (rewritten with rows of the right shape),
+        caught.
+      - Mutants, all 31 caught: the 28 above, M1, M2 and the shape unchecked.
   - [ ] **T037b** The expression corpus cases pass against the fixed Java and golden, with
         averages within 1e-12 between the sides (T037's done-criterion). After T015a and with
         T045's run; its answers' orders show B-L1 for the sums' last bits.
@@ -2756,7 +2775,12 @@ decision with its date and reasons.
     with no page, operation 22, `importableOnly` or not), of which decoding the stored file
     is 0.12-0.16 s and most of the rest writing 20,000 doubles as Java does. Measure on a
     real large expression submission; if it does not pass, the averages can be made in the
-    worker with the analysis.
+    worker with the analysis. The store is synchronous on the service's one event loop, so
+    for those 2.5 s every other request waits, `/health` included: the health check's
+    timeout is to be checked against a real large expression submission (#1587's second
+    review). And `exp` enlarges the stored file by each pathway's counters times the
+    columns (the synthetic result's file: 13.4 MB), beside the stored size owed under
+    #1586's item below.
   - **Owed** (#1586's review): a timed whole-proteome submission with interactors on, for
     the Node service, with its memory (the worker's RSS) and its stored result's size. The
     Node core keeps every interactor record and `foundTotal` key per pathway and ancestor,
