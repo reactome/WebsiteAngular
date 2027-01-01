@@ -33,6 +33,7 @@
  */
 import { jdk11DoubleText } from '../java-compat/java-double.ts';
 import { JavaConcurrentHashMap, JavaHashMap } from '../java-compat/java-hashmap.ts';
+import { javaTrim } from '../java-compat/java-strings.ts';
 import { type ClientInteraction, clientFor, clientInteraction } from './psicquic-clients.ts';
 import { type Cluster, pairOf } from './psicquic-cluster.ts';
 import { jdk11FloatText } from './java-float.ts';
@@ -68,19 +69,6 @@ export class JavaAnswerFailure extends Error {
     super(message);
     this.nullPointer = nullPointer;
   }
-}
-
-/**
- * String.trim: up to U+0020 off both ends, and nothing above it. java-text's
- * own, which this leaf may not import (boundaries.spec: a leaf imports only
- * leaves), as custom-interactors-parse and jsoup-text keep theirs.
- */
-function javaTrim(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
-  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
-  return text.slice(start, end);
 }
 
 /** Each cluster's client interaction, with the score Java writes into it. */

@@ -1,0 +1,60 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"cd9db74ac674462b5c996800ac607c57\",\"interactors\":3,\"interactions\":3,\"name\":\"placeholder-tuple-trailing-comma\"},\"warningMessages\":[\"Missing header. Using a default one.\"]}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "Q14204",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "Q14204",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ]
+  }
+}

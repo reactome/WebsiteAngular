@@ -1988,7 +1988,7 @@ answering 501 first.
   - On `main` first, as T033d's move was (`scripts/check-move.mjs` for the moves). Then,
     after the sync, analysis-node's copies go on `v100`. Seen failing: the absolute-form
     case on content-node (404 before).
-- [ ] T033g **(main)** content-node's remaining copies of java-compat's text helpers (the
+- [x] T033g **(main)** (#1584, in `v100` by #1585) content-node's remaining copies of java-compat's text helpers (the
       periodic review of 31 Dec 2026, b, B-L2, which owed them to a `main` pull request
       that no task held; #1582's review). Each copy is given up for java-compat's:
   - `tools/content-node/custom-interactors-parse.ts`: `javaTrim`, `javaSplit`,
@@ -2007,6 +2007,22 @@ answering 501 first.
     cover the files pass unchanged (`custom-interactors-parse.spec.ts`, `psicquic*.spec.ts`,
     `jsoup-text.spec.ts`, `reaction-layout/*.spec.ts`; `snapshot-schema.ts` has only
     `tools/load.spec.ts`).
+  - **Done** in #1584, with `SPACE` in #1585 (the sync that brought it to `v100`, where
+    `JAVA_SPACE` is: `SPACE` is `[${JAVA_SPACE}]` and the tuple separators
+    `[${JAVA_SPACE},;]`, the same characters). Every copy was compared with java-compat's
+    over 3,254,147 inputs (every code unit and code point for the whitespace, random
+    strings for trim, split and JSON): no difference. `check-move.mjs` did not call them
+    moves (exit 1): it compares doc comments exactly, `javaWhitespace` became
+    `isJavaWhitespace` under another name and signature, and it does not read
+    `reaction-layout/`; #1584's review confirmed none is a change of behaviour. The
+    specs passed unchanged; #1584's review added cases for mutants that survived on
+    `main`: jsoupText's trim as JavaScript's (`&emsp;a&thinsp;` and `&#1;a&#1;`, measured
+    with the service's jsoup 1.14.3; `&nbsp;` cannot tell them apart, jsoup turning it to a
+    space) and the custom-interactor value split as a plain split (`tuple-trailing-comma`,
+    its answer written by `UploadProbe.java`). `SPACE`'s swap was checked over all 65,536
+    code units (no difference), but no case guards it: `SPACE` as JavaScript's `\s` passes
+    `custom-interactors-parse.spec.ts` (71). Owed: a corpus upload with a no-break space
+    between two identifiers, its answer written by `UploadProbe.java`.
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
