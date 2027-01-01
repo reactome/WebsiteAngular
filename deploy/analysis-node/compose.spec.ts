@@ -206,13 +206,23 @@ describe('the Node AnalysisService and its gateway in compose', () => {
   });
 
   it('dates and reads tokens in the zone the Java AnalysisService did (T033c)', () => {
-    // The last stage's TZ, in an ENV of its own or a line of a longer one.
+    // The last stage's last TZ, the one Docker applies, in an ENV of its own or a
+    // line of a longer one.
     const zone = (file: string) =>
-      /^(?:ENV +| +)TZ=([^\s\\]+)/m.exec(file.split(/^FROM /m).at(-1) ?? '')?.[1];
+      [...(file.split(/^FROM /m).at(-1) ?? '').matchAll(/^(?:ENV +| +)TZ=([^\s\\]+)/gm)]
+        .map(([, z]) => z)
+        .at(-1);
     expect(zone(dockerfile('analysis'))).toBe('UTC');
     expect(zone(NODE_IMAGE)).toBe(zone(dockerfile('analysis')));
-    // Nor does compose set another in its place.
+    // Nor does compose set another in its place, nor the JVM's own setting
+    // (-Duser.timezone, which Java reads over TZ) anywhere the repository starts it.
     expect(node.environment?.['TZ']).toBeUndefined();
+    for (const file of [
+      'deploy/analysis/Dockerfile',
+      'deploy/analysis/start.sh',
+      'docker-compose.yml',
+    ])
+      expect(readFileSync(join(ROOT, file), 'utf8')).not.toMatch(/user\.timezone/);
   });
 
   it('is given the release only when one is set', () => {

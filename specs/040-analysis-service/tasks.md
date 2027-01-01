@@ -1927,11 +1927,25 @@ answering 501 first.
         imports `scripts/` and `projects/contract`. `deploy/analysis-node/Dockerfile` sets
         `TZ=UTC`, as `deploy/analysis/Dockerfile` does (`node:24` has the zone data; UTC
         is also Node's default), and `compose.spec.ts` holds the two images' zones equal
-        and compose setting none. java-compat's doc says what is true on both branches
-        ("analysis-node's, where there is one"). Seen failing: the wrapper's 400 turned
+        and compose setting none (its last `TZ`, the one Docker applies, after #1580's
+        review), and no `-Duser.timezone` where the repository starts Java. UTC is
+        assumed from the repository's Java image; the owner to confirm production's Java
+        zone. What it changes is small: Node finds only results it minted, so the zone
+        decides only 410 against 404 for a Java token within about an hour of the 7-day
+        edge, and only in the first week after the switch. java-compat's doc says what is
+        true on both branches ("where the repository has one"). Seen failing: the wrapper's 400 turned
         404, or the name turned the canonical spelling (results.spec); java-compat's
         `tokenNameAt` broken (results.spec, through the switched import); `TZ` removed or
-        another zone (compose.spec); `recentToken`'s counter 2 (replay.spec).
+        another zone (compose.spec), and, after #1580's review, a second `ENV TZ` after the
+        first, or `-Duser.timezone` in `deploy/analysis/start.sh` (compose.spec);
+        `recentToken`'s counter 2 (replay.spec). #1580's review: 200k inputs through the
+        old and new `tokenName`, no difference; `recentToken` the same over 100k dates in
+        4 zones; no name reaches the filesystem.
+- [ ] T033c-owed **(main)** `scripts/check-move.mjs` reads only content-node and
+      java-compat (`SHARED_DIRS`), so a move between analysis-node and java-compat
+      (T033c-2, #1580) was checked with a copy patched to read `../analysis-node/` too.
+      The directories it reads should be an argument, not patched for each such move.
+      Owed, not started.
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
