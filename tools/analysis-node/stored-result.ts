@@ -9,6 +9,10 @@
  * kept as JSON, self-contained: names, species and counters are copied from
  * the data file, so a result never depends on the file's rows.
  *
+ * - **A species comparison** (T038) is stored as an analysis of the
+ *   species' own identifiers projected to human, its summary Java's
+ *   (`SPECIES_COMPARISON`, the species, no sample name, `text` false) and
+ *   no warnings (null).
  * - **The summary is the first submission's.** Java's key is the text, the
  *   projection and the interactors setting; on the same input again it reads
  *   the stored result back and answers with *its* summary
@@ -54,20 +58,24 @@ import { pathwayAverages } from './expression.ts';
  * The stored form's version: a file of any other is not read (NotStored),
  * so the token reads answer it as a token not held. 2 (T036) adds each
  * pathway's interactors and the `names` they name; 3 (T037a) each submitted
- * identifier's values and each counter's averages of them (`exp`).
+ * identifier's values and each counter's averages of them (`exp`); 4 (T038)
+ * the summary's `species`, a species comparison's, and warnings that may be
+ * none (null), as a comparison's are.
  */
-const FORMAT = 3;
+const FORMAT = 4;
 
-/** The analysis types an identifiers operation stores (Java's `AnalysisType`). */
-type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION';
+/** The analysis types the identifiers operations and the species comparison store (Java's `AnalysisType`). */
+type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION' | 'SPECIES_COMPARISON';
 
 /** `AnalysisSummary` as Java saves it, without the token (the store gives it). */
 export interface StoredSummary {
   readonly type: StoredType;
   readonly projection: boolean;
   readonly interactors: boolean;
-  /** The header's first name; null with no header. */
+  /** The header's first name; null with no header, and for a species comparison. */
   readonly sampleName: string | null;
+  /** A species comparison's species, its database id as the path gave it; null for the rest. */
+  readonly species: number | null;
   /** True unless a file name was given (`TokenUtils.getAnalysisSummary`). */
   readonly text: boolean;
   /** The uploaded file's name, up to any `?`; null for text. */
@@ -139,8 +147,9 @@ export interface StoredResult {
     readonly min: number | null;
     readonly max: number | null;
   };
-  readonly warnings: readonly string[];
-  /** The submitted identifiers, each once, in the parser's order. */
+  /** The parser's warnings; null for a species comparison, whose `UserData` has none. */
+  readonly warnings: readonly string[] | null;
+  /** The submitted identifiers, each once, in the parser's order (a comparison's, the core's). */
   readonly identifiers: readonly string[];
   /** Each submitted identifier's values, in `identifiers`' order: a null is Java's null. */
   readonly values: readonly (readonly (number | null)[])[];
@@ -171,7 +180,7 @@ export interface Submitted {
   readonly columnNames: readonly string[];
   /** Every identifier's values, in `identifiers`' order. */
   readonly values: readonly (readonly number[])[];
-  readonly warnings: readonly string[];
+  readonly warnings: readonly string[] | null;
 }
 
 /** `ExpressionBoundaries`: the least and greatest value submitted, as Java's loop finds them. */
@@ -465,16 +474,10 @@ const isStored = (value: unknown): value is StoredResult =>
   value['format'] === FORMAT &&
   isObject(value['summary']) &&
   isObject(value['expression']) &&
-  [
-    'warnings',
-    'identifiers',
-    'notFound',
-    'resources',
-    'species',
-    'samples',
-    'keyResources',
-    'names',
-  ].every((name) => Array.isArray(value[name])) &&
+  (value['warnings'] === null || Array.isArray(value['warnings'])) &&
+  ['identifiers', 'notFound', 'resources', 'species', 'samples', 'keyResources', 'names'].every(
+    (name) => Array.isArray(value[name])
+  ) &&
   Array.isArray(value['pathways']) &&
   value['pathways'].every(isPathway) &&
   Array.isArray(value['values']) &&

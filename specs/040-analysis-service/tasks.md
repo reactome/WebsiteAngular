@@ -737,8 +737,8 @@ built at the branch's commit.
   - an undecodable token as 400 (the existing row "An analysis token that cannot be
     read" covers content-node's; this row is the AnalysisService's own, and cites it);
   - a `resource` that names none as 400 (FR-024, the owner's of 25 Dec 2026): in the Node
-    service, operations 3–8, 21–23 and 26–33 (T033b-2a, T034, T035, T036a, each leaving
-    its row here), where today's Java answers 200 (T008: `identifier-wrong-resource` and
+    service, operations 3–8, 20–23 and 26–33 (T033b-2a, T034, T035, T036a, T038, each
+    leaving its row here), where today's Java answers 200 (T008: `identifier-wrong-resource` and
     `token-wrong-input`). Added by the periodic review of 1 Jan 2027 (c): the records said
     "its row stays T023's", but this list did not name it;
   - the URL fetch rules (described by what they do).
@@ -2672,9 +2672,98 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       "the rows of the submitted identifiers mapped to it" are a pathway's (T037a: those
       found in the pathway) or the whole analysis's. They differ where an identifier (an
       isoform, say) reaches a main identifier only in some pathways.
-- [ ] T038 [US3] Species comparison: operation 20, and its result through the token
+- [x] T038 [US3] (#1589) Species comparison: operation 20, and its result through the token
       operations; a repeated comparison gives back its token, as Java does. Seen failing:
       the comparison against a species' own projection (not human's).
+  - **Done in #1589, on v100 (1 Jan 2027).** Read from analysis-service `9b147e1`
+    (`SpeciesController.compareHomoSapiensTo`, lines 31–58; `AnalysisHelper.compareSpecies`,
+    lines 135–161, and its private `analyse`, lines 375–391) and analysis-core `74e3ffe`
+    (`SpeciesComparison.getSyntheticUserData`, `TokenUtils.getFakedMD5`, `Tokenizer`,
+    `SpeciesNodeFactory`, `SpeciesNode.equals`, `AnalysisSummary`'s species constructor,
+    `UserData`'s three-argument constructor, `AnalysisIdentifier.equals`,
+    `AnalysisStoredResult`'s constructor and `getResultSummary`).
+    - **The binding**, in the method's order: `{species}` a `Long` (java-compat's
+      `javaParseInteger(…, 64)`, NumberUtils.parseNumber: white space out, `0x`/`#` hex), then
+      `pageSize`, `page`, `sortBy`, `order`, `resource` (`TOTAL`), `pValue` (1; blank, no
+      filter), `min`, `max`, `importableOnly` (false); each failure Spring's 400. A species
+      that trims to nothing is Spring's 500 in Java (the editor's null, then
+      `MissingPathVariableException`, which spring-webmvc 5.3.24's
+      DefaultHandlerExceptionResolver answers 500: its bytecode, `javap`): 400 here, a new
+      row. No `includeDisease`: `filterPathways(resource, pValue, true, …)`.
+    - **The analysis** (`species-endpoints.ts`, new family; `core/mapping.ts`'s
+      `comparedIdentifiers`): a species with no hierarchy (no pathway of its own in the data
+      file) is 404, Java's envelope with no message (`ResourceNotFoundException`, the
+      recording's `species/homoSapiens/1`); otherwise the main identifiers of its own
+      entities (not a small molecule's, of no species), each once, analysed through the pool
+      projected to human (`speciesFrom`, row of 48887), interactors off, and stored with
+      `projectTo` 48887 (`getUniqueHitPathways(human)`). Then the flag's null (400, the
+      flag row widened) and FR-024's `resource` (400, T023's list), before the analysis,
+      where Java unboxes the flag after analysing and keeping it.
+    - **A repeat gives its token back**: `results.ts`' `comparisonKey(48887, species)` is
+      Tokenizer's key (`getFakedMD5`'s `SPECIES_COMPARISON48887-<species>`, the `Long`'s
+      text, so `0xBEFC`, `+48892` and `#BEFC` are 48892's), projected, no interactors; never
+      an input's key (resultKey's first line is an MD5's hex). Found and kept through
+      `held.ts`' `held`, moved there from `identifiers-endpoints.ts` with `readHeld`, and
+      `getServerName` to `spring.ts` (the first commit: a copy of `scripts/check-move.mjs`
+      reading analysis-node says 3 declarations moved, none changed, missing, added or
+      rebound; `held` and `serverName` now exported).
+    - **The summary**, measured: analysis-core's own `AnalysisSummary.java` and
+      `AnalysisType.java`, copied unchanged, built as `compareSpecies` builds it and written by
+      Jackson 2.13.4.2 (Spring Boot 2.7.6's) with NON_NULL on JDK 11:
+      `{"token":…,"projection":false,"interactors":false,"type":"SPECIES_COMPARISON",`
+      `"species":48892,"text":false,"includeDisease":true}` (the null `projection` through
+      `isProjection()`); the same program writes a recorded identifiers summary's shape
+      exactly, so the instrument agrees with the recordings. `result-summary.ts` writes
+      `species` after `sampleName`, and leaves `warnings` out where there are none
+      (`UserData`'s null). 21 answers the comparison's token as the comparison answered it.
+    - **Through the token operations (21–33):** the stored comparison is an analysis's
+      result; each reads it as any other (the recorded species cases' follow-ups, 21 and the
+      downloads, T041's). Nothing in 21–33 reads the type. No new set or map is read back
+      from Kryo: the comparison's orders are the analysis's (kryo-order.ts for 25 and
+      28–33), and its own answer is `getResultSummary`'s, as 3–8's.
+    - **The stored form changed** (`FORMAT` 4): the summary's `species` (null but for a
+      comparison), and `warnings` null for a comparison. A held result of format 3 is not
+      read (NotStored), under the register's existing row.
+    - **The register:** one row added, the blank species (section 19, the register 226,
+      counted by a script: no spec checks the register in this repository); widened for
+      operation 20: the flag's null, the page before the first pathway, the results
+      folder's bound, a restart, a result gone, two at once, and a result it cannot read
+      (Java's `compareSpecies` catches only FileNotFoundException, so its 500 comes on
+      every repeat). FR-024's `resource` is T023's list.
+    - **The recordings:** the one recorded request to operation 20
+      (`species/homoSapiens/1`, Java's 404) answers its recorded status and body. No
+      recording holds a comparison's result; comparing the answers waits for T045.
+    - **The evidence, said plainly.** Independent of this reading: the source lines above;
+      the summary's shape (analysis-core's own class through Jackson); Spring's 500 for the
+      blank species (spring-webmvc's bytecode); the recording's 404. Circular: the spec's
+      expected pathways (the fixture's Q00005 to P00001 to R-HSA-3 and its ancestors) are
+      this reading of `getSyntheticUserData` and the core's projection, not Java's answer.
+      Not checked here, **owed to T045**: the synthetic identifiers of release 99's data file
+      against `corpus/inputs/identifiers/{human,mouse,plasmodium,yeast}.txt` (T007's dump of
+      `getSyntheticUserData` through analysis-core), and the comparisons' n, p and k against
+      golden's `species-*` rows (17,556), which need the release's data file. B-L1 holds as
+      for 3–8: the core's order stands for Java's where two keys share a bucket.
+    - Seen failing, the new specs against `v100`'s sources: 8 of
+      `species-endpoints.spec.ts`' 10 cases (the other two, the 404s before a blank flag or
+      an unknown resource and the recording's status, pass there as Spring's 404 for a path
+      no route matches), both new
+      cases of `core/mapping.spec.ts`, the format case of `stored-result.spec.ts` and the
+      route order. Mutants, each from a kept copy, restored and compared with `cmp`, all 23
+      caught: **the comparison projected to the species' own** (T038's named check: R-MMU-10
+      for R-HSA-1–3), not projected, `projectTo` null, interactors on (survived first: the
+      fixture's one interactor is no species' identifier; the pool's request is now
+      checked); the key by the path's text, a new key each time; `includeDisease` from the
+      query; `warnings` `[]`, or written when null; `species` left out of the summary, or
+      after `text`; `text` true; no hierarchy check; small molecules taken; duplicates kept;
+      the flag refused before the species, or not refused; `resource` unchecked;
+      `PageOutOfRange` not caught; the species by `BigInt` of digits alone; any `warnings`
+      read; `FORMAT` not bumped; the 503 check dropped.
+    - **Timing** (a synthetic file of release 99's shape, T032's: 23,760 pathways, 122,812
+      entities, 16 species, one worker; `scratchpad`, not kept): `comparedIdentifiers` 16 ms
+      for 14,000 human entities, 10 ms for 7,254; the first comparison of human with itself
+      0.67 s (analysis and store), of the others 0.24–0.29 s; a repeat 72–91 ms, a token
+      read 61–91 ms (answers of 490 KB). Over 0.5 s for human's first: **owed to T047**
+      with the numbers, as an identifiers submission of that size is.
 - [ ] T039 [US3] Import: operations 17 and 18. A posted result JSON (ReactomeGSA's
       shape, synthetic) is stored under a new token and read back by every token
       operation. Seen failing: an imported result with a field missing answered otherwise
@@ -2704,6 +2793,10 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       them; `result.json` and `.gz` equal to the token's answer). The harness compares
       CSV rows and decompressed JSON. Seen failing: a CSV with a different column order;
       `.gz` of another result.
+  - A species comparison's result (T038) reaches the downloads too (the corpus's
+    `species-*` follow-ups): its stored summary holds `species`, and `warnings` null;
+    `ExternalAnalysisSummary` (analysis-core `74e3ffe`) has no `species` field, so what
+    `result.json` writes for a comparison is to be read from it, not assumed.
 - [ ] T042 [US3] The service's OpenAPI description, with the same 39 operations,
       parameters and notes as Java's. It is generated in `projects/contract` as the
       ContentService's, and served where the site's API page reads it. Seen failing: the
@@ -2756,6 +2849,10 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       Java (FR-033). If Release100's data exists by then, the run is repeated on it, with
       the import inputs moved to version 100 and Release100's golden file (T009a), and an
       exporter refusal on it counts as "not at parity".
+  - **Owed by T038** (#1589): with release 99's data file, the species comparison's
+    synthetic identifiers (`comparedIdentifiers`) for human, mouse, plasmodium and yeast
+    equal `corpus/inputs/identifiers/*.txt` (T007's dump of `getSyntheticUserData`), and the
+    `species-*` cases' n, p and k equal golden's rows.
   - **To measure** (#1583's review): the order of the methods `Allow` names where two
     mappings match one path (`OPTIONS /token/{token}/reactions/pathways`: operation 32's
     GET and 33's POST). The Node service says `GET,HEAD,POST,OPTIONS`, in its registry's
@@ -2854,6 +2951,9 @@ decision with its date and reasons.
     review). And `exp` enlarges the stored file by each pathway's counters times the
     columns (the synthetic result's file: 13.4 MB), beside the stored size owed under
     #1586's item below.
+  - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
+    on a synthetic file of its shape, human with itself took 0.67 s (analysis and store;
+    the others 0.24-0.29 s, a repeat under 0.1 s).
   - **Owed** (#1586's review): a timed whole-proteome submission with interactors on, for
     the Node service, with its memory (the worker's RSS) and its stored result's size. The
     Node core keeps every interactor record and `foundTotal` key per pathway and ancestor,

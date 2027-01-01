@@ -203,6 +203,29 @@ export function speciesRow(data: AnalysisData, dbId: number): number | undefined
   return at < 0 ? undefined : at;
 }
 
+/**
+ * `SpeciesComparison.getSyntheticUserData` (spec 040 T038): for the species
+ * whose database id is `dbId`, when it has a hierarchy (a pathway of its
+ * own), the main identifiers of its own entities, each once, as a HashSet
+ * of `AnalysisIdentifier`s (equal by id) holds them, here in the data
+ * file's order; a small molecule's entity, of no species, is none of its.
+ * Undefined for a species with no hierarchy, Java's SpeciesNotFoundException.
+ */
+export function comparedIdentifiers(data: AnalysisData, dbId: bigint): string[] | undefined {
+  const s = data.sections;
+  const row =
+    dbId > BigInt(Number.MAX_SAFE_INTEGER) || dbId < 0n
+      ? undefined
+      : speciesRow(data, Number(dbId));
+  if (row === undefined || !s['pathways.species'].includes(row)) return undefined;
+  const ids = new Set<number>();
+  s['entities.species'].forEach((own, entity) => {
+    if (own === row) ids.add(s['entities.mainId'][entity] ?? 0);
+  });
+  // Each string is held once in the file (contracts/data-file.md); equal by id all the same.
+  return [...new Set(Array.from(ids, (id) => data.string(id)))];
+}
+
 /** `EntityNode.getProjection`: the entity in `species`, or undefined where it has none there. */
 export function project(data: AnalysisData, entity: number, species: number): number | undefined {
   const own = data.sections['entities.species'][entity] ?? -1;

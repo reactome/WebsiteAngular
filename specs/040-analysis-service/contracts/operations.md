@@ -214,6 +214,34 @@ as the fixed Java, except for the declared differences. "Task" names the
     `importableOnly`; none for another resource.
   - An identifier's `exp` (25's identifiers not found, 28–30's entities, 28, 29 and 31's
     interactors): its submitted row.
+- **The species comparison (20)** (T038), as SpeciesController (analysis-service `9b147e1`,
+  lines 31–58), `AnalysisHelper.compareSpecies` (lines 135–161) and analysis-core `74e3ffe`'s
+  `SpeciesComparison.getSyntheticUserData` and `TokenUtils.getFakedMD5` answer it
+  (tools/analysis-node/species-endpoints.ts):
+  - Each parameter in the method's order: `{species}` a `Long` (as Spring converts one:
+    white space taken out, `0x` or `#` hexadecimal; one it cannot convert, its 400; one that
+    trims to nothing, Spring's 500, is 400 here, declared), then `pageSize`, `page`, `sortBy`,
+    `order`, `resource` (`TOTAL`), `pValue` (1), `min`, `max` and `importableOnly` (false), as
+    3–8's. No `includeDisease`: the disease is always included.
+  - The species compared is one with a hierarchy in the data file (a pathway of its own);
+    any other is 404 in Java's envelope with no message (`ResourceNotFoundException`). Then
+    the flag's null (400, declared) and a `resource` naming none (400, FR-024), before the
+    analysis, where Java unboxes the flag after it.
+  - The analysis: the main identifiers of the species' own entities (a small molecule's,
+    of no species, none of them), each once, analysed projected to human (48887), without
+    interactors, so human's pathways alone are kept. The summary is Java's: `type`
+    `SPECIES_COMPARISON`, `species` the path's species, `projection` and `interactors`
+    false, no `sampleName` or `fileName`, `text` false, `includeDisease` true, with Jackson
+    writing `species` after `sampleName` (measured with analysis-core's `AnalysisSummary`
+    and Jackson 2.13.4); the answer has no `warnings` (`UserData` leaves them null).
+  - The same species compared again gets its token back while its result is held
+    (results.ts's `comparisonKey`: Tokenizer's key, `SPECIES_COMPARISON48887-<species>`,
+    projected, no interactors), however the species is spelt (`0xBEFC` is 48892). Its
+    result is read back, as stored, by every token operation (21–33); what it holds is an
+    analysis's, so each answers as for one, the summary's `species` and the missing
+    `warnings` as above. The rows the identifiers operations declare for the results
+    folder (its bound, a restart, a result gone, two at once, one it cannot read) hold for
+    it too.
 - **The token reads (21–27)** (T034), as TokenController (analysis-service `9b147e1`) and
   AnalysisStoredResult (analysis-core `74e3ffe`) answer them, from the stored result
   (tools/analysis-node/token-endpoints.ts, result-summary.ts):

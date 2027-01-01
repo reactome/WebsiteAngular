@@ -30,7 +30,9 @@
  *   human, then the interactors setting; here the projection's target species
  *   (its database id, or none), not only whether there is one (T051a). The
  *   key is kept with the result, so it holds across a restart, where Java's
- *   map does not.
+ *   map does not. A species comparison is found again likewise, by the
+ *   species compared (comparisonKey), as `AnalysisHelper.compareSpecies`
+ *   finds its token.
  * - **Bounded in size, least recently used first.** Once a result is written
  *   and the folder holds more than its bound, the results least recently
  *   written or read are removed until it no longer does; the one just written
@@ -91,6 +93,19 @@ export function resultKey(text: string, projectTo: number | null, interactors: b
   const md5 = createHash('md5').update(text, 'utf8').digest('hex');
   return createHash('md5')
     .update(`${md5}\n${projectTo === null ? '' : String(projectTo)}\n${String(interactors)}`)
+    .digest('hex');
+}
+
+/**
+ * The key a species comparison is found again by (T038): Tokenizer's key for
+ * `AnalysisHelper.compareSpecies`, `TokenUtils.getFakedMD5`'s text
+ * (`SPECIES_COMPARISON` and the two species' database ids, as `Long`s write
+ * them), then the species compared from and no interactors. Never an input's
+ * key: resultKey's first line is an MD5's 32 hexadecimal digits.
+ */
+export function comparisonKey(from: number, to: bigint): string {
+  return createHash('md5')
+    .update(`SPECIES_COMPARISON${String(from)}-${String(to)}\n${String(from)}\nfalse`)
     .digest('hex');
 }
 

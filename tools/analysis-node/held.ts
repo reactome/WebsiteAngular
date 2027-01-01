@@ -1,11 +1,13 @@
 /**
  * A held result read back from the results folder (spec 040 T033b, T034):
  * the bytes a token names (results.ts), decoded (stored-result.ts). What
- * both the identifiers operations and the token reads do with a file the
- * service can no longer use, so that it is never a 500 that sticks (#1569's
- * and #1570's reviews): one the folder will not let it read, or not a
- * stored form of this format (T036a's bump to format 2 left every held result so), is
- * discarded, and the store stops holding it.
+ * the identifiers operations, the species comparison and the token reads do
+ * with a file the service can no longer use, so that it is never a 500 that
+ * sticks (#1569's and #1570's reviews): one the folder will not let it read,
+ * or not a stored form of this format (each bump of the format, T038's to 4
+ * the last, leaves every held result so), is discarded, and the store stops
+ * holding it. And `held`, how the operations that analyse (3-8, 20) find
+ * their result again, or keep a new one (T038 moved it here).
  */
 import type { Analyses } from './endpoint.ts';
 import { NotStored, decodeStored, encodeStored, type StoredResult } from './stored-result.ts';

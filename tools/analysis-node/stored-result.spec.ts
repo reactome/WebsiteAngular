@@ -26,6 +26,7 @@ const SUMMARY: StoredSummary = {
   projection: false,
   interactors: false,
   sampleName: null,
+  species: null,
   text: true,
   fileName: null,
   includeDisease: true,
@@ -325,11 +326,15 @@ describe('the bytes', () => {
 
   it('refuses what is not a stored result of this format', () => {
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    // Formats 1 (before T036's interactors) and 2 (before T037's values) are not read: their
-    // held results are discarded.
+    // Formats 1 (before T036's interactors), 2 (before T037's values) and 3 (before T038's
+    // species comparison) are not read: their held results are discarded.
     expect(() => decodeStored(bytes({ ...made(['P00001']), format: 1 }))).toThrow(NotStored);
     expect(() => decodeStored(bytes({ ...made(['P00001']), format: 2 }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 4 }))).toThrow();
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 3 }))).toThrow(NotStored);
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 5 }))).toThrow();
+    // Warnings are a list, or none (a species comparison's): nothing else.
+    expect(decodeStored(bytes({ ...made(['P00001']), warnings: null })).warnings).toBeNull();
+    expect(() => decodeStored(bytes({ ...made(['P00001']), warnings: 'x' }))).toThrow(NotStored);
     const { names: _names, ...noNames } = made(['P00001']);
     expect(() => decodeStored(bytes(noNames))).toThrow(NotStored);
     const { values: _values, ...noValues } = made(['P00001']);

@@ -229,6 +229,7 @@ async function analysed(
     projection,
     interactors,
     sampleName: sampleName(submission),
+    species: null,
     text: fileName === null,
     fileName,
     includeDisease,

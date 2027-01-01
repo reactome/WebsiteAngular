@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { dataFile, fixtureSource, type Model } from '../spec-support.ts';
 import { readData } from './data.ts';
 import {
+  comparedIdentifiers,
   findKey,
   isoformKeys,
   mapIdentifiers,
@@ -281,4 +282,41 @@ describe('the order on the exporter’s fixture, at the table’s boundaries', (
       expect(mapIdentifiers(fixture, identifiers, plain).map((e) => e.identifier)).toEqual(order);
     }
   );
+});
+
+describe('comparedIdentifiers, as SpeciesComparison.getSyntheticUserData', () => {
+  // Species rows: human and mouse with a pathway each; rat with entities and no pathway.
+  const compared = dataFile({
+    resources: [
+      ['UNIPROT', 1],
+      ['CHEBI', 1],
+    ],
+    species: [48887, 48892, 48895],
+    pathways: [1, 10],
+    pathwayModels: [{ species: 0 }, { species: 1 }],
+    entities: [
+      { species: 1, resource: 0, mainId: 'Q00005' },
+      { species: -1, resource: 1, mainId: '15377' },
+      { species: 0, resource: 0, mainId: 'P00001' },
+      { species: 1, resource: 0, mainId: 'Q00002' },
+      // The same identifier again (another modification): once, as a HashSet holds it.
+      { species: 1, resource: 0, mainId: 'Q00005' },
+      { species: 2, resource: 0, mainId: 'R00001' },
+    ],
+    keys: {},
+    interactorKeys: {},
+    interactors: [],
+  });
+
+  it('takes the main identifiers of the species’ own entities, each once', () => {
+    expect(comparedIdentifiers(compared, 48892n)).toEqual(['Q00005', 'Q00002']);
+    // Not the small molecule's, which has no species.
+    expect(comparedIdentifiers(compared, 48887n)).toEqual(['P00001']);
+  });
+
+  it('finds no species without a hierarchy, nor one the file does not hold', () => {
+    expect(comparedIdentifiers(compared, 48895n)).toBeUndefined();
+    for (const dbId of [1n, -48892n, 0n, 9007199254789879n, 9223372036854775807n])
+      expect([dbId, comparedIdentifiers(compared, dbId)]).toEqual([dbId, undefined]);
+  });
 });
