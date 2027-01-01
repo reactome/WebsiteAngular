@@ -167,6 +167,28 @@ describe('noTokenPath, a token the AnalysisService cannot be asked about', () =>
       vi.useRealTimers();
     }
   });
+
+  it('counts days in local time across a change of the clocks, as Joda does (spec 040 T033c)', async () => {
+    const { noTokenPath } = await import('./analysis-token.ts');
+    const zone = process.env['TZ'];
+    process.env['TZ'] = 'Europe/London';
+    vi.useFakeTimers();
+    try {
+      // The clocks go forward on 29 Mar 2026: 8 local days back is 8 days less an hour.
+      const after = new Date(2026, 2, 29, 12, 0, 0);
+      // The zone took: in UTC both rules agree, and the case would prove nothing.
+      expect(after.getTimezoneOffset()).toBe(-60);
+      expect(new Date(2026, 2, 21, 12, 0, 0).getTimezoneOffset()).toBe(0);
+      vi.setSystemTime(after);
+      // Java's Days.daysBetween counts 8 days: Not Found, where whole UTC days count 7.
+      expect(noTokenPath({ canonical: 'a/b', name: '20260321120000_1' })).toBe(404);
+      expect(noTokenPath({ canonical: 'a/b', name: '20260321120001_1' })).toBe(410);
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = zone;
+    }
+  });
 });
 
 describe('a figure service that cannot be reached', () => {

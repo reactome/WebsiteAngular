@@ -1893,6 +1893,25 @@ answering 501 first.
       Then on `v100`, by merge, `results.ts` imports them and its copies go. Seen failing:
       content-node's London case (410 before). Uses `Buffer` for the canonical spelling,
       so a Node module in java-compat's boundaries spec unless written without it.
+  - [x] **T033c-1** (#1578, in `v100` by #1579) The `main` half:
+        `tools/java-compat/analysis-token.ts` (`tokenNameAt`, `tokenFor`, `shouldBeAlive` and `two` byte for byte `results.ts`'s;
+        `tokenName` and `TokenName` content-node's), a Node module in the boundaries spec;
+        content-node's `analysis-token.ts` imports them and keeps its fetch and refusals.
+        Seen failing: the London case in `export-token.spec.ts` (410 before), its zone
+        checked first. #1578's review compared `shouldBeAlive` with Joda 2.10.14 on 3,576
+        cases in each of 8 zones (clock changes, half-hour offsets, Apia's 2011 jump,
+        invalid dates): no disagreement, where the old UTC rule disagreed in 73. The
+        module's doc says the rule reads the process's zone, as Java's reads the JVM's.
+        The replay's `recentToken` was left: `tools/analysis-gateway/replay/` is on `v100`
+        only.
+  - [ ] **T033c-2** **(v100)** `results.ts` imports `tokenNameAt`, `tokenFor` and
+        `shouldBeAlive` and drops its copies and `two` (a move, `scripts/check-move.mjs`);
+        its `tokenName`, which gives the name and throws `TokenRefused(400)`, wraps
+        java-compat's. The replay's `recentToken` is
+        `tokenFor(tokenNameAt(new Date(now - 86_400_000), 1))`, the same token. The
+        analysis-node image says its zone (`TZ`): the zone the Java AnalysisService that
+        minted the tokens ran in, so a token read after the switch is dated as Java dated
+        it (T029b's image; the deployment's settings if the zone is a deployment's).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2296,8 +2315,8 @@ decision with its date and reasons.
     (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
-    T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time; `results.ts`
-    takes it at the next sync after.
+    T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578);
+    `results.ts` takes it at the next sync after (T033c-2).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
