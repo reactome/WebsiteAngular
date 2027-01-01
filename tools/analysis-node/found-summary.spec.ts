@@ -15,9 +15,17 @@ import type { StoredCounter, StoredResult } from './stored-result.ts';
  * Seen failing, each from a kept copy of found-summary.ts: the map or the set
  * not pre-sized as Kryo's, the map pre-sized with a floor of 16, the analysis's
  * maps filled by put rather than computeIfAbsent, and an IdentifierMap hashed by
- * its resource alone.
+ * its resource alone. The last two cases use real resource names, two of which
+ * share a bucket (#1583's review): seen failing on FoundEntities' MapSet of
+ * resources, and the resources' counts, filled by get and put rather than
+ * computeIfAbsent, and on an auxiliary resource's reactions dropped with
+ * importableOnly.
  */
 interface Measured {
+  /** The main resources, by row: a name, and whether it is auxiliary. */
+  resources: [string, boolean][];
+  /** The resources the reactions were asked for, in the measured answer's order. */
+  queried: string[];
   identifiers: string[];
   samples: [number, string][];
   found: number[];
@@ -31,10 +39,18 @@ const MEASURED = (
     cases: Measured[];
   }
 ).cases;
-const MAIN = ['MAINA', 'MAINB', 'AUXC'];
+/** The synthetic resources, for the cases made here. */
+const SYNTHETIC: [string, boolean][] = [
+  ['MAINA', false],
+  ['MAINB', false],
+  ['AUXC', true],
+];
 
 /** A stored result of one pathway, R-HSA-1, with a p-value in every slot. */
-function stored(m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactions' | 'pairs'>) {
+function stored(
+  m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactions' | 'pairs'>,
+  main: [string, boolean][] = SYNTHETIC
+) {
   const counter = (slot: number): StoredCounter => [
     slot,
     10,
@@ -69,7 +85,7 @@ function stored(m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactio
     warnings: [],
     identifiers: m.identifiers,
     notFound: [],
-    resources: MAIN.map((name) => ({ name, aux: name.startsWith('AUX') })),
+    resources: main.map(([name, aux]) => ({ name, aux })),
     species: [{ dbId: 48887, taxId: '9606', name: 'Homo sapiens' }],
     samples: m.samples,
     keyResources: ['UNIPROT', 'ENSEMBL', 'GENENAME'],
@@ -82,7 +98,7 @@ function stored(m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactio
         species: 0,
         llp: true,
         inDisease: false,
-        counters: [0, 1, 2, 3, 4].map(counter),
+        counters: [0, 1, ...main.map((_, r) => 2 + r)].map(counter),
         found: m.found,
         reactions: m.pairs,
       },
@@ -109,18 +125,22 @@ const entities = (result: StoredResult, resource = 'TOTAL') =>
 
 describe('the found identifiers and reactions', () => {
   it("come in Java's order, read back by Kryo 5.3.0 as measured", () => {
-    expect(MEASURED).toHaveLength(3);
+    expect(MEASURED).toHaveLength(5);
     for (const m of MEASURED) {
-      const result = stored(m);
+      const result = stored(m, m.resources);
       expect(entities(result)?.text).toBe(m.entities);
       const reactions = [
         foundReactionsAnswer(result, query('TOTAL'), ['1']).text,
         foundReactionsAnswer(result, query('TOTAL', true), ['1']).text,
-        ...['AUXC', 'MAINA', 'MAINB'].map(
-          (r) => `${r}=${foundReactionsAnswer(result, query(r), ['1']).text}`
-        ),
+        ...m.queried.map((r) => `${r}=${foundReactionsAnswer(result, query(r), ['1']).text}`),
       ];
       expect(reactions.join(' ')).toBe(m.reactionsByQuery);
+      // A named resource's reactions are `getReactions(mainResource)`, which takes no
+      // importableOnly: an auxiliary one's are answered all the same (#1583's review).
+      for (const r of m.queried)
+        expect(foundReactionsAnswer(result, query(r, true), ['1']).text).toBe(
+          foundReactionsAnswer(result, query(r), ['1']).text
+        );
     }
   });
 

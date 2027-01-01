@@ -2251,7 +2251,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       Kryo settings on JDK 11, answered 3,300 random pathways (up to 80 entities and 100
       reactions, database ids past 2^32 among them) exactly as `found-summary.ts` does:
       the found identifiers with TOTAL, and the reactions with TOTAL, TOTAL importable only
-      and each resource. Three are kept as `fixtures/found-order-kryo.json`. Mutants against
+      and each resource. Three are kept as `fixtures/found-order-kryo.json` (five since
+      #1583's review). Mutants against
       that run (600 cases each): the map not pre-sized (110 differ), the sets not (28), the
       map with a floor of 16 (17), the analysis's map filled by put (304), an
       `IdentifierMap` hashed by its resource alone (262). Left open (B-L1, the owner's): two
@@ -2284,6 +2285,35 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       they reach past this diff: one `longHash` and the Kryo map capacity in
       `tools/java-compat` (moved on `main` first), `notFoundAnswer` through `kryoSet`, one
       `subList` paging helper for 25 and 30, and normalising 32's and 33's identifiers once.
+    - **#1583's review** (1 Jan 2027; no high or medium finding: the measuring program
+      mirrors analysis-core, `computeIfAbsent`'s insertion at its bucket's head confirmed on
+      JDK 11, and 1,000 more cases, with real resource names, the same as Java's). Each fix
+      seen failing first on its mutant, from a kept copy, restored and compared with `cmp`:
+      - The fixture's resource names never shared a bucket, so the order in which
+        `FoundEntities`' `MapSet` of resources and the resources' counts
+        (`resourceToIds`) are filled was untested: both filled by get and put rather than
+        `computeIfAbsent` passed every spec. Two cases measured as above with real names
+        (UNIPROT and EMBL, ENSEMBL and CHEBI, NCBI_NUCLEOTIDE and COMPOUND each share a
+        bucket of 16; EMBL and COMPOUND auxiliary) are added, and catch both (600 measured
+        cases: 380 and 10 differ from Java).
+      - 30's negative page read as 0 had no case: `page=-1&pageSize=2147483647` (Java's
+        null, no body) is added; the page unfloored wraps to a start within the list.
+      - A named resource's reactions take no `importableOnly` (`getReactions(mainResource)`):
+        a case that an auxiliary resource's are the same with it is added; dropping them
+        with `importableOnly` was not caught before.
+      - The order of `Allow`'s methods where two mappings match (`/reactions/pathways`,
+        here `GET,HEAD,POST,OPTIONS`) comes from Spring's `MappingRegistry`, a HashMap keyed
+        by `RequestMappingInfo`: not computed here, and listed under T045 to measure; no
+        register row for an unmeasured order.
+      - **Said plainly (B-L1, for 28–30, 32 and 33):** the stored `found` triples and
+        `reactions` pairs are in the Node core's order (by main identifier, then sample,
+        identifier and key resource; the reactions by resource, then reaction), not the
+        order Java's analysis met them. So where two keys or elements share a bucket in both
+        of Java's tables (an identifier's entities, a pathway's reactions), some real
+        answers of these operations will differ from Java's in order, and T045's
+        comparison will show it.
+      - FR-024's `resource` 400 now reaches operations 28–30, 32 and 33 too, where Java
+        answers 200; its row stays T023's.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
       interactors together, fix c's definition), and operation 31. The interactors-on
       corpus cases pass against the fixed Java and golden. Seen failing: the combined
@@ -2372,6 +2402,10 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       Java (FR-033). If Release100's data exists by then, the run is repeated on it, with
       the import inputs moved to version 100 and Release100's golden file (T009a), and an
       exporter refusal on it counts as "not at parity".
+  - **To measure** (#1583's review): the order of the methods `Allow` names where two
+    mappings match one path (`OPTIONS /token/{token}/reactions/pathways`: operation 32's
+    GET and 33's POST). The Node service says `GET,HEAD,POST,OPTIONS`, in its registry's
+    order; Spring's comes from its `MappingRegistry` HashMap of `RequestMappingInfo`.
 
 **Checkpoint**: the Node service answers all 39 operations, or the cutoff is recorded.
 

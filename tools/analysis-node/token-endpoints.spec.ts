@@ -404,6 +404,10 @@ describe('operations 28-30 (T035)', () => {
     // An end past the largest int (from 2, to 2 + 2147483646): Java's 500, the caller's 400.
     const wrapped = '?pageSize=2147483646&page=1073741824';
     expect((await get(`/token/${other}/found/entities/R-HSA-1${wrapped}`)).status).toBe(400);
+    // A negative page is 0 first (#1583's review): the start is then negative, Java's null.
+    expect(await get(`/token/${other}/found/entities/R-HSA-1?page=-1&pageSize=2147483647`)).toEqual(
+      { status: 200, body: '' }
+    );
     // The hidden, deprecated `/summary/{pathway}` answers as operation 30.
     expect(await get(`/token/${other}/summary/R-HSA-1?pageSize=1&page=2`)).toEqual(
       await get(`/token/${other}/found/entities/R-HSA-1?pageSize=1&page=2`)
