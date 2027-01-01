@@ -72,6 +72,7 @@ import { request as httpsRequest } from 'node:https';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
+import { tokenFor, tokenNameAt } from '../../java-compat/analysis-token.ts';
 import { repeated } from './cli.ts';
 import {
   bitsOf,
@@ -1039,18 +1040,13 @@ export const EXAMPLES = path.join(
 
 /**
  * `{recent-token}`: a token analysis-core could have made a day before the
- * run (its name `yyyyMMddHHmmss_1`, local time, Base64, URL-encoded), which no
- * service holds: Tokenizer.shouldBeAlive's "within 7 days" case, which a fixed
- * date would leave after a week.
+ * run (Tokenizer.getToken, as java-compat writes it: its name
+ * `yyyyMMddHHmmss_1`, local time, Base64, URL-encoded), which no service
+ * holds: Tokenizer.shouldBeAlive's "within 7 days" case, which a fixed date
+ * would leave after a week.
  */
-export function recentToken(now = Date.now()): string {
-  const day = new Date(now - 86_400_000);
-  const two = (n: number) => String(n).padStart(2, '0');
-  const name =
-    `${day.getFullYear()}${two(day.getMonth() + 1)}${two(day.getDate())}` +
-    `${two(day.getHours())}${two(day.getMinutes())}${two(day.getSeconds())}`;
-  return encodeURIComponent(Buffer.from(`${name}_1`).toString('base64'));
-}
+export const recentToken = (now = Date.now()): string =>
+  tokenFor(tokenNameAt(new Date(now - 86_400_000), 1));
 
 /** What one run needs to send a case. */
 /**

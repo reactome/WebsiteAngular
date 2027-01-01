@@ -1880,7 +1880,7 @@ answering 501 first.
     once; the spec of that rule raced the removal and failed a pre-push run under load.
     `makeRoom` now never removes the last result held. Seen failing: the spec
     waiting on `settled()` before it reads.
-- [ ] T033c [US3] **(main)** One token reader for both services, in `tools/java-compat`
+- [x] T033c [US3] **(main)** (#1578, #1580) One token reader for both services, in `tools/java-compat`
       (the periodic review of 31 Dec 2026, c, #1570; T033a's "owed"): content-node's
       `analysis-token.ts` and analysis-node's `results.ts` each read a token
       (`tokenName`, `shouldBeAlive`), and their 7-day rules disagree across a change of the
@@ -1905,7 +1905,7 @@ answering 501 first.
         module's doc says the rule reads the process's zone, as Java's reads the JVM's.
         The replay's `recentToken` was left: `tools/analysis-gateway/replay/` is on `v100`
         only.
-  - [ ] **T033c-2** **(v100)** `results.ts` imports `tokenNameAt`, `tokenFor` and
+  - [x] **T033c-2** **(v100)** (#1580) `results.ts` imports `tokenNameAt`, `tokenFor` and
         `shouldBeAlive` and drops its copies of them and `two` (a move of those four,
         `scripts/check-move.mjs`), and the imports only they used (`javaUrlDecode`,
         `javaBase64Decode`); its `tokenName`, which gives the name and throws
@@ -1918,6 +1918,20 @@ answering 501 first.
         it (T029b's image; the deployment's settings if the zone is a deployment's).
         java-compat's `analysis-token.ts` doc then says "the Node images" where it says
         "the images" (the Java AnalysisService's sets `TZ=UTC`).
+        Done: `scripts/check-move.mjs origin/v100`, with `../analysis-node/` added to its
+        directories for the run (it reads only content-node and java-compat), moved 4
+        declarations, its only reports the 2 rebounds of the `tokenName` wrapper. One
+        `shouldBeAlive` case java-compat's spec lacks (a second short of 7 days) stays in
+        `results.spec.ts`, so java-compat's spec reads the same on `main`. The replay may
+        import java-compat: the release check mounts the whole tree, and it already
+        imports `scripts/` and `projects/contract`. `deploy/analysis-node/Dockerfile` sets
+        `TZ=UTC`, as `deploy/analysis/Dockerfile` does (`node:24` has the zone data; UTC
+        is also Node's default), and `compose.spec.ts` holds the two images' zones equal
+        and compose setting none. java-compat's doc says what is true on both branches
+        ("analysis-node's, where there is one"). Seen failing: the wrapper's 400 turned
+        404, or the name turned the canonical spelling (results.spec); java-compat's
+        `tokenNameAt` broken (results.spec, through the switched import); `TZ` removed or
+        another zone (compose.spec); `recentToken`'s counter 2 (replay.spec).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s

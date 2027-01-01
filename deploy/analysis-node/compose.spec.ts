@@ -205,6 +205,16 @@ describe('the Node AnalysisService and its gateway in compose', () => {
     ).toBe('1000000');
   });
 
+  it('dates and reads tokens in the zone the Java AnalysisService did (T033c)', () => {
+    // The last stage's TZ, in an ENV of its own or a line of a longer one.
+    const zone = (file: string) =>
+      /^(?:ENV +| +)TZ=([^\s\\]+)/m.exec(file.split(/^FROM /m).at(-1) ?? '')?.[1];
+    expect(zone(dockerfile('analysis'))).toBe('UTC');
+    expect(zone(NODE_IMAGE)).toBe(zone(dockerfile('analysis')));
+    // Nor does compose set another in its place.
+    expect(node.environment?.['TZ']).toBeUndefined();
+  });
+
   it('is given the release only when one is set', () => {
     expect(node.environment?.['ANALYSIS_RELEASE']).toBe('');
     expect(config({ ANALYSIS_RELEASE: '100' }).services[NODE]?.environment).toMatchObject({

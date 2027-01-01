@@ -18,7 +18,9 @@
  * JVM's default zone: a service reading tokens runs in the zone the Java
  * AnalysisService that minted them ran in, or a name is read an hour or more
  * off, and near the 7-day edge a token answers 410 where Java answered 404 or
- * the other way round. The images set no TZ, so they run in UTC.
+ * the other way round. The Node images run in UTC, as the Java
+ * AnalysisService's image sets it (TZ=UTC): content-node's sets no TZ, UTC by
+ * default, and analysis-node's, where there is one, sets TZ=UTC.
  *
  * A Node module (the boundaries spec's NODE): the spellings use Buffer.
  */
