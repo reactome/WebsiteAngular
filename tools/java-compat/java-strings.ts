@@ -271,7 +271,7 @@ export const JAVA_WHITESPACE_RANGES: [number, number][] = [
 
 /**
  * Character.isWhitespace(char) for one UTF-16 code unit, by the ranges
- * content-node's JAVA_WHITESPACE is built from.
+ * java-numbers.ts's JAVA_WHITESPACE (javaTrimAll) is built from.
  */
 export function isJavaWhitespace(code: number): boolean {
   return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
