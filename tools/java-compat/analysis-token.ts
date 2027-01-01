@@ -14,6 +14,12 @@
  *   wall-clock time, truncated, so across a change of the clocks a day is the
  *   day the clock shows, not 24 hours.
  *
+ * Local time is the process's zone (TZ, else the system's), as Java's is the
+ * JVM's default zone: a service reading tokens runs in the zone the Java
+ * AnalysisService that minted them ran in, or a name is read an hour or more
+ * off, and near the 7-day edge a token answers 410 where Java answered 404 or
+ * the other way round. The images set no TZ, so they run in UTC.
+ *
  * A Node module (the boundaries spec's NODE): the spellings use Buffer.
  */
 import { javaUrlDecode } from './java-decoding.ts';
