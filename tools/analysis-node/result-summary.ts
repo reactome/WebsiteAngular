@@ -610,18 +610,24 @@ export function resourcesAnswer(result: StoredResult) {
 }
 
 /**
- * `getNotFoundIdentifiers` (operation 25), out of the stored HashSet of
+ * `getNotFoundIdentifiers` (operation 25), out of the HashSet of
  * AnalysisIdentifier (hashed by its id's String.hashCode; two in one bucket
- * in the parser's order, where Java's are in the analysis's), then
+ * in the parser's order, where Java's are in the analysis's) as Java has it:
+ * read back from the result's file by Kryo 5.3.0, whose
+ * `CollectionSerializer.create` makes `new HashSet(Math.max((int) (size /
+ * 0.75f) + 1, 16))` and adds the elements in the saved set's order, so a
+ * set of 12, 24, 48 … (3·2^k) is in a table twice the saved one's. Then
  * `AnalysisHelper.filter`: when both are given, a negative `pageSize` or
  * `page` read as 0, and `pageSize` from `pageSize * (page - 1)`, nothing
  * where that is not within the list. Each identifier's values are T037's:
  * `exp` is empty.
  */
 export function notFoundAnswer(result: StoredResult, pageSize: number | null, page: number | null) {
-  const set = new JavaHashMap<string, true>();
-  for (const row of result.notFound) set.set(result.identifiers[row] ?? '', true);
-  let ids = [...set.keys()];
+  const saved = new JavaHashMap<string, true>();
+  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', true);
+  const read = new JavaHashMap<string, true>({ capacity: JavaHashMap.capacityFor(saved.size) });
+  for (const id of saved.keys()) read.set(id, true);
+  let ids = [...read.keys()];
   if (pageSize !== null && page !== null) {
     const [size, number] = [Math.max(pageSize, 0), Math.max(page, 0)];
     const from = Math.imul(size, number - 1);

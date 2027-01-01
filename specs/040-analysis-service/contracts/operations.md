@@ -193,8 +193,8 @@ as the fixed Java, except for the declared differences. "Task" names the
     `filterPathways(resource, importableOnly)`, sorted, the species' by its database id, as
     `PathwayBase`. 23: the body's identifiers (`getInputIdentifiers`), filtered twice as
     Java filters them, in the stored order. 24: the resource summary as stored, each
-    `filtered` its `pathways`. 25: the identifiers not found out of a Java HashSet, paged
-    as `AnalysisHelper.filter`. 26: the page, counted from 1, the pathway is on in the
+    `filtered` its `pathways`. 25: the identifiers not found out of a Java HashSet as Kryo
+    5.3.0 rebuilds it (pre-sized for its number), paged as `AnalysisHelper.filter`. 26: the page, counted from 1, the pathway is on in the
     order asked for (`i / pageSize + 1`, Java's int division), -1 where it is not kept.
     27: every stored pathway binned by size, out of a Java HashMap of Integer keys.
   - A page before the first pathway (21, 25) and a `pageSize` of 0 for a pathway found

@@ -152,6 +152,11 @@ describe('operation 21', () => {
       false,
       ['R-HSA-3', 'R-HSA-1'],
     ]);
+    // Operation 27 reads the result's own too (#1581's review): R-HSA-2, in disease, left out.
+    expect(await json(`/token/${other}/pathways/binned`)).toEqual([{ key: 0, value: 2 }]);
+    expect(await json(`/token/${other}/pathways/binned?includeDisease=true`)).toEqual([
+      { key: 0, value: 3 },
+    ]);
     // No default: blank is null, so the result's own (true), where operations 3-8's is 400.
     const blank = (await json(`/token/${token}?includeDisease=%20`)) as {
       summary: { includeDisease: boolean };
@@ -169,6 +174,11 @@ describe('operation 21', () => {
       pathways: unknown;
     };
     expect(stIds(first.pathways)).toEqual(['R-HSA-1', 'R-HSA-2', 'R-HSA-3']);
+    // `order` (#1581's review): DESC reverses the comparator.
+    const last = (await json(`/token/${token}?pageSize=3&page=1&sortBy=NAME&order=DESC`)) as {
+      pathways: unknown;
+    };
+    expect(stIds(last.pathways)).toEqual(['R-MMU-10', 'R-HSA-3', 'R-HSA-2']);
   });
 
   it("is the caller's 400 for a page before the first, a flag's null and a resource naming none", async () => {
@@ -289,6 +299,9 @@ describe('operation 26', () => {
     expect(await page('R-HSA-9?pageSize=0')).toBe(-1);
     // A path variable decoded as Spring decodes one: a byte that is no UTF-8 is U+FFFD.
     expect(await page('%FF')).toBe(-1);
+    // No suffix pattern: Spring Boot 2.7.6's PathPatternParser, `useSuffixPattern` false,
+    // and analysis-service sets neither, so `{pathway}` is `R-HSA-1.x`, no pathway.
+    expect(await page('R-HSA-1.x')).toBe(-1);
   });
 
   it("is the caller's 400 for a pageSize of 0 where the pathway is found", async () => {

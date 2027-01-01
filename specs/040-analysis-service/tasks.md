@@ -2095,12 +2095,43 @@ answering 501 first.
       `parameterValues`. Left, **owed** (already in T033b-2b's list): the path decoder,
       now `spring.ts`'s `pathDecoded`, is content-node's `javaPathDecode` again and
       belongs in `tools/java-compat`, moved on `main` first.
+    - **#1581's review** (1 Jan 2027), each fix's case seen failing first (on the
+      reviewed head `258033ca`, or on a mutant from a kept copy, restored, `cmp`):
+      - Operation 25's order was wrong at 12, 24, 48 … (3·2^k) identifiers not found:
+        Java answers the set Kryo read back, and Kryo 5.3.0 (the jar in the deployed
+        AnalysisService war; `kryo.version` 5.3.0 in reactome-parent 1.0.5-SNAPSHOT)
+        rebuilds a HashSet in `CollectionSerializer.create` as `new
+HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
+        the saved set's order. `notFoundAnswer` now rebuilds so (`JavaHashMap.capacityFor`,
+        `tableSizeFor`). The twelve-id case's order was measured: that HashSet written and
+        read back by Kryo 5.3.0 as `ResultDataUtils` does, on JDK 11. Seen failing on
+        `258033ca`; mutants: no rebuild, a rebuild at 16.
+      - Operation 27 reading the result's own `includeDisease`, and operation 21's
+        `order`, had no case (`?? true` and `order: null` survived): cases added, each
+        mutant caught.
+      - FR-024's `resource` 400: this PR extends it to operations 21–23, 26 and 27; its
+        row stays T023's, as before.
+      - Spring's suffix pattern on `{pathway}` and `{token}`: off. The war ships Spring
+        Boot 2.7.6 (spring-webmvc 5.3.24), whose `WebMvcProperties.Pathmatch` defaults to
+        `PATH_PATTERN_PARSER` with `useSuffixPattern` false (its bytecode), and
+        analysis-service `9b147e1` sets no path matching (`WebConfig`,
+        `application.properties`). So `/page/R-HSA-1.x` names `R-HSA-1.x` (-1), as here; a
+        case added, and a mutant stripping the suffix caught.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
+  - **Owed** (#1581's review): every answer written from a HashMap, HashSet or MapSet
+    that Java reads back from Kryo takes Kryo 5.3.0's pre-sized rebuild order, not the
+    saved map's: `CollectionSerializer.create` makes `new HashSet(Math.max((int) (size /
+0.75f) + 1, 16))`, and `MapSerializer.create` `new HashMap(size < 3 ? size + 1 :
+(int) (size / 0.75f + 1f))` (no floor of 16; both from their bytecode), each filled
+    in the saved order (T034's `notFoundAnswer`). `getFoundReactions`' HashSet is made
+    fresh per request, so it is the plain HashSet order.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
       interactors together, fix c's definition), and operation 31. The interactors-on
       corpus cases pass against the fixed Java and golden. Seen failing: the combined
       p-value with entity-only k (bug c reintroduced).
+  - **Owed** (#1581's review): the interactors' maps and sets read back from Kryo
+    are in Kryo's pre-sized rebuild order, as T035's note says.
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
       identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results

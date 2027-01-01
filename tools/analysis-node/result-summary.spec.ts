@@ -495,6 +495,48 @@ describe('the token reads (T034)', () => {
     expect(found(1, 2)).toEqual([{ id: 'b', exp: [] }]);
   });
 
+  it("lists them in Kryo's rebuilt HashSet's order, pre-sized for their number (#1581's review)", () => {
+    // Java answers the set Kryo 5.3.0 read back from the result's file:
+    // CollectionSerializer.create makes `new HashSet(Math.max((int) (size / 0.75f) + 1, 16))`
+    // and adds the elements in the saved set's order. Twelve ids fit the saved set's 16
+    // buckets but make the rebuilt one 32. Measured: this HashSet, written and read back
+    // by Kryo 5.3.0 (the jar the AnalysisService ships) as ResultDataUtils does, on JDK 11.
+    const ids = [
+      'P00001',
+      'P00002',
+      'P00003',
+      'P00004',
+      'Q9Y6K9',
+      'ABC',
+      'TP53',
+      'BRCA1',
+      'EGFR',
+      'KRAS',
+      'MYC',
+      'XYZ123',
+    ];
+    const listed = (n: number) =>
+      (
+        JSON.parse(
+          notFoundAnswer(
+            stored([], {
+              identifiers: ids.slice(0, n),
+              notFound: ids.slice(0, n).map((_, i) => i),
+            }),
+            null,
+            null
+          ).text
+        ) as { id: string }[]
+      ).map((x) => x.id);
+    expect(listed(12)).toEqual(
+      'ABC,XYZ123,BRCA1,EGFR,Q9Y6K9,MYC,P00004,KRAS,P00002,P00003,TP53,P00001'.split(',')
+    );
+    // Eleven: 16 buckets either way, the saved set's order.
+    expect(listed(11)).toEqual(
+      'ABC,Q9Y6K9,MYC,P00004,KRAS,BRCA1,P00002,P00003,TP53,EGFR,P00001'.split(',')
+    );
+  });
+
   it('refuses a page of identifiers not found whose end wraps before its start', () => {
     const five = ['a', 'b', 'c', 'd', 'e', 'f'];
     const result = stored([], { identifiers: five, notFound: [0, 1, 2, 3, 4, 5] });
