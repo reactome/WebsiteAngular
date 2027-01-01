@@ -31,7 +31,8 @@
   periodic review of that day (#1551); T030b on 30 Dec 2026, by #1555's review; T033a
   and T033b (T033b-1, T033b-2) on 31 Dec 2026, when T033 was split; T033c and T033d on
   31 Dec 2026, by the periodic review of that day (c); T033b-2a and T033b-2b on 31 Dec
-  2026, when T033b-2 was split.
+  2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
+  (#1579).
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1905,13 +1906,18 @@ answering 501 first.
         The replay's `recentToken` was left: `tools/analysis-gateway/replay/` is on `v100`
         only.
   - [ ] **T033c-2** **(v100)** `results.ts` imports `tokenNameAt`, `tokenFor` and
-        `shouldBeAlive` and drops its copies and `two` (a move, `scripts/check-move.mjs`);
-        its `tokenName`, which gives the name and throws `TokenRefused(400)`, wraps
-        java-compat's. The replay's `recentToken` is
+        `shouldBeAlive` and drops its copies of them and `two` (a move of those four,
+        `scripts/check-move.mjs`), and the imports only they used (`javaUrlDecode`,
+        `javaBase64Decode`); its `tokenName`, which gives the name and throws
+        `TokenRefused(400)`, becomes a wrapper round java-compat's (a change, not a
+        move). `results.spec.ts` imports the three from java-compat, and its
+        `shouldBeAlive` cases that java-compat's spec already has go. The replay's `recentToken` is
         `tokenFor(tokenNameAt(new Date(now - 86_400_000), 1))`, the same token. The
         analysis-node image says its zone (`TZ`): the zone the Java AnalysisService that
         minted the tokens ran in, so a token read after the switch is dated as Java dated
         it (T029b's image; the deployment's settings if the zone is a deployment's).
+        java-compat's `analysis-token.ts` doc then says "the Node images" where it says
+        "the images" (the Java AnalysisService's sets `TZ=UTC`).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2315,8 +2321,8 @@ decision with its date and reasons.
     (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
-    T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578);
-    `results.ts` takes it at the next sync after (T033c-2).
+    T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578, in
+    `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
