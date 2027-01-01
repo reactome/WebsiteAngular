@@ -33,7 +33,8 @@
   31 Dec 2026, by the periodic review of that day (c); T033b-2a and T033b-2b on 31 Dec
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
   (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
-  T033f on 1 Jan 2027, by the periodic review of that day (b).
+  T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
+  review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1778,11 +1779,11 @@ answering 501 first.
       `getSpecies` rule are copies of content-node's (`spring.ts`'s `javaPathDecode` and
       `rawSegment`, `server.ts`'s guard, `pathways-events-endpoints.ts`'s `javaCapitalize`
       and `hierarchySpecies`), and belong in `tools/java-compat`, moved on `main` first as
-      T033d's were. Two divergences to settle in that move: content-node's `rawSegment`
-      reads the segment by its index in the whole target, so an absolute-form request
-      (`GET http://host/ContentService/…`) reads the wrong segment (T033f: it is answered
-      404 before any segment is read), which #1577's review found here (analysis-node's
-      `rawPath` now takes the scheme and host off first); and content-node's `objects.ts`
+      T033d's were. Two divergences to settle in that move: an absolute-form request to
+      content-node (`GET http://host/ContentService/…`) is answered Spring's 404 by the
+      `//` guard before any segment is read (T033f), where #1577's review found that
+      analysis-node read the wrong segment (its `rawPath` now takes the scheme and host
+      off first); and content-node's `objects.ts`
       `speciesFilter` capitalises with `toUpperCase` alone, where `javaCapitalize` and
       `species-list.ts` title-case (the digraphs). `fromUpload` and the query-and-fields reader repeat the mapping family's, a helper in `body.ts` for both;
       `UPLOAD_FIELDS` lists by hand what `parameters()` reads.
@@ -1942,9 +1943,10 @@ answering 501 first.
         `recentToken`'s counter 2 (replay.spec). #1580's review: 200k inputs through the
         old and new `tokenName`, no difference; `recentToken` the same over 100k dates in
         4 zones; no name reaches the filesystem.
-- [ ] T033e **(main)** `scripts/check-move.mjs` reads only content-node and
-      java-compat (`SHARED_DIRS`), so a move between analysis-node and java-compat
-      (T033c-2, #1580) was checked with a copy patched to read `../analysis-node/` too.
+- [ ] T033e **(v100, or main after the merge)** `scripts/check-move.mjs` reads only
+      content-node and java-compat (`SHARED_DIRS`), so a move between analysis-node and
+      java-compat (T033c-2, #1580) was checked with a copy patched to read
+      `../analysis-node/` too.
       The directories it reads should be an argument, not patched for each such move.
       Owed, not started. `v100`'s `check-move.mjs` is ahead of `main`'s (the file-path
       rule of the periodic review of 31 Dec 2026, b, and #1564's reviews), so this is done
@@ -1972,8 +1974,13 @@ answering 501 first.
       `/ContentService/openapi.json` 200, and the same target in absolute form,
       `http://x/ContentService/openapi.json`, 404. The `//` check in its Tomcat guard
       reads the whole target, scheme and host included, before any segment is read.
-      T033b-2b's record says content-node "reads the wrong segment", but it never gets
+      T033b-2b's record first said content-node "reads the wrong segment"; it never gets
       that far. The shared raw path takes the scheme and host off, as `rawPath` does.
+      **Low priority:** only a client connecting to content-node itself can send one.
+      nginx's `proxy_pass` with no URI (every route in `routes-core.conf`) forwards the
+      request's path in origin form: measured with the nginx image, an absolute-form
+      `GET http://x/ContentService/openapi.json` reached the upstream with the target
+      `/ContentService/openapi.json`.
     - **The species filter's capital.** content-node's `objects.ts` `speciesFilter`
       upper-cases the first UTF-16 unit. `javaCapitalize` and `capitalised` title-case the
       first code point (the digraphs), and leave a letter whose upper case is two letters
@@ -1981,6 +1988,25 @@ answering 501 first.
   - On `main` first, as T033d's move was (`scripts/check-move.mjs` for the moves). Then,
     after the sync, analysis-node's copies go on `v100`. Seen failing: the absolute-form
     case on content-node (404 before).
+- [ ] T033g **(main)** content-node's remaining copies of java-compat's text helpers (the
+      periodic review of 31 Dec 2026, b, B-L2, which owed them to a `main` pull request
+      that no task held; #1582's review). Each copy is given up for java-compat's:
+  - `tools/content-node/custom-interactors-parse.ts`: `javaTrim`, `javaSplit`,
+    `javaWhitespace` (by `isJavaWhitespace`: the copy is a regex of Unicode classes, which
+    agrees on all 65,536 code units today but would drift with Node's Unicode version) and
+    `SPACE` (by `JAVA_SPACE`, which is on `v100` only: that one waits for the `v100`
+    merge);
+  - `tools/content-node/psicquic-answer.ts` and `jsoup-text.ts`: `javaTrim`, and
+    psicquic-answer's comment that a leaf may not import it (since T025 java-compat is open
+    to every module);
+  - `tools/content-node/reaction-layout/text.ts`: `javaTrim`, whose text differs
+    (`substring` for `slice`), so an edit, reviewed as one;
+  - `tools/content-node/snapshot-schema.ts`: `javaJson`, and its comment ("so this script
+    needs no graph" no longer holds: `java-json.ts` imports nothing).
+  - `scripts/check-move.mjs` reports each as a move but reaction-layout's. The specs that
+    cover the files pass unchanged (`custom-interactors-parse.spec.ts`, `psicquic*.spec.ts`,
+    `jsoup-text.spec.ts`, `reaction-layout/*.spec.ts`; `snapshot-schema.ts` has only
+    `tools/load.spec.ts`).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2523,6 +2549,9 @@ decided.
 - **T053:** whether the replay's `springBoolean` should be java-compat's, and whether
   `scripts/check-move.mjs` runs in CI on pull requests labelled as moves (the periodic
   review of 31 Dec 2026, b).
+- **The specs' wall-clock budgets** (not this spec's alone): the timing recommendation of
+  the periodic review of 31 Dec 2026 (b), its topic E, for the budgets a loaded host
+  overran at pre-push.
 
 ## Dependencies
 
@@ -2561,8 +2590,8 @@ decided.
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
     T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578, in
     `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2, #1580). T033d's
-    second half and T033f on `main` any time, one open at a time; T033e on `v100`, or
-    after the `v100` merge (its note).
+    second half, T033f and T033g on `main` any time, one open at a time (T033g's `SPACE`
+    after the `v100` merge); T033e on `v100`, or after the `v100` merge (its note).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;

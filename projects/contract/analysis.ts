@@ -368,8 +368,6 @@ export interface AnalysisStoredStatistics {
 
 /**
  * Java's error answer: its status, the status's name, and what went wrong.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisError {
   code: number;
@@ -380,8 +378,6 @@ export interface AnalysisError {
 /**
  * Spring's own error answer, where Java's handlers never see the request (a
  * body it requires left out).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisSpringError {
   timestamp: string;
