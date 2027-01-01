@@ -12,7 +12,7 @@ The corpus `custom-interactors-parse.spec.ts` checks the upload parsers against 
 
 ## How Java's results were obtained
 
-**None was recorded from a running service for this corpus.** Each `.java.json` was written on 29 Nov 2026 by `../UploadProbe.java`, run on JDK 11 against the deployed ContentService's own libraries (content-service `7b9eceb`'s `WEB-INF/lib`: interactor-core 1.1.5, psimitab 1.8.6, micluster 1.7.14, miscore 1.3.14, SuperCSV 2.4.0, concurrent-trees 2.6.1, Jackson 2.13). The probe does what `CustomInteractorManager.getUserDataContainer` does, short of storing: the token, `ParserUtils.getUserDataContainer` on the content, the answer written by a Jackson mapper set to `NON_EMPTY` as the service's is, or the exception caught; then the stored tree read by reflection.
+**None was recorded from a running service for this corpus.** Each `.java.json` was written on 29 Nov 2026 (`tuple-trailing-comma` on 1 Jan 2027) by `../UploadProbe.java`, run on JDK 11 against the deployed ContentService's own libraries (content-service `7b9eceb`'s `WEB-INF/lib`: interactor-core 1.1.5, psimitab 1.8.6, micluster 1.7.14, miscore 1.3.14, SuperCSV 2.4.0, concurrent-trees 2.6.1, Jackson 2.13). The probe does what `CustomInteractorManager.getUserDataContainer` does, short of storing: the token, `ParserUtils.getUserDataContainer` on the content, the answer written by a Jackson mapper set to `NON_EMPTY` as the service's is, or the exception caught; then the stored tree read by reflection.
 
 The probe was first checked against T002's recordings (`../interactors-java/upload-*.json`, from the deployed service on 28 Nov 2026): for the tuple, extended and PSI-MITAB uploads, and the form upload with its file name, its answers are the recorded ones byte for byte. The spec checks those recordings directly too.
 
@@ -37,6 +37,7 @@ To make the results again: compile `UploadProbe.java` against the service's `WEB
 | `tuple-column-mismatch`             | The column count refused                                                                                                      |
 | `tuple-empty-header`                | A header of no columns: every line refused against 0                                                                          |
 | `tuple-one-column-header`           | A header of one column (spaces do not separate it) and a line of one: Java's array index failure                              |
+| `tuple-trailing-comma`              | Lines ending in a comma: Java's split drops the empty last value, so two columns, the tuple format, not the extended one      |
 | `tuple-leading-blank`               | A blank first line: psimitab, tried first, fails on it uncaught                                                               |
 | `extended`                          | The extended format, a pair below 0.45 left out with the warning (T002's file)                                                |
 | `extended-duplicates`               | Duplicates: the higher score kept, new evidence added, a repeat warned of                                                     |

@@ -125,6 +125,13 @@ const MEASURED = [
   ['<table> <tr><td>a</td></tr> </table>b', 'a b'],
   ['<table>\n<tr>\n<td>a</td>\n</tr>\n</table>b', 'a b'],
   ['<table> x <tr><td>a</td></tr></table>', 'x a'],
+  // Measured on 1 Jan 2027, on the same jar: the trim is Java's, up to U+0020.
+  // A space above it stays (JavaScript's trim would drop it), a control
+  // character below it goes (JavaScript's would keep it). A trailing &nbsp; is
+  // no such case: Jsoup makes it a space, so it goes either way.
+  ['&emsp;a&thinsp;', '\u2003a\u2009'],
+  ['&#1;a&#1;', 'a'],
+  ['<p>a&nbsp;</p>', 'a'],
 ];
 
 describe('jsoupText', () => {
