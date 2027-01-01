@@ -160,3 +160,12 @@ export function doubleWithDefault(values: string[], fallback: number): number | 
   const joined = javaTrimAll(values.join(','));
   return joined === '' ? null : javaParseDouble(joined);
 }
+
+/** `getServerName`: the protocol, made https by a `supports-ssl: true` header, and the host. */
+export function serverName(request: Request): string | null {
+  const host = request.hostname;
+  if (!host) return null;
+  const ssl = (request.get?.('supports-ssl') ?? '').toLowerCase() === 'true';
+  const protocol = request.protocol ?? 'http';
+  return `${ssl && !protocol.endsWith('s') ? `${protocol}s` : protocol}://${host}`;
+}

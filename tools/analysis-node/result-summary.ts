@@ -35,7 +35,10 @@
  *   upper-cased text for each pathway's statistics (`PathwaySummary`).
  *
  * Every Double is written as JDK 11's `Double.toString` writes it, members in
- * Jackson's order, nulls left out (answers.ts, nonNullJson).
+ * Jackson's order, nulls left out (answers.ts, nonNullJson): a species
+ * comparison's summary with its `species` after `sampleName` (none), and
+ * its `warnings` (none) left out, as Jackson 2.13.4 writes analysis-core's
+ * `AnalysisSummary` and `AnalysisResult` (measured, T038).
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { javaJson } from '../java-compat/java-json.ts';
@@ -442,6 +445,7 @@ export function resultAnswer(token: string, result: StoredResult, query: ResultQ
         ['interactors', summary.interactors],
         ['type', summary.type],
         ['sampleName', summary.sampleName],
+        ['species', summary.species],
         ['text', summary.text],
         ['includeDisease', summary.includeDisease],
         ['fileName', summary.fileName],
@@ -486,7 +490,7 @@ export function resultAnswer(token: string, result: StoredResult, query: ResultQ
         })
       ),
     ],
-    ['warnings', [...result.warnings]],
+    ['warnings', result.warnings && [...result.warnings]],
   ]);
 }
 

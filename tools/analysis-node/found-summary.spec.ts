@@ -95,13 +95,14 @@ function stored(
     0.01,
   ];
   const result: StoredResult = {
-    format: 3,
+    format: 4,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
       projection: false,
       interactors: false,
       sampleName: null,
+      species: null,
       text: true,
       fileName: null,
       includeDisease: true,

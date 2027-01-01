@@ -105,13 +105,14 @@ function pathway(
 
 function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): StoredResult {
   return {
-    format: 3,
+    format: 4,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
       projection: true,
       interactors: false,
       sampleName: '',
+      species: null,
       text: true,
       fileName: null,
       includeDisease: true,

@@ -197,10 +197,48 @@ export function isoformKeys(
   return found;
 }
 
+/** `SpeciesNodeFactory.HUMAN_DB_ID`: human's database id, the projections' target. */
+export const HUMAN = 48887;
+
 /** The species' row whose database id is `dbId` (48887 for human), or undefined. */
 export function speciesRow(data: AnalysisData, dbId: number): number | undefined {
   const at = data.sections['species.dbId'].indexOf(dbId);
   return at < 0 ? undefined : at;
+}
+
+/**
+ * The species a comparison may be with (spec 040 T038): the row of the
+ * species whose database id is `dbId` when it has a hierarchy (a pathway of
+ * its own), as `SpeciesComparison.getSyntheticUserData` requires; undefined
+ * otherwise, Java's SpeciesNotFoundException.
+ */
+export function comparedSpecies(data: AnalysisData, dbId: number): number | undefined {
+  const row = speciesRow(data, dbId);
+  return row !== undefined && data.sections['pathways.species'].includes(row) ? row : undefined;
+}
+
+/**
+ * `SpeciesComparison.getSyntheticUserData` (spec 040 T038): the main
+ * identifiers of the entities of species `row`, each once, in the order
+ * `EnrichmentAnalysis.analyse` walks them: a `HashSet<AnalysisIdentifier>`
+ * (equal and hashed by the id's String.hashCode, default capacity) filled
+ * in the entities' order, here the data file's, where Java's is
+ * `getAllNodes()`'s (B-L1: only two ids in one bucket show it). So the
+ * identifiers not found, and every tie the analysis breaks by what it met
+ * first, come as Java's (#1589's review). A small molecule's entity, of no
+ * species, is none of its.
+ */
+export function comparedIdentifiers(data: AnalysisData, row: number): string[] {
+  const s = data.sections;
+  const seen = new Set<number>();
+  const ids = new JavaHashMap<string, true>();
+  s['entities.species'].forEach((own, entity) => {
+    const id = s['entities.mainId'][entity] ?? 0;
+    if (own !== row || seen.has(id)) return;
+    seen.add(id);
+    ids.set(data.string(id), true);
+  });
+  return [...ids.keys()];
 }
 
 /** `EntityNode.getProjection`: the entity in `species`, or undefined where it has none there. */

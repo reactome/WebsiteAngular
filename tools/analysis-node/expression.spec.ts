@@ -48,6 +48,7 @@ function made(identifiers: string[], interactors = false): StoredResult {
       projection: false,
       interactors,
       sampleName: 'id',
+      species: null,
       text: true,
       fileName: null,
       includeDisease: true,
@@ -171,13 +172,14 @@ function handMade(
     0.5,
   ];
   return {
-    format: 3,
+    format: 4,
     release: 99,
     summary: {
       type: 'EXPRESSION',
       projection: false,
       interactors: false,
       sampleName: 'id',
+      species: null,
       text: true,
       fileName: null,
       includeDisease: true,
