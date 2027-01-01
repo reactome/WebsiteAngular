@@ -1832,7 +1832,9 @@ answering 501 first.
     `PageOutOfRange` for a page that would start before the first pathway (T033b-2a): the
     token reads answer it as `identifiers-endpoints.ts`' `fromText` does, the caller's
     400 in Java's envelope under the register's row, never the error handler's 500 (the
-    periodic review of 1 Jan 2027, #1576). Seen failing: a token read with
+    periodic review of 1 Jan 2027, #1576). That row ("A page that would start before the
+    first pathway") names operation 6 alone: it widens to the token reads' operations
+    when T034 answers them. Seen failing: a token read with
     `pageSize=2&page=1073741825` answered 500.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.

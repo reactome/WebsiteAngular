@@ -31,8 +31,10 @@
  *
  * The summary kept is the first submission's, as Java's (stored-result.ts).
  * Two requests for one input analysed at once differ (declared): Java
- * answers each with its own analysis and summary, and the last to write
- * overwrites the result under their one token; here the first to write
+ * answers each with its own analysis and summary, either under one shared
+ * token, where the last to save overwrites the result, or, when both read
+ * Tokenizer's map before either writes it, under a token each, the map
+ * keeping the last; here the first to write
  * keeps it, and the other is answered from what it kept, so an answer is
  * always what its token holds.
  * A pool that cannot take the analysis is the service's 503.
