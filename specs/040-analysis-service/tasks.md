@@ -1462,8 +1462,8 @@ answering 501 first.
   - **Split in two** (31 Dec 2026), each a pull request:
     - [x] **T033a** (#1568) `results.ts`: tokens, the stored results, the same input's token
           and the folder's bound, with no operation answering through it yet.
-    - [ ] **T033b** The six operations (3–8) through T032's pool and `results.ts`: the
-          stored form of a result, `filterPathways` and `getResultSummary` (species, resource,
+    - [x] **T033b** (#1569, #1573, #1577) The six operations (3–8) through T032's pool and
+          `results.ts`: the stored form of a result, `filterPathways` and `getResultSummary` (species, resource,
           p-value, disease, size and importable-only filters, sort, order, paging), the
           answer through T026's types with Java's number notation, field order and
           `resourceSummary` order, the `@public` tags dropped, the settings for the folder and
@@ -1522,12 +1522,12 @@ answering 501 first.
           - [x] **T033b-2a** (#1573) Operation 6's Integer parameters, the negative
                 page's 400 with its row, the three owed above, and the declared answer
                 to two requests for one input at once.
-          - [ ] **T033b-2b** Operations 3–5, 7 and 8: the identifier in the path
+          - [x] **T033b-2b** (#1577) Operations 3–5, 7 and 8: the identifier in the path
                 (`GET /identifier/{id}` and its projection), posted text unprojected
-                with its `species` list, and the uploads (form and address, projected
-                and not) with their file name in the summary; each with the Integer
-                parameters T033b-2a binds, and each compared against its recorded
-                request's parameters as operation 6 is.
+                with its `species` list, and the uploads (form, projected and not;
+                the address operations 9 and 10 are T040's) with their file name in
+                the summary; each with the Integer parameters T033b-2a binds, and each
+                compared against its recorded request's parameters as operation 6 is.
   - **T033b-1, done in #1569, on v100 (31 Dec 2026).** Read from analysis-service
     `9b147e1` (`IdentifiersController`, `AnalysisHelper`, `WebConfig`) and analysis-core
     `74e3ffe` (`AnalysisStoredResult`, `PathwayNodeData`, `PathwaySummary`,
@@ -1695,6 +1695,123 @@ answering 501 first.
         token.
       - `PageOutOfRange`'s comment said a negative `pageSize` causes it; it is a start
         that is negative and before the end, as the register says.
+  - **T033b-2b, done in #1577, on v100 (1 Jan 2027).** Read from analysis-service
+    `9b147e1` (`IdentifierController`, `IdentifiersController` lines 83–120 and 132–207,
+    `AnalysisHelper.getSpeciesList`, `getUserData(MultipartFile)`, `analyse`), analysis-core
+    `74e3ffe` (`AnalysisStoredResult.filterPathways`, `SpeciesNode.isA`/`isIn`,
+    `TokenUtils.getAnalysisSummary`, `AnalysisSummary`'s file-name constructor) and
+    graph-core 3.0.0-SNAPSHOT's `SpeciesService.getSpecies(Object)` (bytecode, the jar
+    analysis-service ships; its name rule's replacement is one space, checked in the
+    constant pool).
+    - `identifiers-endpoints.ts` answers all six. `GET /identifier/{id}` and
+      `/identifier/{id}/projection` (`interactors`, `species`, then op 6's parameters:
+      `IdentifierController` lines 36–62 and 76–102; both declare `species`);
+      `POST /identifiers/` (`interactors`, `species`, then the rest, lines 85–114);
+      `POST /identifiers/form` (`@RequestPart file`, then `interactors`, `species`, the rest,
+      lines 175–201) and `/form/projection` (no `species`, lines 134–158). Each as
+      `parameters()` bound op 6's (Integers through `springIntegerWithDefault`, `pValue`
+      through `doubleWithDefault`, flags through `booleanWithDefault`, Strings joined by `,`),
+      an upload's fields before the query's values (DefaultMultipartHttpServletRequest).
+      One flow (`analysed`): the parser, `getSpeciesList`, the file name, the null flags
+      and `resource`, then `held()`/`readHeld` and `resultAnswer`, as op 6 had it.
+    - **Keys.** results.ts's key is unchanged: the MD5 of the text, the projection's target
+      (48887, or none for the unprojected operations) and `interactors`. The text is the
+      path's `{id}`, the body, or the file as `IOUtils.toString` reads it: one text keys
+      alike however it came, as Java's `getInputMD5` does, so `GET /identifier/P00002` and
+      `POST /identifiers/` of `P00002` share a token, and an upload after the same text
+      posted answers with the text's summary (`text` true; the recordings show it). The
+      `species` list and the file name are not in the key (Java's is not either): `species`
+      filters the held result at answer time; the file name is kept in the first
+      submission's summary. The stored form is op 6's (`storedResult`), `projectTo` null
+      and every species' hit pathways when unprojected, so T034's token reads read all six
+      alike.
+    - `species-list.ts` (new leaf): `getSpeciesList` and `getSpecies` among the data file's
+      species; `result-summary.ts`'s `ResultQuery.species` filters by `isA` (database id or
+      taxonomy id), an empty list none. `body.ts`'s `readForm` takes the endpoint's
+      `fields` (the mapping's two flags now named in `mapping-endpoints.ts`) and gives the
+      file's name; `originalFilename` from java-compat, then `split("\\?")[0]`.
+    - `server.ts`: a path variable route (`{id}`) is one segment matched undecoded, decoded
+      by the handler as Spring's `StringUtils.uriDecode` (UTF-8, U+FFFD), so `%FF` is not
+      Express's throw. Before any route, as content-node's server: Tomcat's 400 page for
+      an encoded slash or backslash, a raw backslash, a malformed escape or `%00`; a raw
+      `;` Spring's 404.
+    - **Measured on the local Java AnalysisService (1 Jan 2027):** `/identifier/P%2F1`
+      Tomcat's 400 (with its message and server version); `/identifier/P04637;x=1` 200,
+      the matrix parameter ignored; `species=9223372036854775808` 500; `species=Bt` no
+      pathway (an alias found in the graph); `species=bovine` and `species=nope` no filter;
+      uploads named `dir/??` and `a<NUL>b.txt` 500, `dir/x.txt?v=2` `"fileName":"x.txt"`,
+      `?v=2` `"fileName":""`, `C:\\data\\y.txt` `"y.txt"`, each with `"text":false`
+      after `includeDisease`. Species names counted from the graph through the
+      ContentService's `/data/species/all`: 40 of 99 species have more than one name; three
+      have none.
+    - **Register** (the section 16, the register 223): rows added for the species list
+      (another of a species' names, or a species only the graph holds, not found), a
+      species part past a Long (500 to 400), an upload's file name with a NUL or of `?`
+      alone (500 to 400), matrix parameters (every operation, 404) and Tomcat's 400 page
+      without the server's name; the flag, charset, upload-throws and page rows widened to
+      these operations (the charset row to op 5 and 6's text bodies too, which it had
+      left out).
+    - The recordings: every recorded request to operations 3–5, 7 and 8 (seven: two
+      `identifier`, three `identifiers/`, one of each upload) answers its recorded status
+      (the six 200s, and the empty body's 400). Comparing the answers waits for T045.
+    - Seen failing, the new specs against `v100`'s sources: 36 of
+      `identifiers-operations.spec.ts`'s 37 (the 37th, a matrix parameter's 404, was 404
+      on `v100` as no route; its mutant below), and `result-summary.spec.ts`'s species
+      case. Mutants, each from a kept copy, restored and compared with `cmp`, all caught
+      (39): the taxonomy-id lookup, the database-id lookup, the capitalising, `_` as a
+      space, the trim, a part not found emptying the list, the Long bound (dropped, and
+      `>=`), an empty list filtering everything, `isA` by one id alone (two), the filter
+      dropped (twice, before and after /simplify), `species` bound by every operation, not
+      by op 4, not by op 7; op 3 projected; the unprojected analysed as human; the file
+      name's path kept, not cut at `?`, an empty name kept, a NUL taken, `text` always
+      true; the upload's fields not asked for (twice), the mapping's fields dropped; the
+      query before the fields; the path by `decodeURIComponent`, or not decoded; the
+      Tomcat guard and the matrix guard dropped; no trailing slash on a path-variable
+      route, a path variable across segments; `SpeciesPastLong` not caught; the file not
+      sniffed; a missing file a 415.
+    - /simplify (one reviewer, the host's one-agent rule): the species filter reads a set
+      of matching species rows, the path-variable route escapes its literal parts, and the
+      mapping names its own upload fields (no default in `body.ts`). Left, as **owed**: the
+      path decoder, the raw path, the Tomcat guard, `StringUtils.capitalize` and the
+      `getSpecies` rule are copies of content-node's (`spring.ts`'s `javaPathDecode` and
+      `rawSegment`, `server.ts`'s guard, `pathways-events-endpoints.ts`'s `javaCapitalize`
+      and `hierarchySpecies`), and belong in `tools/java-compat`, moved on `main` first as
+      T033d's were. Two divergences to settle in that move: content-node's `rawSegment`
+      reads the segment by its index in the whole target, so an absolute-form request
+      (`GET http://host/ContentService/…`) reads the wrong segment, which #1577's review
+      found here (analysis-node's `rawPath` now takes the scheme and host off first); and
+      content-node's `objects.ts` `speciesFilter` capitalises with `toUpperCase` alone, where
+      `javaCapitalize` and `species-list.ts` title-case (the digraphs). `fromUpload` and the
+      query-and-fields reader repeat the mapping family's, a helper in `body.ts` for both;
+      `UPLOAD_FIELDS` lists by hand what `parameters()` reads.
+    - **#1577's review** (1 Jan 2027), each new case seen failing on the reviewed head
+      (`6966584f`) or on a mutant from a kept copy (8, all caught):
+      - An absolute-form request (`GET http://x/AnalysisService/identifier/P00001`)
+        analysed the identifier `AnalysisService`: `fromPath` took the fourth `/` part of
+        the whole target. Now `rawPath` (`spring.ts`) takes an absolute form's scheme and
+        host off, and the segment is what follows the route's own prefix. Java answers the
+        path's identifier (measured). A raw-socket case.
+      - A matrix parameter's 404 carried no CORS header, the guard running before the
+        CORS middleware; it now runs after it, as content-node's does. Tomcat's 400 stays
+        before, without the header, as Tomcat's own (measured: it reaches no filter).
+      - Raw-socket cases fetch cannot send: a raw backslash (Tomcat's 400; the guard's
+        `\\` survived every case before), `..`, `%2e%2e` and `.`.
+      - `getSpecies`'s order, taxonomy id before database id, in `species-list.spec.ts`
+        (new) on a data file where one species' taxonomy id is another's database id
+        (`spec-support.ts` takes `speciesTaxIds` and `speciesNames`); the swap survived
+        before.
+      - `capitalised` title-cases as commons-lang3 3.12's `StringUtils.capitalize`
+        (`Character.toTitleCase`, the jar analysis-service ships): the four digraphs, as
+        content-node's `javaCapitalize`. No species name of the data file begins with one,
+        so no answer changed; a unit case on a name that does.
+      - **Dot segments, measured on the local Java AnalysisService (1 Jan 2027):** Spring
+        matches the path as sent (`getRequestURI`, not Tomcat's normalised path), so
+        `/identifier/..` and `/identifier/%2e%2e` analyse the identifier `..` (one token),
+        `/identifier/.` the identifier `.`, and `/identifier/P04637/../P04637`,
+        `/identifier//projection` and `//identifier/P04637` are Spring's 404. This service
+        answers each alike (cases for the first four). Not a difference, and nothing owed.
+    - Not covered: a species sharing a taxonomy id with another, or with none, beyond
+      `isA`'s unit case.
   - **T033a, done in #1568, on v100 (31 Dec 2026).** `results.ts`, read from analysis-core
     `74e3ffe` (`Tokenizer`, `TokenUtils`), analysis-service (`AnalysisHelper.analyse`,
     `WebConfig`, `FileCheckerController`) and reactome-utils 1.1.5's
@@ -2179,7 +2296,7 @@ decision with its date and reasons.
     (#1565), with `readForm`'s fields on `main` (#1566, in `v100` by #1567).
   - T033 in parts: T033a (#1568), then T033b-1 (#1569), then T033b-2 once T033d's move
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
-    T033b-2a (#1573), then T033b-2b. T033c on `main` any time; `results.ts`
+    T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time; `results.ts`
     takes it at the next sync after.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.

@@ -24,8 +24,12 @@ import type { DataState } from './data-state.ts';
 import type { Answer, Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
 import { settings } from './settings.ts';
-import { acceptable } from './spring.ts';
+import { acceptable, rawPath } from './spring.ts';
 import { consumesProblem } from '../java-compat/spring-text.ts';
+
+/** Tomcat's 400 page, as content-node serves it: without the server's name and version. */
+const TOMCAT_BAD_REQUEST =
+  '<!doctype html><html lang="en"><head><title>HTTP Status 400 – Bad Request</title></head><body><h1>HTTP Status 400 – Bad Request</h1></body></html>';
 
 /** Why the service is not ready yet, in words. */
 const why = (state: Exclude<DataState, { kind: 'ready' }>) =>
@@ -97,7 +101,7 @@ async function answer(
   state: DataState
 ) {
   if (isUpload(request)) {
-    const form = readForm(request);
+    const form = readForm(request, endpoint.fields ?? []);
     if ('status' in form) return write(response, form);
   }
   if (endpoint.consumes && consumesProblem(request.get('content-type'), [[...endpoint.consumes]]))
@@ -133,10 +137,32 @@ export function app(state: () => DataState) {
   // away: `/database/name/` is `/database/name`, but `/mapping` is not `/mapping/`.
   server.set('strict routing', true);
   const spellings = (path: string) => (path.endsWith('/') ? [path] : [path, `${path}/`]);
+  // A path variable is one segment, matched undecoded (the handler decodes it as
+  // Spring does, where Express's decoding would throw on an escape that is not UTF-8).
+  const route = (path: string) =>
+    path.includes('{')
+      ? new RegExp(
+          `^${path
+            .split(/\{\w+\}/)
+            .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('[^/]+')}/?$`
+        )
+      : spellings(path);
 
   server.get(spellings('/health'), (_request, response) => {
     const said = health(state());
     response.status(said.ready ? 200 : 503).json(said);
+  });
+
+  // Before anything of Java's sees the path, as Tomcat reads it first: an encoded
+  // slash or backslash, a raw backslash, an escape that is not two hex digits, or an
+  // encoded NUL is Tomcat's 400 (its HTML page, as content-node measured it on the
+  // same Tomcat, without the server's name). Before the CORS header too: Tomcat's
+  // answer never reaches Java's CorsFilter, and carries none (measured 1 Jan 2027).
+  server.use('/AnalysisService', (request, response, next) => {
+    if (/%2f|%5c|\\|%(?![0-9A-Fa-f]{2})|%00/i.test(rawPath(request.originalUrl)))
+      return void response.status(400).type('text/html').send(TOMCAT_BAD_REQUEST);
+    next();
   });
 
   // Readable from any origin, as Java's CorsFilter makes it, errors included;
@@ -151,18 +177,27 @@ export function app(state: () => DataState) {
     next();
   });
 
+  // A matrix parameter (`/x;y/`), which Spring would ignore, is its 404 here, as the
+  // ContentService's node decided (documentation/declared-differences.md), with the
+  // CORS header as any of Spring's; an encoded `;` (%3B) is part of a segment.
+  server.use('/AnalysisService', (request, response, next) => {
+    if (rawPath(request.originalUrl).includes(';'))
+      return write(response, springError(request, 404));
+    next();
+  });
+
   for (const endpoint of endpoints) {
     const handle = (request: express.Request, response: express.Response) =>
       answer(endpoint, request, response, state());
-    if (endpoint.method === 'post') server.post(spellings(endpoint.path), rawBody, handle);
-    else server.get(spellings(endpoint.path), handle);
+    if (endpoint.method === 'post') server.post(route(endpoint.path), rawBody, handle);
+    else server.get(route(endpoint.path), handle);
   }
   for (const path of new Set(endpoints.map((e) => e.path))) {
-    server.options(spellings(path), (_request, response) =>
+    server.options(route(path), (_request, response) =>
       write(response, { status: 200, headers: { Allow: allowed(path) } })
     );
     // Any other method on the path: Spring's 405, naming those it allows.
-    server.all(spellings(path), (request, response) => {
+    server.all(route(path), (request, response) => {
       const refused = springError(request, 405);
       write(response, { ...refused, headers: { Allow: allowed(path) } });
     });

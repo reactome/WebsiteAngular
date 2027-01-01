@@ -18,6 +18,14 @@ import { javaTrimAll } from '../java-compat/java-numbers.ts';
 import { springBoolean } from '../java-compat/spring-binding.ts';
 import { javaParseDouble } from '../java-compat/java-strings.ts';
 
+/**
+ * The request's path as sent, undecoded and without its query: an
+ * absolute-form target's scheme and authority (`GET http://host/x`, which
+ * Tomcat, and Express, route by its path) taken off.
+ */
+export const rawPath = (url: string): string =>
+  url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/, '').split('?')[0] ?? '';
+
 /** A media range's type and subtype, in lower case. */
 type Range = readonly [type: string, subtype: string];
 

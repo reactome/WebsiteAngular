@@ -138,6 +138,7 @@ const QUERY: ResultQuery = {
   order: null,
   page: null,
   pageSize: null,
+  species: null,
 };
 
 interface Answer {
@@ -317,6 +318,25 @@ describe('filterPathways', () => {
   it('keeps a size within min and max only when both are given', () => {
     expect(ids(parsed(result, { min: 1, max: 3 }))).toEqual([small.stId]);
     expect(ids(parsed(result, { min: 1, max: null }))).toHaveLength(4);
+  });
+
+  // SpeciesNode.isIn: a species `isA` one listed by its database id or its taxonomy id.
+  it('keeps the species listed, by database id or taxonomy id, and every one for an empty list', () => {
+    const human = pathway({ species: 0, total: { pValue: 0.1 } });
+    const mouse = pathway({ species: 1, total: { pValue: 0.2 } });
+    const both = stored([human, mouse]);
+    const kept = (species: { dbId: number; taxId: string }[] | null) =>
+      ids(parsed(both, { species }));
+    expect(kept([{ dbId: 48892, taxId: 'other' }])).toEqual([mouse.stId]);
+    expect(kept([{ dbId: 1, taxId: '9606' }])).toEqual([human.stId]);
+    expect(kept([{ dbId: 1, taxId: 'x' }])).toEqual([]);
+    expect(kept([])).toEqual([human.stId, mouse.stId]);
+    expect(kept(null)).toEqual([human.stId, mouse.stId]);
+    const a = parsed(both, { species: [{ dbId: 48892, taxId: '10090' }] });
+    expect(a.speciesSummary.map((s) => [s.dbId, s.filtered])).toEqual([
+      [48887, 0],
+      [48892, 1],
+    ]);
   });
 });
 

@@ -46,7 +46,7 @@ type Handler = (request: Request, service: Service) => Answer | Promise<Answer>;
 
 /** One route the service answers. */
 export interface Endpoint {
-  /** The route as Java's description writes it, under /AnalysisService. */
+  /** The route as Java's description writes it, under /AnalysisService, `{name}` for a path variable. */
   path: string;
   /** Absent: GET (and HEAD). */
   method?: 'post';
@@ -54,5 +54,7 @@ export interface Endpoint {
   consumes?: readonly [type: string, subtype: string];
   /** The one type Java's mapping produces, which the request's Accept is negotiated against first. */
   produces: readonly [type: string, subtype: string];
+  /** An upload's fields the handler reads (body.ts's readForm); absent, none. */
+  fields?: readonly string[];
   handler: Handler;
 }

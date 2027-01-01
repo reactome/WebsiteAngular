@@ -16,8 +16,9 @@
  *   `includeDisease`; the p-value of the main resource asked for (or the TOTAL's,
  *   importable only or not) present and at most `pValue`; something found;
  *   the size (entities, and interactors when the analysis ran with them)
- *   within `min` and `max` when both are given, else above 0. Each summary's
- *   `filtered` counts what is kept.
+ *   within `min` and `max` when both are given, else above 0; its species one
+ *   of the `species` list's, when it has any. Each summary's `filtered` counts
+ *   what is kept.
  * - **The order** (`getComparator`): `sortBy` (ENTITIES_PVALUE unless it names
  *   another, in any case), on the resource asked for when it is a main or
  *   auxiliary resource, otherwise on TOTAL; a null last; ties by
@@ -47,6 +48,7 @@ import {
   type StoredPathway,
   type StoredResult,
 } from './stored-result.ts';
+import type { SpeciesRef } from './species-list.ts';
 import type {
   AnalysisEntityStatistics,
   AnalysisPathway,
@@ -68,6 +70,8 @@ export interface ResultQuery {
   readonly order: string | null;
   readonly page: number | null;
   readonly pageSize: number | null;
+  /** `getSpeciesList`'s species (species-list.ts): null or empty, no species filter. */
+  readonly species: readonly SpeciesRef[] | null;
 }
 
 /** `AnalysisStoredResult.PAGE_SIZE`. */
@@ -246,7 +250,7 @@ function summaries(result: StoredResult) {
   };
 }
 
-/** `filterPathways`, without a species list (T033b's second part): the pathways kept, in order, and the counts. */
+/** `filterPathways`: the pathways kept, in order, and the counts. */
 function filtered(result: StoredResult, query: ResultQuery) {
   const { interactors } = result.summary;
   const upper = normalised(query.resource);
@@ -256,6 +260,14 @@ function filtered(result: StoredResult, query: ResultQuery) {
   const kept: StoredPathway[] = [];
   const resourceHits = new Map<string, number>();
   const speciesHits = new Map<number, number>();
+  // SpeciesNode.isIn: the result's species rows with the database id or the taxonomy id of one listed.
+  const listed = query.species?.length
+    ? new Set(
+        result.species.flatMap((own, row) =>
+          query.species?.some((s) => s.dbId === own.dbId || s.taxId === own.taxId) ? [row] : []
+        )
+      )
+    : null;
   for (const pathway of result.pathways) {
     if (!query.includeDisease && pathway.inDisease) continue;
     const counter = counterOf(pathway, slot);
@@ -267,6 +279,7 @@ function filtered(result: StoredResult, query: ResultQuery) {
     const within =
       query.min === null || query.max === null ? size > 0 : query.min <= size && query.max >= size;
     if (!((query.pValue === null || pValue <= query.pValue) && found > 0 && within)) continue;
+    if (listed && !listed.has(pathway.species)) continue;
     kept.push(pathway);
     for (const c of mainCounters(pathway)) {
       const resource = result.resources[c[C.slot] - 2];
