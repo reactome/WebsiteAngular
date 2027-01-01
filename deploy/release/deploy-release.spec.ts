@@ -2674,36 +2674,57 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(stdout).toContain('status 99: last: switch 99 interrupted\n');
   });
 
+  it("reads the step's end before the record, and the staged folders after the record", () => {
+    // What the test below cannot see: with nothing but builtins between reading the record
+    // and reading the end, no stand-in command can end a switch between the two. So the
+    // order itself: the end first (a switch writes its record before its end, so an end
+    // read first has a record at least as new behind it), then the record, then the
+    // staged folders, read with that record.
+    const body = /^step_status\(\) \{\n([\s\S]*?)^\}$/m.exec(source)?.[1] ?? '';
+    const end = body.indexOf('read_progress');
+    const record = body.indexOf('read_record');
+    const staged = body.indexOf('for folder in "$state/stage"/*');
+    expect(
+      [end, record, staged].every((at) => at >= 0),
+      body
+    ).toBe(true);
+    expect(end).toBeLessThan(record);
+    expect(record).toBeLessThan(staged);
+  });
+
   it('never says unfinished beside done, for a switch that ends while status reads', () => {
+    // The boundary this pins: the switch ends (record, then end) while status reads the
+    // staged folders, so the end must be read before those. That the end is read before
+    // the record, too, is the test above's.
     serveOld();
     expect(step('switch').status).toBe(0);
-    // The switch's last moments: its record not yet written switched, its end not yet
-    // recorded, the lock held.
     const record = join(state, 'record');
     const progress = join(state, 'progress');
     const ended = { record: `${record}.ended`, progress: `${progress}.ended` };
     writeFileSync(ended.record, readFileSync(record, 'utf8'));
     writeFileSync(ended.progress, 'step=switch\nrelease=99\nstate=done\nexit=0\npid=\n');
-    writeFileSync(
-      record,
-      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
-    );
-    writeFileSync(progress, 'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n');
-    // The switch ends, record then end, as status reads the staged folders: once, the
-    // first time status asks sed for a staged image tag.
     const flipped = join(scratch, 'flipped');
     const sed = join(bin, 'sed');
-    writeFileSync(
-      sed,
-      [
-        '#!/bin/bash',
-        `case "$*" in *image_tag=*/staged) [ -e '${flipped}' ] || { : > '${flipped}'; /bin/cp -- '${ended.record}' '${record}'; /bin/cp -- '${ended.progress}' '${progress}'; } ;; esac`,
-        'exec env PATH=/usr/bin:/bin sed "$@"',
-        '',
-      ].join('\n'),
-      { mode: 0o755 }
-    );
     try {
+      // The switch's last moments: its record not yet written switched, its end not yet
+      // recorded, the lock held.
+      writeFileSync(
+        record,
+        readFileSync(ended.record, 'utf8').replace('state=switched', 'state=switching')
+      );
+      writeFileSync(progress, 'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n');
+      // The switch ends, record then end: once, the first time status asks sed for a
+      // staged image tag.
+      writeFileSync(
+        sed,
+        [
+          '#!/bin/bash',
+          `case "$*" in *image_tag=*/staged) [ -e '${flipped}' ] || { : > '${flipped}'; /bin/cp -- '${ended.record}' '${record}'; /bin/cp -- '${ended.progress}' '${progress}'; } ;; esac`,
+          'exec env PATH=/usr/bin:/bin sed "$@"',
+          '',
+        ].join('\n'),
+        { mode: 0o755 }
+      );
       const { status, stdout } = holdingTheLock(() => step('status'));
       expect(status, stdout).toBe(0);
       // The switch did end during the report.
@@ -2713,10 +2734,11 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
       expect(stdout).toContain('status 99: last: switch 99 running\n');
       expect(stdout).not.toContain('last: switch 99 done');
     } finally {
+      // The switch ended, whatever happened above: no later test finds it half way.
       rmSync(sed, { force: true });
       rmSync(flipped, { force: true });
-      rmSync(ended.record, { force: true });
-      rmSync(ended.progress, { force: true });
+      renameSync(ended.record, record);
+      renameSync(ended.progress, progress);
     }
     // Asked again, the switch is over: serving, and done.
     const after = step('status').stdout;
