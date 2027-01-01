@@ -34,7 +34,8 @@
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
   (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
   T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
-  review; T033h on 1 Jan 2027, by #1585's review.
+  review; T033h on 1 Jan 2027, by #1585's review; T036a and T036b on 1 Jan 2027, when T036
+  was split (#1586): its done-criterion's corpus cases need the fixed Java and T045.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1637,7 +1638,7 @@ answering 501 first.
       failing: a held file made unreadable (`chmod 000`) answered 500; a read failing
       with `EMFILE`, or with a `TypeError`, discarded the result (on #1570's first head).
     - **Owed**: T033b-2. Interactors counted in the analysis are T036's (with
-      `interactors=true` the answer counts none found yet), expression values per pathway
+      `interactors=true` the answer counts none found yet; done in T036a, #1586), expression values per pathway
       T037's (`exp` is `[]`). Golden cannot judge this service's answers until T034's and
       T041's operations give it `result.json` and the found mapping; the comparison against
       the fixed Java waits on T010–T015a.
@@ -2340,12 +2341,102 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         comparison will show it.
       - FR-024's `resource` 400 now reaches operations 28–30, 32 and 33 too, where Java
         answers 200; its row stays T023's.
-- [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
-      interactors together, fix c's definition), and operation 31. The interactors-on
-      corpus cases pass against the fixed Java and golden. Seen failing: the combined
-      p-value with entity-only k (bug c reintroduced).
-  - **Owed** (#1581's review): the interactors' maps and sets read back from Kryo
+- [x] T036a [US3] (#1586) Interactors: the interactor table in the analysis (counting entities
+      and interactors together, fix c's definition), interactors through operations 3–8 and
+      21–30, and operation 31. Seen failing: the combined p-value with entity-only k (bug c
+      reintroduced).
+  - **Owed** (#1581's review), done here: the interactors' maps and sets read back from Kryo
     are in Kryo's pre-sized rebuild order, as T035's note says.
+  - **Done in #1586, on v100 (1 Jan 2027).** Read from analysis-service `9b147e1`
+    (`TokenController` lines 257–279) and analysis-core `74e3ffe`
+    (`EnrichmentAnalysis.analyse`'s interactor loop, `IdentifiersMap.get`, `InteractorNode`,
+    `PathwayNode.processInteractor`, `PathwayNodeData`'s `addInteractors`, `foundTotal`,
+    `getInteractorsFound`, `getEntitiesAndInteractorsFound`, `setResultStatistics`,
+    `setAggregatingCounterStatistics` and `hasResult`, `HierarchiesData.setResultStatistics`,
+    `FoundInteractors`, `FoundInteractor`, `FoundElements`, `IdentifierSummary`,
+    `InteractorIdentifier`, `MapSet`).
+    - **Fix (c)'s definition**, from research R3 ("k is the found count, entities and
+      interactors together where interactors are on ... p ... `interactorsRatio`") and R4's
+      table (c), spec.md's edge case "Interactors on", T012, and the dump golden is made
+      from (`deploy/analysis-export`'s `Dump.java`: k `getEntitiesAndInteractorsFound` of
+      the TOTAL, the importable TOTAL and each resource). No analysis-core branch holds (c)
+      yet (T012 is not opened). So in every counter slot, the TOTALs too, k is
+      `foundTotal`'s count (each main resource's distinct identifiers and accessions, summed
+      over the resources in the TOTALs, the auxiliary ones left out of the importable one)
+      and p the slot's interactors ratio; today's Java passes the TOTALs' entities alone
+      (bug c). That difference is T023's row ("the combined p-value with interactors"),
+      still owed there.
+    - **The analysis** (`core/analysis.ts`, `interactors` in the request): each interactor
+      of the identifier's interactor keys (`isoformKeys` over the interactors' keys, so
+      UniProt isoforms too), never projected, finds the identifier and, in every pathway it
+      is in, puts its accession under the resource of each main identifier it interacts with
+      into the sample (n); where it has reactions in the pathway (`processInteractor`'s
+      check), it is kept there and in every ancestor as (interactor, main identifier,
+      identifier), its reactions under that resource. A pathway found through an interactor
+      alone is hit. New per pathway and slot: `interactorsFound` (distinct accessions) and
+      `combinedFound` (`foundTotal`); per pathway, the interactors kept.
+    - **Operation 31** binds the token, `{pathway}`, `page` and `pageSize` (`Integer`, no
+      default), `resource` (`TOTAL`); after the token, a `resource` naming none 400 (FR-024,
+      now 21–23 and 26–33; its row stays T023's; Java answers 200, no body). 404 where the
+      pathway is none or found no interactor (`getFound() == 0`); `filter(resource,
+pageSize, page)` with the resource upper-cased; null (200, no body, no Content-Type)
+      where the page is not within them; an end past the largest int 400 (the register's
+      page row widened); `found` the page's size; `resources` `[]` for TOTAL (the set
+      `FoundInteractors` never fills), else the one asked for. 28 and 29 answer
+      `FoundInteractors.filter(resource)` (`TOTAL` exactly as written, else upper-cased),
+      `foundInteractors` their number. 21–27 read the counters: `interactorsFound` and the
+      found together, no longer 0 and the entities alone.
+    - **The stored form changed** (`FORMAT` 2): each pathway's `interactors` quadruples (an
+      accession and the id it interacts with, rows of a new `names`; a main resource; a
+      submitted identifier), and its counters' interactors found and found together from
+      the analysis. A held result of format 1 is not read (NotStored): discarded and
+      answered as a token not held, under the register's existing row ("A held result the
+      service can no longer read").
+    - **Kryo's order, measured.** `FoundInteractors` over the pathway's `interactors` as
+      `addInteractors` fills them (`computeIfAbsent`), then as Kryo 5.3.0 reads them back
+      (the map pre-sized `n < 3 ? n + 1 : (int) (n / 0.75f + 1f)`, each set
+      `max((int) (n / 0.75f) + 1, 16)`), then fresh `MapSet`s keyed by `Resource` and by
+      `IdentifierSummary` (the id alone). A program copying those classes' fields, equals and
+      hashCodes (`InteractorIdentifier`'s `Objects.hash(id, mapsTo)`) and the constructor's
+      loops, run with the war's Kryo 5.3.0 jars and `ResultDataUtils`' Kryo settings on
+      JDK 11, answered 3,600 random pathways (up to 120 interactors, real resource names
+      sharing buckets) exactly as `found-summary.ts` does; six are kept as
+      `fixtures/interactor-order-kryo.json`. Mutants against 600 of them, and each caught by
+      the fixture's spec: `InteractorIdentifier` hashed without `Objects.hash`'s base (105
+      differ), a `MainIdentifier` by its resource alone (306), the fresh maps filled by get
+      and put (359), the saved order taken as read (343), the map not pre-sized (47), the
+      sets not (4), what an identifier interacts with kept per resource (600). B-L1 holds
+      here as for T035: two keys in one bucket of both tables come in the core's order.
+    - The register: one row widened, none added (the section 18, the register 225): the
+      page wrapping past the largest int (31).
+    - The recordings: the one recorded request to 31 answers its recorded 200, its pathway
+      read as the fixture's R-HSA-1 (an ancestor of the interactor's); the two recorded
+      interactors-on requests to 3–8 answer theirs (identifiers-operations.spec.ts).
+      Comparing the answers waits for T036b.
+    - Seen failing, the new specs against `v100`'s sources: 26 cases of `analysis.spec.ts`,
+      `stored-result.spec.ts`, `found-summary.spec.ts`, `token-endpoints.spec.ts` and the
+      route order. Mutants, each from a kept copy, restored and compared with `cmp`, all
+      caught: bug c reintroduced (the TOTALs' k the entities alone: the fixture's case, the
+      random reference's and golden's, and 21's p-value); the interactors' isoform keys not
+      all taken; an interactor with no reactions in a pathway hitting it; its accession
+      left out of the sample; the interactors' TOTAL counted per resource; `foundTotal` not
+      a set; the entities' identifiers left out of it; the entities ratio kept with
+      interactors; a pathway found through an interactor alone not hit; 31's resource
+      unchecked, its 404 without interactors, TOTAL's resources, `found` over all, the
+      resource not upper-cased; 28's and 29's interactors empty, and `total` taken as TOTAL;
+      the stored interactors found 0; the interactors setting not passed to the analysis;
+      `names` unchecked on reading.
+    - /simplify (one reviewer, the host's one-agent rule): the interactors' hits made where
+      they are found, not from a buffer walked afterwards; no array per record in the hot
+      loops; the reaction key one helper; 31 bound and answered by 30's endpoints; one
+      `MapSet.add` helper for the fresh maps; no copy of TOTAL's list. Every mutant above,
+      and 3,000 more random pathways against Java, run again after it, all caught, all the
+      same. Left, as they reach past this diff: 25's paging through the same `pageOf`, and
+      the entities' `foundTotal` keys, unique already, merged without a sort.
+- [ ] T036b [US3] Interactors against the fixed Java: the interactors-on corpus cases pass
+      against the fixed Java and golden (T036's done-criterion, split from T036a on 1 Jan
+      2027). After T010–T015a (T012 is fix (c)) and with T045's run; its answers' orders
+      show B-L1 for interactors too.
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
       identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results
@@ -2720,7 +2811,8 @@ decided.
     `main` first, reaching `v100` by merge), T033.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
-    Java to compare against.
+    Java to compare against. T036 in parts: T036a (#1586); T036b after T010–T015a, with
+    T045's run.
   - T030a on `main` any time, once the owner says yes; it does not wait for the `v100`
     merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
     Done (#1555).

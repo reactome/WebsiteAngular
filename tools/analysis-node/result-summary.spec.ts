@@ -98,12 +98,13 @@ function pathway(
     ],
     found: [],
     reactions: [],
+    interactors: [],
   };
 }
 
 function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): StoredResult {
   return {
-    format: 1,
+    format: 2,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -131,6 +132,7 @@ function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): St
     samples: [],
     keyResources: [],
     reactions: [],
+    names: [],
     pathways,
     ...more,
   };

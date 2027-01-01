@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { foundEntitiesAnswer, foundReactionsAnswer } from './found-summary.ts';
+import {
+  foundEntitiesAnswer,
+  foundInteractorsAnswer,
+  foundReactionsAnswer,
+} from './found-summary.ts';
 import type { ResultQuery } from './result-summary.ts';
 import type { StoredCounter, StoredResult } from './stored-result.ts';
 
@@ -46,9 +50,32 @@ const SYNTHETIC: [string, boolean][] = [
   ['AUXC', true],
 ];
 
+/**
+ * The order of operation 31, and of 28's and 29's interactors (T036), against
+ * Java's, measured as above: fixtures/interactor-order-kryo.json holds six
+ * pathways' interactors as `PathwayNodeData.addInteractors` fills them, and
+ * what `FoundInteractors` answers once Kryo 5.3.0 has written and read them
+ * back (3,600 other random ones, not kept, the same). Seen failing, each from
+ * a kept copy of found-summary.ts: an InteractorIdentifier hashed without
+ * `Objects.hash`'s base; a MainIdentifier hashed by its resource alone; the
+ * fresh maps filled by get and put rather than computeIfAbsent; the saved
+ * order taken as read, not Kryo's; the map, or the sets, not pre-sized as
+ * Kryo's; what an identifier interacts with kept per resource, where Java
+ * keeps it per identifier.
+ */
+const INTERACTORS = JSON.parse(
+  readFileSync(join(__dirname, 'fixtures/interactor-order-kryo.json'), 'utf8')
+) as {
+  resources: [string, boolean][];
+  cases: { identifiers: string[]; names: string[]; interactors: number[]; java: string }[];
+};
+
 /** A stored result of one pathway, R-HSA-1, with a p-value in every slot. */
 function stored(
-  m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactions' | 'pairs'>,
+  m: Pick<Measured, 'identifiers' | 'samples' | 'found' | 'reactions' | 'pairs'> & {
+    names?: string[];
+    interactors?: number[];
+  },
   main: [string, boolean][] = SYNTHETIC
 ) {
   const counter = (slot: number): StoredCounter => [
@@ -68,7 +95,7 @@ function stored(
     0.01,
   ];
   const result: StoredResult = {
-    format: 1,
+    format: 2,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -90,6 +117,7 @@ function stored(
     samples: m.samples,
     keyResources: ['UNIPROT', 'ENSEMBL', 'GENENAME'],
     reactions: m.reactions.map((dbId) => [dbId, `R-HSA-${dbId}`]),
+    names: m.names ?? [],
     pathways: [
       {
         dbId: 1,
@@ -101,6 +129,7 @@ function stored(
         counters: [0, 1, ...main.map((_, r) => 2 + r)].map(counter),
         found: m.found,
         reactions: m.pairs,
+        interactors: m.interactors ?? [],
       },
     ],
   };
@@ -184,5 +213,23 @@ describe('the found identifiers and reactions', () => {
       found: 1,
       totalEntitiesCount: 4,
     });
+  });
+});
+
+describe('the found interactors', () => {
+  it("come in Java's order, read back by Kryo 5.3.0 as measured", () => {
+    expect(INTERACTORS.cases).toHaveLength(6);
+    for (const c of INTERACTORS.cases) {
+      const result = stored(
+        { ...c, samples: [], found: [], reactions: [], pairs: [] },
+        INTERACTORS.resources
+      );
+      const answer = foundInteractorsAnswer(result, 'R-HSA-1', {
+        resource: 'TOTAL',
+        pageSize: null,
+        page: null,
+      });
+      expect(answer?.text).toBe(c.java);
+    }
   });
 });

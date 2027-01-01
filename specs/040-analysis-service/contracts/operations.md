@@ -174,8 +174,20 @@ as the fixed Java, except for the declared differences. "Task" names the
     backslash, a malformed escape, an encoded NUL) is its 400 page, without the server's name
     (declared); a matrix parameter (`;`) is Spring's 404 (declared).
   - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters; in T033b-2b:
-    operations 3–5, 7 and 8 and the `species` list. Interactors counted in an analysis are
-    T036's, the expression values per pathway T037's.
+    operations 3–5, 7 and 8 and the `species` list; in T036a: interactors counted in an
+    analysis (below); the expression values per pathway are T037's.
+  - **Interactors** (`interactors=true`, T036a), as `EnrichmentAnalysis.analyse` and
+    `PathwayNodeData` (analysis-core `74e3ffe`) count them, with fix (c): each interactor of
+    the identifier's interactor keys (its UniProt isoforms' keys too), never projected,
+    finds the identifier; in each pathway it has reactions in, for each main identifier it
+    interacts with there, it is kept with those reactions under that identifier's resource,
+    in the pathway and every ancestor; in every pathway it is in, its accession under that
+    resource joins the sample n. Per counter slot, `foundInteractors` counts distinct
+    accessions, and the entities and interactors found together (`foundTotal`) each main
+    resource's distinct identifiers and accessions, summed over the resources in the TOTALs.
+    The p-value's k is that count, in every slot, the TOTALs included, and p the slot's
+    interactors ratio (research R3, R4 (c)): today's Java passes the TOTALs' entities alone
+    (bug c); T023's row declares it.
 - **The token reads (21–27)** (T034), as TokenController (analysis-service `9b147e1`) and
   AnalysisStoredResult (analysis-core `74e3ffe`) answer them, from the stored result
   (tools/analysis-node/token-endpoints.ts, result-summary.ts):
@@ -203,7 +215,8 @@ as the fixed Java, except for the declared differences. "Task" names the
 - **What was found, and the reactions (28–30, 32, 33)** (T035), as TokenController
   (analysis-service `9b147e1`, lines 186–243 and 306–369) and analysis-core `74e3ffe`'s
   `FoundEntities`, `FoundElements` and `AnalysisStoredResult.getFoundReactions` answer them
-  (tools/analysis-node/found-summary.ts):
+  (tools/analysis-node/found-summary.ts), and operation 31 (T036a) likewise, from
+  `FoundInteractors`:
   - Each parameter in its method's order, as 21–27's: `resource` `TOTAL` by default;
     30's `page` and `pageSize` Integers; 32 and 33 bind 21's filters. 28's and 33's body is
     `getInputIdentifiers`' (nothing after a `=`, 400, declared), read after Spring's binding,
@@ -228,8 +241,22 @@ as the fixed Java, except for the declared differences. "Task" names the
     `max((int) (n / 0.75f) + 1, 16)`), after the analysis filled them (`computeIfAbsent`,
     a new key at its bucket's head); the rest fresh HashSets and HashMaps. Two keys that
     share a bucket keep the stored order, where Java's is its analysis's (B-L1).
-  - Interactors (28, 29's `interactors`, `foundInteractors`) are T036's: none yet.
-    Expression values (`exp`) are T037's: `[]`.
+  - Interactors (T036a): 31 binds the token, `{pathway}`, `page` and `pageSize` (Integers, no
+    default) and `resource` (`TOTAL`), then a `resource` naming none 400 (FR-024; Java
+    answers 200 with no body). `FoundInteractors` lists, per resource of the main
+    identifiers interacted with, each submitted identifier found as an interactor, with
+    every accession it was found as and every id it interacts with, both kept per
+    identifier alone, as Java's `IdentifierSummary` keys them, so an identifier under two
+    resources is listed under each with both's. 31 is 404 where the pathway is none or
+    found no interactor; it filters with the resource upper-cased (so `total` is TOTAL
+    there), pages as 30 (null, no body, where the page is not within them; an end past
+    the largest int 400, declared), and answers `found` the page's size and `resources`
+    none for TOTAL (the set Java never fills), else the one asked for. 28 and 29 answer
+    `FoundInteractors.filter(resource)`: all for `TOTAL` as written, else those
+    interacting under the resource upper-cased, `foundInteractors` their number. The order
+    is Java's: the pathway's `interactors` as Kryo 5.3.0 rebuilds them, after the analysis
+    filled them, then fresh `MapSet`s (measured, T036a's record); B-L1 as above.
+  - Expression values (`exp`) are T037's: `[]`.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

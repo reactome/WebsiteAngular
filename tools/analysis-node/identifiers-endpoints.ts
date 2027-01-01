@@ -304,7 +304,7 @@ async function analysed(
     const target = projectTo === null ? undefined : speciesRow(data, projectTo);
     if (projectTo !== null && target === undefined)
       throw new Error(`the data file has no species ${projectTo}`);
-    const analysis = await analyses.pool.analyse({ identifiers, species: target });
+    const analysis = await analyses.pool.analyse({ identifiers, species: target, interactors });
     return storedResult(data, analysis, {
       identifiers,
       summary,

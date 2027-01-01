@@ -168,19 +168,24 @@ export function findKey(data: AnalysisData, keys: Keys, identifier: string): num
 }
 
 /**
- * The keys `IdentifiersMap.get(AnalysisIdentifier)` reads for an identifier:
- * its own, if any, and, for a UniProt accession without isoform, every key
- * that is the accession and `-` and more, in the keys' order.
+ * The keys `IdentifiersMap.get(AnalysisIdentifier)` reads for an identifier,
+ * among the entities' keys or the interactors' (the analysis asks both maps
+ * alike): its own, if any, and, for a UniProt accession without isoform,
+ * every key that is the accession and `-` and more, in the keys' order.
  */
-export function isoformKeys(data: AnalysisData, identifier: string): number[] {
+export function isoformKeys(
+  data: AnalysisData,
+  identifier: string,
+  keys: Keys = 'identifiers'
+): number[] {
   const id = identifier.toUpperCase();
-  const own = findKey(data, 'identifiers', identifier);
+  const own = findKey(data, keys, identifier);
   const found = own === undefined ? [] : [own];
   if (!UNIPROT.test(id)) return found;
   const prefix = encoder.encode(`${id}-`);
-  const count = data.sections['identifiers.keyOffsets'].length - 1;
-  for (let at = lowerBound(data, 'identifiers', prefix); at < count; at += 1) {
-    const key = keyBytes(data, 'identifiers', at);
+  const count = data.sections[`${keys}.keyOffsets`].length - 1;
+  for (let at = lowerBound(data, keys, prefix); at < count; at += 1) {
+    const key = keyBytes(data, keys, at);
     if (key.length < prefix.length || compareBytes(key.subarray(0, prefix.length), prefix) !== 0)
       break;
     found.push(at);

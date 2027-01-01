@@ -26,10 +26,14 @@
  * - **A counter** per slot the pathway has one in (`PathwayNodeData`'s
  *   `combinedResult`, `importableResult` and `entitiesResult`): the totals
  *   and ratios from the data file, the counts found, the p-value and the FDR
- *   from the analysis. Without interactors found (T036), the entities and
- *   interactors found is `foundTotal`'s: per main resource, its main
- *   identifiers; summed over the main resources for the TOTALs, the
- *   auxiliary ones left out of the importable TOTAL.
+ *   from the analysis, the interactors found and the entities and
+ *   interactors found together (`foundTotal`) among them (T036).
+ * - **What was found** in each pathway: the submitted identifiers with the
+ *   resource of the key and the main identifier each was found as
+ *   (`entities`), their reactions, and, with interactors, each interactor
+ *   with the main identifier it interacts with and the identifier it was
+ *   found by (`interactors`). Each comes in the core's order, not the order
+ *   Java's analysis met it in (T031's B-L1).
  *
  * A double is kept as JSON writes it, which reads back as the same double; a
  * non-finite one, and -0.0 (which JSON writes 0), as its name. Expression
@@ -39,8 +43,12 @@
 import type { AnalysisResult } from './core/analysis.ts';
 import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core/data.ts';
 
-/** The stored form's version: a file of any other is not read. */
-const FORMAT = 1;
+/**
+ * The stored form's version: a file of any other is not read (NotStored),
+ * so the token reads answer it as a token not held. 2 (T036) adds each
+ * pathway's interactors and the `names` they name.
+ */
+const FORMAT = 2;
 
 /** The analysis types an identifiers operation stores (Java's `AnalysisType`). */
 type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION';
@@ -97,6 +105,12 @@ export interface StoredPathway {
   readonly found: readonly number[];
   /** Pairs: a main resource, a `reactions` row. */
   readonly reactions: readonly number[];
+  /**
+   * Quadruples: an interactor's accession (a row of `names`), the main
+   * identifier it interacts with (a main resource and a row of `names`), a
+   * submitted identifier (`PathwayNodeData.interactors`).
+   */
+  readonly interactors: readonly number[];
 }
 
 export interface StoredResult {
@@ -128,6 +142,8 @@ export interface StoredResult {
   /** The resources the found identifiers were found by, by name. */
   readonly keyResources: readonly string[];
   readonly reactions: readonly (readonly [dbId: number, stId: string])[];
+  /** What the pathways' interactors name: accessions, and what they interact with. */
+  readonly names: readonly string[];
   readonly pathways: readonly StoredPathway[];
 }
 
@@ -220,6 +236,7 @@ export function storedResult(
   const species: { dbId: number; taxId: string; name: string }[] = [];
   const keyResources: string[] = [];
   const reactions: [number, string][] = [];
+  const names: string[] = [];
   const speciesRow = rowsOf((own: number) =>
     species.push({
       dbId: s['species.dbId'][own] ?? 0,
@@ -230,6 +247,7 @@ export function storedResult(
   const keyRow = rowsOf((key: number) =>
     keyResources.push(data.string(s['resources.name'][key] ?? 0))
   );
+  const nameRow = rowsOf((name: number) => names.push(data.string(name)));
   const reactionRow = rowsOf((reaction: number) =>
     reactions.push([
       s['reactions.dbId'][reaction] ?? 0,
@@ -253,14 +271,6 @@ export function storedResult(
     const own = s['pathways.species'][row] ?? 0;
     if (submitted.projectTo !== null && s['species.dbId'][own] !== submitted.projectTo) return;
     const counters: StoredCounter[] = [];
-    // foundTotal: each main resource's main identifiers, summed for the TOTALs.
-    let combined = 0;
-    let combinedImportable = 0;
-    for (let r = 0; r < mainResources; r += 1) {
-      const found = analysis.entitiesFound[index * slots + 2 + r] ?? 0;
-      combined += found;
-      if (!(resources[r]?.aux ?? false)) combinedImportable += found;
-    }
     for (let slot = 0; slot < slots; slot += 1) {
       const present = s['pathways.present'][row * slots + slot] ?? 0;
       if ((present & PRESENT.counter) === 0) continue;
@@ -279,9 +289,9 @@ export function storedResult(
         totals('entities'),
         entitiesFound,
         totals('interactors'),
-        0,
+        analysis.interactorsFound[at] ?? 0,
         totals('entitiesAndInteractors'),
-        slot === 0 ? combined : slot === 1 ? combinedImportable : entitiesFound,
+        analysis.combinedFound[at] ?? 0,
         totals('reactions'),
         analysis.reactionsFound[at] ?? 0,
         ratioOf('entities', PRESENT.entities),
@@ -305,6 +315,20 @@ export function storedResult(
       const reaction = analysis.reactions[i + 1] ?? 0;
       hit.push(analysis.reactions[i] ?? 0, reactionRow(reaction));
     }
+    const interactors: number[] = [];
+    const quads = analysis.interactors.subarray(
+      analysis.interactorOffsets[index] ?? 0,
+      analysis.interactorOffsets[index + 1] ?? 0
+    );
+    for (let i = 0; i < quads.length; i += 4) {
+      const accession = s['interactors.accession'][quads[i] ?? 0] ?? 0;
+      interactors.push(
+        nameRow(accession),
+        quads[i + 1] ?? 0,
+        nameRow(quads[i + 2] ?? 0),
+        quads[i + 3] ?? 0
+      );
+    }
     const flags = s['pathways.flags'][row] ?? 0;
     // PathwayNodeData.getScore for the TOTAL counter: its fields set by setResultStatistics.
     const entities = counters[0]?.[C.entitiesTotal] ?? 0;
@@ -323,6 +347,7 @@ export function storedResult(
       counters,
       found,
       reactions: hit,
+      interactors,
     });
   });
 
@@ -353,6 +378,7 @@ export function storedResult(
     samples,
     keyResources,
     reactions,
+    names,
     pathways: order.flatMap((i) => pathways[i] ?? []),
   };
 }
@@ -396,15 +422,23 @@ const isPathway = (value: unknown): value is StoredPathway =>
   Array.isArray(value['counters']) &&
   value['counters'].every(isCounter) &&
   Array.isArray(value['found']) &&
-  Array.isArray(value['reactions']);
+  Array.isArray(value['reactions']) &&
+  Array.isArray(value['interactors']);
 const isStored = (value: unknown): value is StoredResult =>
   isObject(value) &&
   value['format'] === FORMAT &&
   isObject(value['summary']) &&
   isObject(value['expression']) &&
-  ['warnings', 'identifiers', 'notFound', 'resources', 'species', 'samples', 'keyResources'].every(
-    (name) => Array.isArray(value[name])
-  ) &&
+  [
+    'warnings',
+    'identifiers',
+    'notFound',
+    'resources',
+    'species',
+    'samples',
+    'keyResources',
+    'names',
+  ].every((name) => Array.isArray(value[name])) &&
   Array.isArray(value['pathways']) &&
   value['pathways'].every(isPathway);
 

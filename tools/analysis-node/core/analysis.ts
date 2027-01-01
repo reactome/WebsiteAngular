@@ -22,16 +22,30 @@
  *   importable TOTALs leave out the auxiliary main resources.
  * - **The sample size** n per slot: the sample's main identifiers in the
  *   slot's resources, plus every identifier not found.
+ * - **Interactors** (T036), when asked for: each interactor of the
+ *   identifier's interactor keys (`isoformKeys` again, over the interactors'
+ *   keys), never projected, finds the identifier; in each pathway it has
+ *   reactions in, for each main identifier it interacts with there, it is
+ *   kept as (identifier, interactor, main identifier), with those reactions
+ *   under the main identifier's resource, in the pathway and every ancestor
+ *   (`PathwayNode.processInteractor`); and, in every pathway it is in, its
+ *   accession under that resource joins the sample (`newSample`). Per slot,
+ *   the interactors found are distinct accessions (`getInteractorsFound`),
+ *   and the entities and interactors found together (`foundTotal`) each main
+ *   resource's distinct identifiers and accessions, summed over the
+ *   resources in the TOTALs (`getEntitiesAndInteractorsFound`).
  * - **p-values** (statistics.ts) where a slot found anything: k the found
- *   count (fix (c): the count the aggregating counters computed, which with
- *   interactors, T036, counts them too), p the slot's entities ratio, read
- *   from the data file.
+ *   count, with interactors the entities and interactors found together,
+ *   also in the TOTALs (fix (c), research R4: today's Java passes the
+ *   TOTALs' entities alone); p the slot's entities ratio, or with
+ *   interactors its interactors ratio (`setResultStatistics`), read from the
+ *   data file.
  * - **FDRs** (statistics.ts) per species' hierarchy, as Java loops over them,
  *   in three kinds of list, each pathway once (fix (b)): each main resource's
  *   pathways with a p-value there, every pathway hit (TOTAL), and those with
  *   a p-value in an importable resource (the importable TOTAL).
  *
- * Interactors (T036) and expression values (T037) are not here yet.
+ * Expression values (T037) are not here yet.
  *
  * Browser-safe (FR-029): no Node API.
  */
@@ -45,6 +59,8 @@ export interface AnalysisRequest {
   readonly identifiers: readonly string[];
   /** The species (a row of `species`) to project to, or none: no projection. */
   readonly species?: number | undefined;
+  /** Whether interactors are counted too (`includeInteractors`); not by default. */
+  readonly interactors?: boolean | undefined;
 }
 
 /**
@@ -66,6 +82,12 @@ export interface AnalysisResult {
   /** Per pathway and slot: main identifiers found, and reactions found. */
   readonly entitiesFound: Uint32Array;
   readonly reactionsFound: Uint32Array;
+  /**
+   * Per pathway and slot: interactors found (distinct accessions), and
+   * entities and interactors found together (`foundTotal`).
+   */
+  readonly interactorsFound: Uint32Array;
+  readonly combinedFound: Uint32Array;
   /** Per pathway and slot: the p-value and the FDR, NaN where Java has none (null). */
   readonly pValue: Float64Array;
   readonly fdr: Float64Array;
@@ -80,14 +102,23 @@ export interface AnalysisResult {
   /** Per pathway, its reactions found: pairs of main resource and reaction (a row of `reactions`). */
   readonly reactionOffsets: Uint32Array;
   readonly reactions: Uint32Array;
+  /**
+   * Per pathway, its interactors found: quadruples of the interactor (a row
+   * of `interactors`), the main identifier it interacts with (its main
+   * resource and identifier, a string index) and the submitted identifier
+   * (its index), each once (`PathwayNodeData.interactors`).
+   */
+  readonly interactorOffsets: Uint32Array;
+  readonly interactors: Uint32Array;
 }
 
 /** The counter slots every pathway has before its main resources'. */
 export const SLOT = { total: 0, importable: 1 } as const;
 /** `resources.kind` of an auxiliary main resource, which the importable TOTAL leaves out. */
 const AUX_KIND = 2;
-/** Where a slot's entities ratio lies among its ratios. */
+/** Where a slot's entities and interactors ratios lie among its ratios. */
 const ENTITIES_RATIO = RATIOS.indexOf('entities');
+const INTERACTORS_RATIO = RATIOS.indexOf('interactors');
 
 /** A list section's row: the values between its offsets. */
 const row = (offsets: Uint32Array, values: Uint32Array, index: number) =>
@@ -113,6 +144,27 @@ function grouped(groups: number, width: number, records: number[]) {
   return { offsets, values };
 }
 
+/**
+ * Records of `width` numbers, each once, ordered by their numbers in turn
+ * (the first a pathway, so each pathway's records come together).
+ */
+function sortedUnique(records: number[], width: number): number[] {
+  const compare = (a: number, b: number) => {
+    for (let i = 0; i < width; i += 1) {
+      const d = (records[a * width + i] ?? 0) - (records[b * width + i] ?? 0);
+      if (d !== 0) return d;
+    }
+    return 0;
+  };
+  const order = Array.from({ length: records.length / width }, (_, r) => r).sort(compare);
+  const unique: number[] = [];
+  order.forEach((r, i) => {
+    if (i > 0 && compare(order[i - 1] ?? 0, r) === 0) return;
+    for (let j = 0; j < width; j += 1) unique.push(records[r * width + j] ?? 0);
+  });
+  return unique;
+}
+
 /** One analysis of `request` over `data`. */
 export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisResult {
   const s = data.sections;
@@ -125,6 +177,8 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
     throw new RangeError(`no species row ${species} in the data file`);
   const entities = s['entities.species'].length;
   const reactionRows = s['reactions.dbId'].length;
+  const strings = s['strings.offsets'].length - 1;
+  const withInteractors = request.interactors === true;
   const isAux = (resource: number) => s['resources.kind'][resource] === AUX_KIND;
 
   // 1. What each identifier reaches: a visit per entity left after projection,
@@ -135,6 +189,29 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
   const sampleId: number[] = [];
   const notFound: number[] = [];
   const visits: number[] = [];
+  const pathwayCount = s['pathways.dbId'].length;
+  const reactionKeys: number[] = [];
+  const reactionKey = (pathway: number, resource: number, reaction: number) =>
+    (pathway * mainResources + resource) * reactionRows + reaction;
+  // With interactors, what `foundTotal` holds: (pathway, main resource, identifier or accession).
+  const totalKeys: number[] = [];
+  const totalKey = (pathway: number, resource: number, id: number) =>
+    (pathway * mainResources + resource) * strings + id;
+  // What each interactor found hits (PathwayNode.processInteractor): where it
+  // has reactions, its pathway and every ancestor, under the resource of what
+  // it interacts with there, as (pathway, interactor, resource, id, identifier).
+  const interactorHit = new Uint8Array(pathwayCount);
+  const interactorRecords: number[] = [];
+  const sampleOf = (resource: number, id: number) => {
+    const sampleKey = id * mainResources + resource;
+    let sample = sampleIndex.get(sampleKey);
+    if (sample === undefined) {
+      sample = sampleResource.push(resource) - 1;
+      sampleId.push(id);
+      sampleIndex.set(sampleKey, sample);
+    }
+    return sample;
+  };
   request.identifiers.forEach((identifier, index) => {
     // IdentifiersMap.get: a MapSet<Resource, EntityNode>, each pair once.
     const pairs = new Set<number>();
@@ -149,16 +226,53 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
       const node = species === undefined ? entity : project(data, entity, species);
       if (node === undefined) continue;
       found = true;
-      const resource = s['entities.resource'][node] ?? 0;
-      const id = s['entities.mainId'][node] ?? 0;
-      const sampleKey = id * mainResources + resource;
-      let sample = sampleIndex.get(sampleKey);
-      if (sample === undefined) {
-        sample = sampleResource.push(resource) - 1;
-        sampleId.push(id);
-        sampleIndex.set(sampleKey, sample);
-      }
+      const sample = sampleOf(s['entities.resource'][node] ?? 0, s['entities.mainId'][node] ?? 0);
       visits.push(index, (pair - entity) / entities, node, sample);
+    }
+    if (withInteractors) {
+      // IdentifiersMap<InteractorNode>.get: each interactor once (equal by accession).
+      const interactors = new Set<number>();
+      for (const key of isoformKeys(data, identifier, 'interactors')) {
+        const values = row(
+          s['interactors.entities.offsets'],
+          s['interactors.entities.values'],
+          key
+        );
+        for (let i = 1; i < values.length; i += 2) interactors.add(values[i] ?? 0);
+      }
+      for (const interactor of interactors) {
+        const accession = s['interactors.accession'][interactor] ?? 0;
+        const from = s['interactors.pathways.offsets'][interactor] ?? 0;
+        const to = s['interactors.pathways.offsets'][interactor + 1] ?? 0;
+        for (let at = from; at < to; at += 1) {
+          const pairs = row(s['interactors.with.offsets'], s['interactors.with.values'], at);
+          const reactions = row(
+            s['interactors.reactions.offsets'],
+            s['interactors.reactions.values'],
+            at
+          );
+          const leaf = s['interactors.pathways.values'][at] ?? 0;
+          const ancestors = row(
+            s['pathways.ancestors.offsets'],
+            s['pathways.ancestors.values'],
+            leaf
+          );
+          for (let i = 0; i + 1 < pairs.length; i += 2) {
+            const resource = pairs[i] ?? 0;
+            found = true;
+            sampleOf(resource, accession);
+            if (reactions.length === 0) continue;
+            for (let a = -1; a < ancestors.length; a += 1) {
+              const pathway = a < 0 ? leaf : (ancestors[a] ?? 0);
+              interactorHit[pathway] = 1;
+              interactorRecords.push(pathway, interactor, resource, pairs[i + 1] ?? 0, index);
+              totalKeys.push(totalKey(pathway, resource, accession));
+              for (const reaction of reactions)
+                reactionKeys.push(reactionKey(pathway, resource, reaction));
+            }
+          }
+        }
+      }
     }
     if (!found) notFound.push(index);
   });
@@ -177,12 +291,10 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
       field(a, 0) - field(b, 0) ||
       field(a, 1) - field(b, 1)
   );
-  const pathwayCount = s['pathways.dbId'].length;
   const counts = new Uint32Array(pathwayCount * slots);
   const stamp = () => new Int32Array(pathwayCount).fill(-1);
   const [bySample, byId, byIdImportable, byVisit] = [stamp(), stamp(), stamp(), stamp()];
   const foundRecords: number[] = [];
-  const reactionKeys: number[] = [];
   let run = -1;
   order.forEach((visit, i) => {
     const index = field(visit, 0);
@@ -207,6 +319,7 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
         if (bySample[pathway] !== sample) {
           bySample[pathway] = sample;
           add(counts, pathway * slots + 2 + resource);
+          if (withInteractors) totalKeys.push(totalKey(pathway, resource, id));
           if (byId[pathway] !== id) {
             byId[pathway] = id;
             add(counts, pathway * slots + SLOT.total);
@@ -221,16 +334,16 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
           foundRecords.push(pathway, index, keyResource, sample);
         }
         for (const reaction of reactions)
-          reactionKeys.push((pathway * mainResources + resource) * reactionRows + reaction);
+          reactionKeys.push(reactionKey(pathway, resource, reaction));
       }
     }
   });
 
-  // The pathways hit, and each one's place in the result.
+  // The pathways hit (`hasResult`), and each one's place in the result.
   const place = new Int32Array(pathwayCount).fill(-1);
   const hitRows: number[] = [];
   bySample.forEach((sample, pathway) => {
-    if (sample >= 0) place[pathway] = hitRows.push(pathway) - 1;
+    if (sample >= 0 || interactorHit[pathway]) place[pathway] = hitRows.push(pathway) - 1;
   });
   const pathways = Uint32Array.from(hitRows);
   const entitiesFound = new Uint32Array(pathways.length * slots);
@@ -265,6 +378,54 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
     }
   }
 
+  // Interactors found per slot: distinct interactors (by accession) of what
+  // they interact with in the slot's resources. The records, each once, come
+  // by pathway, interactor and resource.
+  const interactorsFound = new Uint32Array(pathways.length * slots);
+  const interactorList = sortedUnique(interactorRecords, 5);
+  let importableCounted = false;
+  for (let i = 0; i < interactorList.length; i += 5) {
+    const pathway = interactorList[i] ?? 0;
+    const interactor = interactorList[i + 1] ?? 0;
+    const resource = interactorList[i + 2] ?? 0;
+    const at = (place[pathway] ?? 0) * slots;
+    const same = i > 0 && interactorList[i - 5] === pathway && interactorList[i - 4] === interactor;
+    if (!same) {
+      add(interactorsFound, at + SLOT.total);
+      importableCounted = false;
+    }
+    if (same && interactorList[i - 3] === resource) continue;
+    add(interactorsFound, at + 2 + resource);
+    if (!isAux(resource) && !importableCounted) {
+      importableCounted = true;
+      add(interactorsFound, at + SLOT.importable);
+    }
+  }
+
+  // Entities and interactors found together (`foundTotal`): per main resource
+  // its distinct identifiers and accessions; without interactors, its main
+  // identifiers. Summed over the main resources in the TOTALs, the importable
+  // one without the auxiliary ones.
+  const combinedFound = new Uint32Array(pathways.length * slots);
+  if (withInteractors) {
+    let before = -1;
+    for (const key of Float64Array.from(totalKeys).sort()) {
+      if (key === before) continue;
+      before = key;
+      const rest = (key - (key % strings)) / strings;
+      const resource = rest % mainResources;
+      add(combinedFound, (place[(rest - resource) / mainResources] ?? 0) * slots + 2 + resource);
+    }
+  } else
+    for (let at = 0; at < entitiesFound.length; at += slots)
+      combinedFound.set(entitiesFound.subarray(at + 2, at + slots), at + 2);
+  for (let at = 0; at < combinedFound.length; at += slots)
+    for (let resource = 0; resource < mainResources; resource += 1) {
+      const count = combinedFound[at + 2 + resource] ?? 0;
+      add(combinedFound, at + SLOT.total, count);
+      if (!isAux(resource)) add(combinedFound, at + SLOT.importable, count);
+    }
+
   // n per slot: the sample's main identifiers in the slot's resources, and the not found.
   const sampleSize = new Uint32Array(slots).fill(notFound.length);
   for (const resource of sampleResource) {
@@ -273,14 +434,18 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
     if (!isAux(resource)) add(sampleSize, SLOT.importable);
   }
 
-  // p-values where a slot found anything, for the slots a pathway has a counter in.
+  // p-values where a slot found anything, for the slots a pathway has a
+  // counter in; with interactors, k counts them too, in the TOTALs as well
+  // (fix (c)), and p is the interactors ratio.
   const pValues = new Float64Array(pathways.length * slots).fill(Number.NaN);
+  const kOf = withInteractors ? combinedFound : entitiesFound;
+  const ratioAt = withInteractors ? INTERACTORS_RATIO : ENTITIES_RATIO;
   pathways.forEach((pathway, index) => {
     for (let slot = 0; slot < slots; slot += 1) {
-      const k = entitiesFound[index * slots + slot] ?? 0;
+      const k = kOf[index * slots + slot] ?? 0;
       const present = s['pathways.present'][pathway * slots + slot] ?? 0;
       if (k === 0 || (present & PRESENT.counter) === 0) continue;
-      const ratio = s['pathways.ratios'][(pathway * slots + slot) * RATIOS.length + ENTITIES_RATIO];
+      const ratio = s['pathways.ratios'][(pathway * slots + slot) * RATIOS.length + ratioAt];
       pValues[index * slots + slot] = pValue(ratio ?? 0, sampleSize[slot] ?? 0, k);
     }
   });
@@ -310,6 +475,9 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
     foundRecords[i] = place[foundRecords[i] ?? 0] ?? 0;
   const found = grouped(pathways.length, 3, foundRecords);
   const reactions = grouped(pathways.length, 2, reactionRecords);
+  for (let i = 0; i < interactorList.length; i += 5)
+    interactorList[i] = place[interactorList[i] ?? 0] ?? 0;
+  const interactors = grouped(pathways.length, 4, interactorList);
   return {
     notFound: Uint32Array.from(notFound),
     sampleResource: Uint32Array.from(sampleResource),
@@ -318,11 +486,15 @@ export function analyse(data: AnalysisData, request: AnalysisRequest): AnalysisR
     pathways,
     entitiesFound,
     reactionsFound,
+    interactorsFound,
+    combinedFound,
     pValue: pValues,
     fdr,
     foundOffsets: found.offsets,
     found: found.values,
     reactionOffsets: reactions.offsets,
     reactions: reactions.values,
+    interactorOffsets: interactors.offsets,
+    interactors: interactors.values,
   };
 }

@@ -87,6 +87,33 @@ describe('an analysis of the exporter’s fixture', () => {
     expect(() => analyse(data, { identifiers: [], species: 2 })).toThrow(RangeError);
   });
 
+  it('counts an interactor with the entities in every slot’s p-value (fix c)', () => {
+    // The fixture's interactor Q99999 interacts with P00001 in R-HSA-3, with its
+    // reaction R-HSA-103 there: found, as Q99999 under UniProt, in R-HSA-3 and
+    // its ancestors, beside P00001 itself.
+    const identifiers = ['Q99999', 'P00001'];
+    expect([...analyse(data, { identifiers }).notFound]).toEqual([0]);
+    const result = analyse(data, { identifiers, interactors: true });
+    expect([...result.notFound]).toEqual([]);
+    expect(result.sampleSize[SLOT.total]).toBe(2);
+    const slot = (values: ArrayLike<number>, s: number) => table(data, result, values)[3]?.[s];
+    expect(slot(result.entitiesFound, SLOT.total)).toBe(1);
+    expect(slot(result.interactorsFound, SLOT.total)).toBe(1);
+    expect(slot(result.combinedFound, SLOT.total)).toBe(2);
+    // R-HSA-3's TOTAL: its interactors ratio 0.4, n 2, k 2 -- not today's
+    // Java's k, the entities alone (bug c), which gives 0.64.
+    expect(slot(result.pValue, SLOT.total)).toBe(pValue(0.4, 2, 2));
+    expect(slot(result.pValue, SLOT.total)).not.toBe(pValue(0.4, 2, 1));
+    expect(slot(result.pValue, SLOT.importable)).toBe(pValue(0.4, 2, 2));
+    expect(slot(result.pValue, UNIPROT_SLOT)).toBe(pValue(0.5, 2, 2));
+    const at = [...result.pathways].findIndex((p) => data.sections['pathways.dbId'][p] === 3);
+    const quads = result.interactors.subarray(
+      result.interactorOffsets[at],
+      result.interactorOffsets[at + 1]
+    );
+    expect([...quads].map((v, i) => (i === 2 ? data.string(v) : v))).toEqual([0, 0, 'P00001', 0]);
+  });
+
   it('finds nothing in nothing', () => {
     const result = analyse(data, { identifiers: [] });
     expect(result.pathways.length).toBe(0);
@@ -176,6 +203,41 @@ function randomModel(seed: number): Model {
     // One key, one entity, two resources: found once per key resource.
     if (next() < 0.2) add(entity.mainId, HGNC, e);
   });
+  // Interactors (human, as the release's): each in a few human pathways, with
+  // what it interacts with there (entities of the pathway, or any main
+  // identifier) and reactions, or none. Accessions among the entities' main
+  // identifiers and each other's isoforms; keys of their own, isoforms, and
+  // gene names of several.
+  const interactorKeys: Record<string, [number, number][]> = {};
+  const interactors: Model['interactors'][number][] = [];
+  const accessions = [...ids.slice(0, 8), 'Q90000', 'Q90000-2', 'Q90001', 'O90002', 'P00001-3'];
+  for (const accession of accessions) {
+    const i = interactors.length;
+    const humanPathways = Array.from({ length: 28 }, (_, p) => p);
+    interactors.push({
+      accession,
+      pathways: [
+        ...new Set(Array.from({ length: 1 + Math.floor(next() * 3) }, () => pick(humanPathways))),
+      ]
+        .sort((a, b) => a - b)
+        .map((pathway) => ({
+          pathway,
+          with: Array.from({ length: 1 + Math.floor(next() * 3) }, () => {
+            const inIt = entities.filter((e) => e.pathways?.some(([p]) => p === pathway));
+            const e = inIt.length > 0 && next() < 0.8 ? pick(inIt) : pick(entities);
+            return [e.resource, e.mainId] as const;
+          }).filter(
+            ([r, id], at, all) => all.findIndex(([r2, id2]) => r2 === r && id2 === id) === at
+          ),
+          reactions:
+            next() < 0.25
+              ? []
+              : Array.from({ length: 1 + Math.floor(next() * 2) }, () => Math.floor(next() * 30)),
+        })),
+    });
+    (interactorKeys[accession] ??= []).push([UNIPROT, i]);
+    if (next() < 0.3) (interactorKeys[`GENE${Math.floor(next() * 8)}`] ??= []).push([HGNC, i]);
+  }
   return {
     resources: RESOURCES,
     species: [48887, 10090],
@@ -184,8 +246,8 @@ function randomModel(seed: number): Model {
     reactions: Array.from({ length: 30 }, (_, r) => 5000 + r),
     entities,
     keys,
-    interactorKeys: {},
-    interactors: [],
+    interactorKeys,
+    interactors,
   };
 }
 
@@ -201,7 +263,7 @@ type Table = Record<number, number[]>;
  * analyse must give. p-values through the same `pValue` (statistics.spec.ts
  * holds it to golden); FDRs by R's p.adjust in doubles.
  */
-function reference(model: Model, identifiers: string[], projectTo?: number) {
+function reference(model: Model, identifiers: string[], projectTo?: number, interactors = false) {
   const slots = 2 + MAIN;
   const isAux = (r: number) => RESOURCES[r]?.[1] === 2;
   const notFound: number[] = [];
@@ -210,25 +272,36 @@ function reference(model: Model, identifiers: string[], projectTo?: number) {
   interface Hits {
     ids: Set<string>[];
     reactions: Set<number>[];
+    /** `foundTotal`: per main resource, identifiers and accessions. */
+    total: Set<string>[];
+    /** Per slot, the accessions of the interactors found. */
+    accessions: Set<string>[];
   }
   const hits = new Map<number, Hits>();
   const found = new Set<string>();
   const reactionPairs = new Set<string>();
+  const interactorsKept = new Set<string>();
+  const slotsOf = (resource: number) =>
+    [SLOT.total, isAux(resource) ? -1 : SLOT.importable, 2 + resource].filter((s) => s >= 0);
+  const keyNamesOf = (keys: Model['keys'], id: string) =>
+    Object.keys(keys).filter(
+      (key) => key === id || (UNIPROT_PATTERN.test(id) && key.startsWith(`${id}-`))
+    );
   const hitsOf = (p: number): Hits => {
     const known = hits.get(p);
     if (known) return known;
     const made: Hits = {
       ids: Array.from({ length: slots }, () => new Set<string>()),
       reactions: Array.from({ length: slots }, () => new Set<number>()),
+      total: Array.from({ length: MAIN }, () => new Set<string>()),
+      accessions: Array.from({ length: slots }, () => new Set<string>()),
     };
     hits.set(p, made);
     return made;
   };
   identifiers.forEach((identifier, index) => {
     const id = identifier.toUpperCase();
-    const keyNames = Object.keys(model.keys).filter(
-      (key) => key === id || (UNIPROT_PATTERN.test(id) && key.startsWith(`${id}-`))
-    );
+    const keyNames = keyNamesOf(model.keys, id);
     let wasFound = false;
     for (const [keyResource, entity] of keyNames.flatMap((key) => model.keys[key] ?? [])) {
       const own = model.entities[entity];
@@ -246,6 +319,7 @@ function reference(model: Model, identifiers: string[], projectTo?: number) {
         for (const p of [leaf, ...(model.pathwayModels?.[leaf]?.ancestors ?? [])]) {
           const h = hitsOf(p);
           found.add(`${p}|${index}|${keyResource}|${main}`);
+          h.total[e.resource]?.add(e.mainId);
           for (const slot of [SLOT.total, isAux(e.resource) ? -1 : SLOT.importable, 2 + e.resource])
             if (slot >= 0) {
               h.ids[slot]?.add(slot < 2 ? e.mainId : main);
@@ -254,6 +328,38 @@ function reference(model: Model, identifiers: string[], projectTo?: number) {
                 if (slot >= 2) reactionPairs.add(`${p}|${e.resource}|${r}`);
               }
             }
+        }
+    }
+    // EnrichmentAnalysis.analyse's interactors: no projection; each found
+    // joins the sample under the resource of what it interacts with, and
+    // where it has reactions, hits the pathway and its ancestors.
+    const interactorRows = new Set(
+      interactors
+        ? keyNamesOf(model.interactorKeys, id).flatMap((key) =>
+            (model.interactorKeys[key] ?? []).map(([, i]) => i)
+          )
+        : []
+    );
+    for (const i of interactorRows) {
+      const { accession, pathways } = model.interactors[i] ?? { accession: '', pathways: [] };
+      for (const { pathway, with: withs, reactions = [] } of pathways)
+        for (const [resource, withId] of withs) {
+          wasFound = true;
+          sample.add(`${resource}:${accession}`);
+          sampleResources.set(`${resource}:${accession}`, resource);
+          if (reactions.length === 0) continue;
+          for (const p of [pathway, ...(model.pathwayModels?.[pathway]?.ancestors ?? [])]) {
+            const h = hitsOf(p);
+            interactorsKept.add(`${p}|${i}|${resource}:${withId}|${index}`);
+            h.total[resource]?.add(accession);
+            for (const slot of slotsOf(resource)) {
+              h.accessions[slot]?.add(accession);
+              for (const r of reactions) {
+                h.reactions[slot]?.add(r);
+                if (slot >= 2) reactionPairs.add(`${p}|${resource}|${r}`);
+              }
+            }
+          }
         }
     }
     if (!wasFound) notFound.push(index);
@@ -268,13 +374,28 @@ function reference(model: Model, identifiers: string[], projectTo?: number) {
   const entitiesFound: Table = {};
   const reactionsFound: Table = {};
   const pValues: Table = {};
+  const interactorsFound: Table = {};
+  const combinedFound: Table = {};
   for (const [p, h] of hits) {
     entitiesFound[dbId(p)] = h.ids.map((s) => s.size);
     reactionsFound[dbId(p)] = h.reactions.map((s) => s.size);
-    pValues[dbId(p)] = h.ids.map((s, slot) =>
-      s.size === 0
+    interactorsFound[dbId(p)] = h.accessions.map((s) => s.size);
+    const perResource = h.total.map((s) => s.size);
+    const sum = (keep: (r: number) => boolean) =>
+      perResource.reduce((all, size, r) => all + (keep(r) ? size : 0), 0);
+    const combined = [sum(() => true), sum((r) => !isAux(r)), ...perResource];
+    combinedFound[dbId(p)] = combined;
+    // setResultStatistics, fixed (c): with interactors, k is what was found
+    // together and p the interactors ratio, in every slot.
+    const ks = interactors ? combined : h.ids.map((s) => s.size);
+    pValues[dbId(p)] = ks.map((k, slot) =>
+      k === 0
         ? Number.NaN
-        : pValue(model.pathwayModels?.[p]?.counters?.[slot]?.[0] ?? 0, n[slot] ?? 0, s.size)
+        : pValue(
+            model.pathwayModels?.[p]?.counters?.[slot]?.[interactors ? 1 : 0] ?? 0,
+            n[slot] ?? 0,
+            k
+          )
     );
   }
   const fdr: Table = Object.fromEntries(
@@ -296,7 +417,19 @@ function reference(model: Model, identifiers: string[], projectTo?: number) {
         if (row) row[slot] = running;
       }
     }
-  return { notFound, n, entitiesFound, reactionsFound, pValues, fdr, found, reactionPairs };
+  return {
+    notFound,
+    n,
+    entitiesFound,
+    reactionsFound,
+    interactorsFound,
+    combinedFound,
+    pValues,
+    fdr,
+    found,
+    reactionPairs,
+    interactorsKept,
+  };
 }
 
 describe('an analysis of random data files', () => {
@@ -307,7 +440,12 @@ describe('an analysis of random data files', () => {
   // species; isoforms not taken; the reactions ratio read for the entities';
   // what was found kept once per identifier, whatever its key's resource; the
   // TOTAL's reactions counted per resource; the visits taken in identifier
-  // order, so the stamps' runs break.
+  // order, so the stamps' runs break. With interactors (T036): the combined
+  // p-value with entity-only k (bug c reintroduced); the interactors' own
+  // isoform keys not taken; an interactor with no reactions in a pathway
+  // hitting it; its accession kept out of the sample; the interactors'
+  // TOTAL counted per resource; foundTotal's accessions not merged with the
+  // identifiers of their resource; the entities ratio kept with interactors.
   it.each([1, 2, 3, 4, 5, 6, 7, 8])('is the reference’s, seed %i', (seed) => {
     const model = randomModel(seed);
     const data = dataFile(model);
@@ -318,6 +456,7 @@ describe('an analysis of random data files', () => {
       ...Object.keys(model.keys)
         .filter((key) => key.startsWith('Q'))
         .map((key) => key.replace(/-\d$/, '')),
+      ...Object.keys(model.interactorKeys),
     ];
     for (let run = 0; run < 12; run += 1) {
       const identifiers = [
@@ -330,13 +469,18 @@ describe('an analysis of random data files', () => {
         ),
       ];
       const projectTo = run % 3 === 0 ? undefined : run % 3 === 1 ? 0 : 1;
-      const expected = reference(model, identifiers, projectTo);
-      const result = analyse(data, { identifiers, species: projectTo });
-      const where = `run ${run}: ${identifiers.join(' ')} to ${String(projectTo)}`;
+      const interactors = run % 4 < 2;
+      const expected = reference(model, identifiers, projectTo, interactors);
+      const result = analyse(data, { identifiers, species: projectTo, interactors });
+      const where = `run ${run}: ${identifiers.join(' ')} to ${String(projectTo)}, ${String(interactors)}`;
       expect([...result.notFound], where).toEqual(expected.notFound);
       expect([...result.sampleSize], where).toEqual(expected.n);
       expect(table(data, result, result.entitiesFound), where).toEqual(expected.entitiesFound);
       expect(table(data, result, result.reactionsFound), where).toEqual(expected.reactionsFound);
+      expect(table(data, result, result.interactorsFound), where).toEqual(
+        expected.interactorsFound
+      );
+      expect(table(data, result, result.combinedFound), where).toEqual(expected.combinedFound);
       expect(table(data, result, result.pValue), where).toEqual(expected.pValues);
       const fdr = table(data, result, result.fdr);
       for (const [id, row] of Object.entries(expected.fdr))
@@ -363,6 +507,18 @@ describe('an analysis of random data files', () => {
         for (let i = 0; i < two.length; i += 2) pairs.add(`${pathway}|${two[i]}|${two[i + 1]}`);
       });
       expect([...found].sort(), where).toEqual([...expected.found].sort());
+      const kept: string[] = [];
+      result.pathways.forEach((pathway, at) => {
+        const quads = result.interactors.subarray(
+          result.interactorOffsets[at],
+          result.interactorOffsets[at + 1]
+        );
+        for (let i = 0; i < quads.length; i += 4)
+          kept.push(
+            `${pathway}|${quads[i]}|${quads[i + 1]}:${data.string(quads[i + 2] ?? 0)}|${quads[i + 3]}`
+          );
+      });
+      expect(kept.sort(), where).toEqual([...expected.interactorsKept].sort());
       expect([...pairs].sort(), where).toEqual([...expected.reactionPairs].sort());
       expect(result.found.length / 3, where).toBe(expected.found.size);
     }
@@ -389,7 +545,7 @@ describe('an analysis against golden', () => {
     const data = dataFile(model);
     const { slots } = data;
     const next = random(seed * 131);
-    const keyNames = Object.keys(model.keys);
+    const keyNames = [...Object.keys(model.keys), ...Object.keys(model.interactorKeys)];
     // Runs whose lists of two or more pathways lie in both hierarchies.
     let bothHierarchies = 0;
     for (let run = 0; run < 6; run += 1) {
@@ -401,7 +557,13 @@ describe('an analysis against golden', () => {
           )
         ),
       ];
-      const result = analyse(data, { identifiers, species: run % 2 ? undefined : 0 });
+      // With interactors, k is what was found together and p the interactors ratio (fix c).
+      const interactors = run % 3 === 2;
+      const result = analyse(data, {
+        identifiers,
+        species: run % 2 ? undefined : 0,
+        interactors,
+      });
       const rows: Parameters<typeof golden>[0] = [];
       const mine: [p: number, fdr: number][] = [];
       result.pathways.forEach((pathway, index) => {
@@ -410,14 +572,15 @@ describe('an analysis against golden', () => {
         for (let slot = 0; slot < slots; slot += 1) {
           const at = index * slots + slot;
           if (Number.isNaN(result.pValue[at])) continue;
-          const ratio = model.pathwayModels?.[pathway]?.counters?.[slot]?.[0] ?? 0;
+          const ratio =
+            model.pathwayModels?.[pathway]?.counters?.[slot]?.[interactors ? 1 : 0] ?? 0;
           rows.push({
             case: `run ${run}`,
             stId: `R-${CODES[own]}-${dbId}`,
             resource: RESOURCE_NAMES[slot] ?? '',
             n: result.sampleSize[slot] ?? 0,
             pHex: hexDouble(ratio),
-            k: result.entitiesFound[at] ?? 0,
+            k: (interactors ? result.combinedFound : result.entitiesFound)[at] ?? 0,
           });
           mine.push([result.pValue[at] ?? Number.NaN, result.fdr[at] ?? Number.NaN]);
         }

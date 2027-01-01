@@ -22,6 +22,7 @@
   "GET /AnalysisService/token/{token}/found/all/{pathway}",
   "GET /AnalysisService/token/{token}/found/entities/{pathway}",
   "GET /AnalysisService/token/{token}/summary/{pathway}",
+  "GET /AnalysisService/token/{token}/found/interactors/{pathway}",
   "GET /AnalysisService/token/{token}/reactions/{pathway}",
   "POST /AnalysisService/token/{token}/reactions/pathways"
 ]
