@@ -6,35 +6,26 @@
  * the service's Jackson writes them.
  *
  * **The order** is Java's hash sets' and maps', simulated with java-compat's
- * JavaHashMap. What Java reads of a pathway's `PathwayNodeData` --
- * `entities`, a `MapSet<Identifier, MainIdentifier>`, `interactors`, a
- * `MapSet<MainIdentifier, InteractorIdentifier>`, and `reactions`, a
- * `MapSet<MainResource, AnalysisReaction>` -- it reads back from the result's
- * file, and Kryo 5.3.0 rebuilds each map and set pre-sized for its number
- * and filled in the saved one's order: `MapSerializer.create` makes
- * `new HashMap(n < 3 ? n + 1 : (int) (n / 0.75f + 1f))`, and
- * `CollectionSerializer.create` `new HashSet(Math.max((int) (n / 0.75f) + 1,
- * 16))`. So each is built twice here: as the analysis filled it (`MapSet`'s
- * `computeIfAbsent`, which puts a new key at the head of its bucket, then
- * each set's `add`), and as Kryo read it back. What Java makes fresh on each
- * request (`FoundEntities`' sets and maps, `getFoundReactions`' `HashSet`) is
- * a plain HashSet or HashMap. The analysis filled its maps in the order it
- * met each identifier, which the stored form does not keep: here they are
- * filled in the stored order, so two keys that share a bucket in both tables
- * may come in another order than Java's (as T031's B-L1).
+ * JavaHashMap: the pathway's maps as Kryo reads them back (kryo-order.ts),
+ * and what Java makes fresh on each request (`FoundEntities`' sets and maps,
+ * `getFoundReactions`' `HashSet`) a plain HashSet or HashMap. An
+ * `IdentifierMap`'s hash is `31 * resource + ids` (a set's hash the sum of
+ * its elements'), an `IdentifierSummary`'s its id's.
  *
- * Hashes, as Java's: an `Identifier`'s `31 * resource + id` (the resource's
- * and the identifier's `String.hashCode`), an `IdentifierMap`'s `31 * resource
- * + ids` (a set's hash the sum of its elements'), a `MainResource`'s its
- * name's, an `AnalysisReaction`'s its database id's `Long.hashCode`, an
- * `InteractorIdentifier`'s `Objects.hash(id's, accession's)`, an
- * `IdentifierSummary`'s its id's.
- *
- * Each identifier's expression values are T037's (`exp` is empty).
+ * Each identifier found, and each found as an interactor, has the values of
+ * its submitted row (`IdentifierSummary.exp`, T037).
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { javaJson } from '../java-compat/java-json.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
+import {
+  entitiesRead,
+  hash31,
+  hashSet,
+  interactorsRead,
+  kryoMapSet,
+  stringHash,
+} from './kryo-order.ts';
 import {
   keptPathways,
   longHash,
@@ -55,55 +46,9 @@ import type {
   MappedIdentifiers,
 } from '../../projects/contract/analysis.ts';
 
-const stringHash = JavaHashMap.stringHash;
 /** `MapSet.add` on a `MapSet<String, String>`: the key's set made by `computeIfAbsent`, then the value added. */
 const addTo = (map: JavaHashMap<string, JavaHashMap<string, true>>, key: string, value: string) =>
   map.computeIfAbsent(key, () => new JavaHashMap<string, true>()).set(value, true);
-/** `31 * a + b`, in int arithmetic: an `Identifier`'s and an `IdentifierMap`'s hashCode. */
-const hash31 = (a: number, b: number) => (Math.imul(31, a) + b) | 0;
-
-/** A `java.util.HashSet` of these keys, added in this order: its keys as Java iterates them. */
-function hashSet<K>(keys: Iterable<K>, hash: (key: K) => number, capacity?: number): K[] {
-  const set = new JavaHashMap<K, true>({ hash, ...(capacity === undefined ? {} : { capacity }) });
-  for (const key of keys) set.set(key, true);
-  return [...set.keys()];
-}
-
-/** Kryo 5.3.0's read of a saved HashSet: pre-sized for its number, filled in the saved order. */
-const kryoSet = <K>(saved: K[], hash: (key: K) => number) =>
-  hashSet(saved, hash, JavaHashMap.capacityFor(saved.length));
-
-/** Kryo 5.3.0's read of a saved HashMap's keys: `n < 3 ? n + 1 : (int) (n / 0.75f + 1f)`. */
-const kryoMap = <K>(saved: K[], hash: (key: K) => number) =>
-  hashSet(
-    saved,
-    hash,
-    saved.length < 3
-      ? saved.length + 1
-      : Math.trunc(Math.fround(Math.fround(saved.length / 0.75) + 1))
-  );
-
-/**
- * A `MapSet<K, V>` as the analysis filled it (`getOrCreate`'s
- * `computeIfAbsent`, then the set's `add`), read back as Kryo reads it: each
- * key, in the rebuilt map's order, with its elements in the rebuilt set's.
- */
-function kryoMapSet<K, V>(
-  pairs: Iterable<readonly [K, V]>,
-  keyHash: (key: K) => number,
-  valueHash: (value: V) => number
-): [K, V[]][] {
-  const filled = new JavaHashMap<K, JavaHashMap<V, true>>({ hash: keyHash });
-  for (const [key, value] of pairs)
-    filled
-      .computeIfAbsent(key, () => new JavaHashMap<V, true>({ hash: valueHash }))
-      .set(value, true);
-  const sets = new Map(filled.entries());
-  return kryoMap([...filled.keys()], keyHash).map((key) => [
-    key,
-    kryoSet([...(sets.get(key)?.keys() ?? [])], valueHash),
-  ]);
-}
 
 /**
  * An `IdentifierMap`: a resource's name and its ids, a `HashSet<String>`; and
@@ -116,9 +61,14 @@ interface IdentifierMap {
   readonly hash: number;
 }
 
-/** A `FoundEntity`: the submitted identifier and its `HashSet<IdentifierMap>` (one map per resource). */
+/**
+ * A `FoundEntity`: the submitted identifier (and its row of the result's
+ * `identifiers`, for its values) and its `HashSet<IdentifierMap>` (one map
+ * per resource).
+ */
 interface Entity {
   readonly id: string;
+  readonly row: number;
   readonly mapsTo: JavaHashMap<IdentifierMap, true>;
 }
 
@@ -134,29 +84,10 @@ interface Entity {
 function foundEntities(result: StoredResult, pathway: StoredPathway) {
   const sampleOf = (row: number) => result.samples[row] ?? [0, ''];
   const resourceOf = (r: number) => result.resources[r]?.name ?? '';
-  const pairs: [key: number, sample: number][] = [];
-  // Triples: a submitted identifier, the key's resource, a sample row; an Identifier is the first two.
-  const keys = result.keyResources.length;
-  for (let i = 0; i + 2 < pathway.found.length; i += 3)
-    pairs.push([
-      (pathway.found[i] ?? 0) * keys + (pathway.found[i + 1] ?? 0),
-      pathway.found[i + 2] ?? 0,
-    ]);
-  const identifierOf = (key: number) => result.identifiers[Math.trunc(key / keys)] ?? '';
-  const read = kryoMapSet(
-    pairs,
-    (key) =>
-      hash31(stringHash(result.keyResources[key % keys] ?? ''), stringHash(identifierOf(key))),
-    (sample) => {
-      const [r, id] = sampleOf(sample);
-      return hash31(stringHash(resourceOf(r)), stringHash(id));
-    }
-  );
-
   const resources = new JavaHashMap<string, true>();
   const identifiers: Entity[] = [];
   const byId = new Map<string, Entity>();
-  for (const [key, samples] of read) {
+  for (const [row, samples] of entitiesRead(result, pathway)) {
     const mapsTo = new JavaHashMap<string, JavaHashMap<string, true>>();
     for (const sample of samples) {
       const [r, id] = sampleOf(sample);
@@ -169,10 +100,10 @@ function foundEntities(result: StoredResult, pathway: StoredPathway) {
       for (const id of ids.keys()) sum = (sum + stringHash(id)) | 0;
       maps.set({ resource, ids, hash: hash31(stringHash(resource), sum) }, true);
     }
-    const id = identifierOf(key);
+    const id = result.identifiers[row] ?? '';
     const earlier = byId.get(id);
     if (!earlier) {
-      const entity = { id, mapsTo: maps };
+      const entity = { id, row, mapsTo: maps };
       identifiers.push(entity);
       byId.set(id, entity);
       continue;
@@ -184,12 +115,12 @@ function foundEntities(result: StoredResult, pathway: StoredPathway) {
       else earlier.mapsTo.set(map, true);
     }
   }
-  const found = identifiers.map(({ id, mapsTo }): Found => [id, [...mapsTo.keys()]]);
+  const found = identifiers.map(({ id, row, mapsTo }): Found => [id, [...mapsTo.keys()], row]);
   return { found, resources: [...resources.keys()] };
 }
 
-/** A `FoundEntity`: the submitted identifier, and its maps. */
-type Found = readonly [id: string, maps: readonly IdentifierMap[]];
+/** A `FoundEntity`: the submitted identifier, its maps, and its row of the result's `identifiers`. */
+type Found = readonly [id: string, maps: readonly IdentifierMap[], row: number];
 
 /**
  * `FoundEntities.filter(resource)` over found identifiers: all for `TOTAL` as
@@ -199,16 +130,16 @@ type Found = readonly [id: string, maps: readonly IdentifierMap[]];
 function byResource(found: readonly Found[], resource: string): Found[] {
   if (resource === TOTAL) return [...found];
   const upper = resource.toUpperCase();
-  return found.flatMap(([id, maps]) =>
-    maps.filter((map) => map.resource === upper).map((map): Found => [id, [map]])
+  return found.flatMap(([id, maps, row]) =>
+    maps.filter((map) => map.resource === upper).map((map): Found => [id, [map], row])
   );
 }
 
 /** A `FoundEntity` as Jackson writes it: `IdentifierSummary`'s id and values, then what it maps to. */
-const entityJson = ([id, maps]: Found) =>
+const entityJson = (result: StoredResult, [id, maps, row]: Found) =>
   nonNullJson<FoundEntity>([
     ['id', id],
-    ['exp', doubleList([])],
+    ['exp', doubleList(result.values[row] ?? [])],
     [
       'mapsTo',
       jsonList(
@@ -228,6 +159,8 @@ const entityJson = ([id, maps]: Found) =>
  */
 interface Interactor {
   readonly id: string;
+  /** The identifier's row of the result's `identifiers`, for its values. */
+  readonly row: number;
   readonly mapsTo: readonly string[];
   readonly resource: string;
   readonly interactsWith: readonly string[];
@@ -243,43 +176,23 @@ interface Interactor {
  * resource's identifiers, in the fresh maps' orders.
  */
 function foundInteractors(result: StoredResult, pathway: StoredPathway): Interactor[] {
-  const names = result.names.length;
   const name = (row: number) => result.names[row] ?? '';
-  const resourceOf = (r: number) => result.resources[r]?.name ?? '';
-  const identifierOf = (row: number) => result.identifiers[row] ?? '';
-  // Quadruples: an accession, the main identifier (a resource and an id), a submitted identifier.
-  // A MainIdentifier is `resource * names + id`; an InteractorIdentifier `identifier * names + accession`.
-  const pairs: [main: number, interactor: number][] = [];
-  const quads = pathway.interactors;
-  for (let i = 0; i + 3 < quads.length; i += 4)
-    pairs.push([
-      (quads[i + 1] ?? 0) * names + (quads[i + 2] ?? 0),
-      (quads[i + 3] ?? 0) * names + (quads[i] ?? 0),
-    ]);
-  const read = kryoMapSet(
-    pairs,
-    (main) =>
-      hash31(stringHash(resourceOf(Math.trunc(main / names))), stringHash(name(main % names))),
-    // Objects.hash(AnalysisIdentifier.hashCode(), mapsTo): 31 * (31 + id) + accession.
-    (interactor) =>
-      hash31(
-        hash31(1, stringHash(identifierOf(Math.trunc(interactor / names)))),
-        stringHash(name(interactor % names))
-      )
-  );
   const summaries = new JavaHashMap<string, JavaHashMap<string, true>>();
   const interactsWith = new JavaHashMap<string, JavaHashMap<string, true>>();
   const mapsTo = new JavaHashMap<string, JavaHashMap<string, true>>();
-  for (const [main, interactors] of read)
-    for (const interactor of interactors) {
-      const submitted = identifierOf(Math.trunc(interactor / names));
-      addTo(summaries, resourceOf(Math.trunc(main / names)), submitted);
-      addTo(interactsWith, submitted, name(main % names));
-      addTo(mapsTo, submitted, name(interactor % names));
+  const rows = new Map<string, number>();
+  for (const [[resource, id], interactors] of interactorsRead(result, pathway))
+    for (const [row, accession] of interactors) {
+      const submitted = result.identifiers[row] ?? '';
+      rows.set(submitted, row);
+      addTo(summaries, result.resources[resource]?.name ?? '', submitted);
+      addTo(interactsWith, submitted, name(id));
+      addTo(mapsTo, submitted, name(accession));
     }
   return [...summaries.entries()].flatMap(([resource, ids]) =>
     [...ids.keys()].map((id) => ({
       id,
+      row: rows.get(id) ?? 0,
       mapsTo: [...(mapsTo.get(id)?.keys() ?? [])],
       resource,
       interactsWith: [...(interactsWith.get(id)?.keys() ?? [])],
@@ -292,10 +205,10 @@ const interactorsOf = (found: readonly Interactor[], resource: string): readonly
   resource === TOTAL ? found : found.filter((i) => i.resource === resource.toUpperCase());
 
 /** A `FoundInteractor` as Jackson writes it: `IdentifierSummary`'s id and values, then its own. */
-const interactorJson = (interactor: Interactor) =>
+const interactorJson = (result: StoredResult, interactor: Interactor) =>
   nonNullJson<FoundInteractor>([
     ['id', interactor.id],
-    ['exp', doubleList([])],
+    ['exp', doubleList(result.values[interactor.row] ?? [])],
     ['mapsTo', [...interactor.mapsTo]],
     [
       'interactsWith',
@@ -325,8 +238,8 @@ function foundElements(result: StoredResult, identifier: string, resource: strin
   const interactors = interactorsOf(foundInteractors(result, pathway), resource);
   return nonNullJson<FoundEntities>([
     ['pathway', identifier],
-    ['entities', jsonList(entities.map(entityJson))],
-    ['interactors', jsonList(interactors.map(interactorJson))],
+    ['entities', jsonList(entities.map((entity) => entityJson(result, entity)))],
+    ['interactors', jsonList(interactors.map((interactor) => interactorJson(result, interactor)))],
     ['resources', jsonList(resources.map(resourceJson))],
     ['expNames', [...result.expression.columnNames]],
     ['foundEntities', entities.length],
@@ -402,7 +315,7 @@ export function foundEntitiesAnswer(
   for (const [name, ids] of byName.entries()) counts.set(name, ids.size);
   const countsJson = [...counts.entries()].map(([name, n]) => `${javaJson(name)}:${n}`);
   return nonNullJson<AnalysisFoundIdentifiers>([
-    ['identifiers', jsonList(page.map(entityJson))],
+    ['identifiers', jsonList(page.map((entity) => entityJson(result, entity)))],
     ['resources', jsonList((upper === TOTAL ? resources : [upper]).map(resourceJson))],
     ['expNames', [...result.expression.columnNames]],
     ['found', entities.length],
@@ -433,7 +346,7 @@ export function foundInteractorsAnswer(
   const page = pageOf(interactorsOf(all, upper), query);
   if (page === null) return null;
   return nonNullJson<AnalysisFoundInteractors>([
-    ['identifiers', jsonList(page.map(interactorJson))],
+    ['identifiers', jsonList(page.map((interactor) => interactorJson(result, interactor)))],
     ['resources', jsonList(upper === TOTAL ? [] : [resourceJson(upper)])],
     ['expNames', [...result.expression.columnNames]],
     ['found', page.length],

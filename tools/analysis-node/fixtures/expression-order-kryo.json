@@ -1,0 +1,570 @@
+{
+  "about": "Spec 040 T037: pathways' entities and interactors, each main identifier's value carrying its submitted row as EnrichmentAnalysis.analyse makes it, filled in this order as analysis-core 74e3ffe fills PathwayNodeData (addEntity, addInteractors: MapSet's computeIfAbsent, then add), written and read back by Kryo 5.3.0 as ResultDataUtils does, on JDK 11; then getExpressionValuesAvg's HashSet aggregation and calculateAverage with T015a's weighting (each main identifier's distinct submitted rows averaged first, in the walk's order). `java` is each slot's averages as Double.toString writes them, `;` between: TOTAL, the importable TOTAL, then each main resource in the result's order (EMBL and COMPOUND auxiliary). The first five picked from 600 measured cases (seed 7), each failing one mutant: the walk in the stored order, not Kryo's; the sums in insertion order, not the HashSet's; an interactor hashed by its id alone; the importable TOTAL with the auxiliary resources; one row kept per main identifier. The sixth (seed 32, case 273; #1587's second review) fails a set of two main identifiers left in the order given, not Kryo's (`added.length < 3`).",
+  "cases": [
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0", "c1", "c2"], "min": null, "max": null },
+        "identifiers": [
+          "0BD",
+          "IF",
+          "H",
+          "3IF",
+          "EC1",
+          "J",
+          "EGI",
+          "J3A",
+          "HD",
+          "IB",
+          "G",
+          "DEJ",
+          "C0",
+          "2H",
+          "EI2",
+          "A1",
+          "I",
+          "0D",
+          "F"
+        ],
+        "values": [
+          [-2.737795794382691, -3.272042633034289, 2.714307],
+          [-10, 4.175, -1.054],
+          [4.668797962368, 9.3427959, 5.04382998],
+          [7.92110022157, -7.9178965092, -1.145777609199286],
+          [5.568646653555334, 2.2, -8.9],
+          [-9.8323243, -6.859305, -3],
+          [4.742222405038774, -0.3455078974366, -6],
+          [-6.3668126, 0.1813282677904, -3.8062847265973687],
+          [-6.94, -2.334384936839, -2],
+          [7.719657542183995, 4.4313, -7.5494],
+          [0.76881069, 2.949820883, 6.37152275],
+          [-2.368331, -5.6152696162462, 3.837828],
+          [5.0516856, 2.2084, 5.68196030334],
+          [0.2242081, 8.1548, 6.25316319987178],
+          [1.870015989989, -2.8037, 6.70990666374564],
+          [-2.79812672175467, -6.514478479512036, 4.118],
+          [8.73198041227, -8.127345987595618, 2.9],
+          [-4.639, 7.353, -4.96789],
+          [-9.763619364239275, -8.1924146646634, -5.6746484525502]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [
+          [1, "4"],
+          [2, "T3"],
+          [4, "T"],
+          [4, "0"],
+          [1, "0"],
+          [0, "T3"],
+          [0, "T"]
+        ],
+        "keyResources": ["ENSEMBL", "CHEBI", "EMBL", "UNIPROT"],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [11, 0, 0, 1, 1, 1, 6, 2, 2, 1, 3, 3, 4, 0, 4, 6, 3, 5, 12, 3, 6],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[-0.5789856170458899,0.10460562157929987,-1.2062979620825];[1.40577811401868,0.17696910875887495,-0.726802924165];[4.8969540025193865,0.9314460512817001,-0.15901984832999982];[1.6001578267776668,-1.7076348081231,-2.531086];[-10.0,4.175,-1.054];[];[-2.628888797480613,1.9147460512816998,-3.527];[]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0", "c1", "c2", "c3"], "min": null, "max": null },
+        "identifiers": ["33", "2", "F", "H", "B2A", "J", "BHB", "I", "BA", "EG"],
+        "values": [
+          [-9.78, -4.395595449022949, 5.42000982, -4.546870919876],
+          [-8.6199, -9.1457382264, 9.7258203290403, 1.652524131350219],
+          [7.2981590079, 2.131673865951598, -0.278284479864, 6.312278062105],
+          [-9.94412, -1.95832, -3.1116, -5.16],
+          [-2.68471501767635, -0.238959, -6.3437902322, 2.09826306905597],
+          [-1.38155024, 1.1195356119424, 8.63166, -8.081498933024704],
+          [-5.1, -9.72886101, -8.5398669, -0.8679398335516],
+          [2.1832427382469177, -1.6410152847, -6.66899, 5.19440899],
+          [1.573754796, -7.907107, 1.6, 2.88775534],
+          [-1.0746621108, 2.415718888, -7.0301485388, 1.6466705454513]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [
+          [5, "U3"],
+          [2, "4Q"],
+          [0, "0P"]
+        ],
+        "keyResources": ["COMPOUND", "CHEBI", "UNIPROT"],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [2, 0, 0, 5, 1, 1, 7, 2, 2],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[2.6999505020489725,0.5367313977313327,0.5614618400453334,1.1417293730267655];[0.4008462491234589,-0.26073983637879994,0.9813350000000001,-1.443544971512352];[2.1832427382469177,-1.6410152847,-6.66899,5.19440899];[];[-1.38155024,1.1195356119424,8.63166,-8.081498933024704];[];[];[7.2981590079,2.131673865951598,-0.278284479864,6.312278062105]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0"], "min": null, "max": null },
+        "identifiers": [
+          "B",
+          "J",
+          "AA",
+          "G",
+          "AG",
+          "E1",
+          "I",
+          "ABI",
+          "JCG",
+          "GDC",
+          "C",
+          "2G",
+          "C1I",
+          "ADJ",
+          "1",
+          "JG",
+          "D3H",
+          "JIJ",
+          "HI1",
+          "H3A",
+          "3BC",
+          "3",
+          "I2",
+          "AD0",
+          "BE0",
+          "AA3",
+          "HA",
+          "IAF"
+        ],
+        "values": [
+          [7.4294],
+          [-4.3827793],
+          [-0.5837018182501],
+          [-2.923],
+          [-8.8398852944374],
+          [8.46402147319168],
+          [-7.87688],
+          [9.34],
+          [8],
+          [-5.998504236340523],
+          [-3.336229547858238],
+          [-2.4],
+          [4.586],
+          [7.04532],
+          [-7.66894459258765],
+          [9.187972434],
+          [-8.01090293564],
+          [5.5771702993661],
+          [7.8878584690392],
+          [3.8659665826708],
+          [5.891118],
+          [5.32877],
+          [-6.54634444974363],
+          [9.238557168282568],
+          [7.99003],
+          [-7.4],
+          [5.3998],
+          [-6.00297031924129]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [[5, "2"]],
+        "keyResources": ["CHEBI"],
+        "reactions": [],
+        "names": ["LOO", "13", "MN", "7"],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [8, 0, 0],
+            "reactions": [],
+            "interactors": [0, 4, 1, 5, 2, 5, 3, 11],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[4.688007157730559];[];[];[];[];[];[8.46402147319168];[2.8]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0", "c1", "c2", "c3"], "min": null, "max": null },
+        "identifiers": ["HID", "0E3"],
+        "values": [
+          [-3.1788799306378, -3.987418930046, 8.85278, 1],
+          [-2.32, -7.98850817, -9.9, -4.51541993767]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [[4, "VT6"]],
+        "keyResources": ["EMBL"],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [1, 0, 0],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[-2.32,-7.98850817,-9.9,-4.51541993767];[];[];[];[];[];[-2.32,-7.98850817,-9.9,-4.51541993767];[]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0", "c1", "c2", "c3"], "min": null, "max": null },
+        "identifiers": [
+          "C",
+          "H3",
+          "3B",
+          "1",
+          "B",
+          "13",
+          "11B",
+          "32G",
+          "03A",
+          "20A",
+          "2J",
+          "GFG",
+          "ICD",
+          "GG",
+          "I1",
+          "0F",
+          "IHG",
+          "3B2",
+          "JB",
+          "E0C"
+        ],
+        "values": [
+          [-9.4824836822, 9.394014534, 2.111, -7.76608752086759],
+          [-9.151623006910086, -0.745583265088, 3.5956602311, 7.6384],
+          [1.12400656, 5.471478, -0.3426, 3.542625792324543],
+          [-7.13893421459943, 0.437472216, -7.2663682746, 8],
+          [9.2234908, -6.7995393462, 5.68, -6.3],
+          [-8.7863204256, 7.95795543, -7, -6.317],
+          [9.1612735, -9.23940704669803, -1.282324, 5.329972],
+          [-6.046, 7.7769, 2.88276, 9.2],
+          [9.4830452371389, 0.6001763232052326, -2, -3.210057],
+          [-1.484351526014507, -9.92177, -7, 1.4918232057244],
+          [7.8305, 0.3407557960599661, -1.4223, -7.4510724050924],
+          [6.406482, 7.61227894108742, 9.7, 7.29514726903],
+          [1, 4.463, -1.35206982028, 8.50733357],
+          [-1.0592053, 9.7361, 7.1727, 8.5907738],
+          [8.1, 1.4, -4.634983725845814, -6.844],
+          [5.2, 0.5898363003507257, 5.44923, 8],
+          [-8.368, -9.8371944, -5.5, -1.587358214892],
+          [6.54609593, 5.6, -8.591205426, -4.8182],
+          [-6.066590315, 1.7872, -7.771248212084174, -1.11233],
+          [-2.8583671990782, 5.91199297, 1.08201, -9.113]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [
+          [1, "4R"],
+          [5, "4R"]
+        ],
+        "keyResources": ["ENSEMBL", "NCBI_NUCLEOTIDE"],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [0, 0, 0, 7, 1, 1],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[-7.7642418411000005,8.585457267,2.49688,0.7169562395662048];[-9.4824836822,9.394014534,2.111,-7.76608752086759];[];[-9.4824836822,9.394014534,2.111,-7.76608752086759];[];[];[];[-6.046,7.7769,2.88276,9.2]"
+    },
+    {
+      "result": {
+        "format": 3,
+        "release": 99,
+        "projectTo": null,
+        "warnings": [],
+        "notFound": [],
+        "summary": {
+          "type": "EXPRESSION",
+          "projection": false,
+          "interactors": true,
+          "sampleName": "x",
+          "text": true,
+          "fileName": null,
+          "includeDisease": true,
+          "server": null
+        },
+        "expression": { "columnNames": ["c0"], "min": null, "max": null },
+        "identifiers": ["HBE", "2FH", "G3", "E", "C", "G", "31", "CH", "FHJ", "03", "2B"],
+        "values": [
+          [-0.3100405354],
+          [6.035],
+          [8.4020817932],
+          [2.1],
+          [-1.92769007757],
+          [-1.1472279345616698],
+          [7.78],
+          [2.6168],
+          [-9.692721432074904],
+          [2.605758439749],
+          [6.56439485494047]
+        ],
+        "resources": [
+          { "name": "UNIPROT", "aux": false },
+          { "name": "ENSEMBL", "aux": false },
+          { "name": "CHEBI", "aux": false },
+          { "name": "NCBI_NUCLEOTIDE", "aux": false },
+          { "name": "EMBL", "aux": true },
+          { "name": "COMPOUND", "aux": true }
+        ],
+        "species": [{ "dbId": 48887, "taxId": "9606", "name": "Homo sapiens" }],
+        "samples": [
+          [3, "25"],
+          [4, "Q1"],
+          [2, "Q1"],
+          [0, "4P5"],
+          [0, "453"],
+          [5, "P"],
+          [2, "9"],
+          [4, "7"],
+          [5, "4U"],
+          [1, "SQV"],
+          [0, "SQV"],
+          [3, "1"]
+        ],
+        "keyResources": [
+          "NCBI_NUCLEOTIDE",
+          "EMBL",
+          "CHEBI",
+          "ENSEMBL",
+          "HGNC",
+          "COMPOUND",
+          "UNIPROT"
+        ],
+        "reactions": [],
+        "names": [],
+        "pathways": [
+          {
+            "dbId": 1,
+            "stId": "R-HSA-1",
+            "name": "p",
+            "species": 0,
+            "llp": true,
+            "inDisease": false,
+            "counters": [
+              [0, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [1, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [2, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [3, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [4, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [5, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [6, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01],
+              [7, 10, 1, 0, 0, 10, 1, 1, 1, 0.1, null, 0.1, 0.01, 0.01]
+            ],
+            "found": [
+              9, 0, 0, 9, 1, 1, 1, 2, 2, 2, 3, 3, 6, 3, 4, 9, 4, 5, 6, 5, 6, 5, 1, 7, 7, 5, 8, 2, 3,
+              9, 8, 6, 10, 8, 0, 11
+            ],
+            "reactions": [],
+            "interactors": [],
+            "exp": []
+          }
+        ]
+      },
+      "java": "[2.4625508706498476];[3.180685568776664];[2.1631201203750323];[8.4020817932];[6.907500000000001];[-3.5434814961629524];[0.7292652525936651];[2.6112792198745]"
+    }
+  ]
+}

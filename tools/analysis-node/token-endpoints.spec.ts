@@ -748,3 +748,132 @@ describe('interactors (T036)', () => {
     }
   });
 });
+
+describe('expression values (T037)', () => {
+  // P00001 and GENE1 (a name of P00001) are one main identifier, in R-HSA-3 and its
+  // ancestors R-HSA-1 and R-HSA-2; P00002 and 15377 in R-HSA-1; Q99999 an interactor of
+  // P00001 in R-HSA-3; NOPE not found.
+  const ROWS =
+    'P00001\t1\t2\nGENE1\t3\t10\nP00002\t5\t6\n15377\t7\t-1\nQ99999\t100\t200\nNOPE\t9\t9';
+  let expression = '';
+  let first = '';
+  beforeAll(async () => {
+    first = (await post('/identifiers/?interactors=true', `#id\ta\tb\n${ROWS}`)).body;
+    expression = (JSON.parse(first) as { summary: { token: string } }).summary.token;
+  });
+  type Pathways = { stId: string; entities: { exp: number[] } }[];
+  const expOf = (pathways: unknown) =>
+    Object.fromEntries((pathways as Pathways).map((p) => [p.stId, p.entities.exp]));
+
+  it('answer 3-8 and 21 with each pathway’s averages, one value per main identifier', async () => {
+    // R-HSA-3 and R-HSA-2: P00001 ([1, 2] and [3, 10] averaged, [2, 6]) and Q99999.
+    // R-HSA-1: P00001, P00002, 15377 and Q99999, each once.
+    const expected = {
+      'R-HSA-1': [28.5, 52.75],
+      'R-HSA-2': [51, 103],
+      'R-HSA-3': [51, 103],
+      'R-MMU-10': [7, -1],
+    };
+    const result = JSON.parse(first) as { pathways: Pathways; expression: unknown };
+    expect(expOf(result.pathways)).toEqual(expected);
+    expect(result.expression).toEqual({ columnNames: ['a', 'b'], min: -1, max: 200 });
+    expect(first).toContain('"exp":[51.0,103.0]');
+    const token = (await json(`/token/${expression}`)) as { pathways: Pathways };
+    expect(expOf(token.pathways)).toEqual(expected);
+    // UNIPROT: P00001, P00002 and Q99999 (interacting with P00001) in R-HSA-1.
+    const uniprot = (await json(`/token/${expression}?resource=UNIPROT`)) as { pathways: Pathways };
+    expect(expOf(uniprot.pathways)['R-HSA-1']).toEqual([107 / 3, 212 / 3]);
+    const pathways = await post(`/token/${expression}/filter/pathways`, 'R-HSA-3');
+    expect(expOf(JSON.parse(pathways.body))).toEqual({ 'R-HSA-3': [51, 103] });
+  });
+
+  it('answer 22 with the bounds of the species’ averages', async () => {
+    const human = (await json(`/token/${expression}/filter/species/48887`)) as {
+      expressionSummary: unknown;
+      pathways: Pathways;
+    };
+    expect(human.expressionSummary).toEqual({ columnNames: ['a', 'b'], min: 28.5, max: 103 });
+    expect(expOf(human.pathways)['R-HSA-3']).toEqual([51, 103]);
+    // `total` is TOTAL's filter but not its bounds (`resource.equals("TOTAL")`).
+    expect(
+      (
+        (await json(`/token/${expression}/filter/species/48887?resource=total`)) as {
+          expressionSummary: unknown;
+        }
+      ).expressionSummary
+    ).toEqual({ columnNames: ['a', 'b'] });
+  });
+
+  it('answer 25 and 28-31 with each identifier’s submitted values', async () => {
+    expect((await get(`/token/${expression}/notFound`)).body).toBe(
+      '[{"id":"NOPE","exp":[9.0,9.0]}]'
+    );
+    const all = await json(`/token/${expression}/found/all/R-HSA-3`);
+    expect(all).toMatchObject({
+      entities: expect.arrayContaining([
+        expect.objectContaining({ id: 'P00001', exp: [1, 2] }),
+        expect.objectContaining({ id: 'GENE1', exp: [3, 10] }),
+      ]) as unknown,
+      interactors: [expect.objectContaining({ id: 'Q99999', exp: [100, 200] })],
+      expNames: ['a', 'b'],
+    });
+    const listed = await post(`/token/${expression}/found/all`, 'R-HSA-3');
+    expect(JSON.parse(listed.body)).toEqual([all]);
+    const entities = await get(`/token/${expression}/found/entities/R-HSA-3`);
+    expect(entities.body).toContain('"id":"GENE1","exp":[3.0,10.0]');
+    const found = await get(`/token/${expression}/found/interactors/R-HSA-3`);
+    expect(found.body).toContain('{"id":"Q99999","exp":[100.0,200.0],');
+  });
+
+  it('answers the recorded expression analysis with Java’s summary, and each row as Java did', async () => {
+    const recorded = JSON.parse(readFileSync(join(RECORDED, 'expression.json'), 'utf8')) as {
+      route: string;
+      status?: number;
+      answer: unknown;
+    }[];
+    const [analysis, ...reads] = recorded;
+    const demo = readFileSync(
+      join(__dirname, '../../projects/pathway-browser/src/assets/data/analysis-examples/demo.tsv'),
+      'utf8'
+    );
+    const target = (analysis?.route.split(' ')[1] ?? '').replace('/AnalysisService', '');
+    // With one fixture identifier added, so the fixture's pathways are hit; its values are
+    // within the file's, so the bounds are the file's.
+    const answer = await post(target, `${demo.trimEnd()}\nP00001\t0\t0\t0\t0\n`);
+    expect(answer.status).toBe(analysis?.status ?? 200);
+    const ours = JSON.parse(answer.body) as {
+      summary: { token: string; type: string };
+      expression: unknown;
+    };
+    const java = analysis?.answer as { summary: { type: string }; expression: unknown };
+    expect([ours.summary.type, ours.expression]).toEqual([java.summary.type, java.expression]);
+    expect(answer.body).toContain(
+      '"expression":{"columnNames":["Control","10h","14h","18h"],"min":-4.9,"max":4.98}'
+    );
+    // The token's reads answer their recorded statuses, the pathway read as the fixture's R-HSA-1.
+    const mine = ours.summary.token;
+    for (const { route, status = 200 } of reads) {
+      const [method = '', path = ''] = route.split(' ');
+      const at = path
+        .replace('/AnalysisService', '')
+        .replace('/token/T', `/token/${mine}`)
+        .replace(/R-HSA-\d+/, 'R-HSA-1');
+      const read = method === 'GET' ? await get(at) : await post(at, 'R-HSA-1');
+      expect([route, read.status]).toEqual([route, status]);
+    }
+    // None of demo.tsv is in the fixture: every one of its identifiers is not found, with its
+    // row, which for those Java found in R-HSA-2514859 is the row Java answered.
+    const notFound = JSON.parse((await get(`/token/${mine}/notFound`)).body) as {
+      id: string;
+      exp: number[];
+    }[];
+    const rows = new Map(notFound.map(({ id, exp }) => [id, exp]));
+    const javaFound = reads.find((r) => r.route.includes('/found/all/'))?.answer as {
+      entities: { id: string; exp: number[] }[];
+      interactors: { id: string; exp: number[] }[];
+    };
+    const javaRows = [...javaFound.entities, ...javaFound.interactors];
+    expect(javaRows).toHaveLength(28);
+    for (const { id, exp } of javaRows) expect([id, rows.get(id)]).toEqual([id, exp]);
+  });
+});

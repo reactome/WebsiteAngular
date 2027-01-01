@@ -95,7 +95,7 @@ function stored(
     0.01,
   ];
   const result: StoredResult = {
-    format: 2,
+    format: 3,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -111,6 +111,7 @@ function stored(
     expression: { columnNames: [], min: null, max: null },
     warnings: [],
     identifiers: m.identifiers,
+    values: m.identifiers.map(() => []),
     notFound: [],
     resources: main.map(([name, aux]) => ({ name, aux })),
     species: [{ dbId: 48887, taxId: '9606', name: 'Homo sapiens' }],
@@ -130,6 +131,7 @@ function stored(
         found: m.found,
         reactions: m.pairs,
         interactors: m.interactors ?? [],
+        exp: [],
       },
     ],
   };
