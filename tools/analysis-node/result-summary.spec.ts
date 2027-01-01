@@ -1,6 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { resultAnswer, type ResultQuery } from './result-summary.ts';
+import {
+  binnedAnswer,
+  notFoundAnswer,
+  PageOutOfRange,
+  pathwayIs,
+  pathwaysAnswer,
+  resultAnswer,
+  speciesFilteredAnswer,
+  type ResultQuery,
+} from './result-summary.ts';
 import type { StoredCounter, StoredPathway, StoredResult } from './stored-result.ts';
 
 /**
@@ -426,5 +435,120 @@ describe('the review of #1569', () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe('the token reads (T034)', () => {
+  const bins = (result: StoredResult, query: Partial<Parameters<typeof binnedAnswer>[1]> = {}) =>
+    JSON.parse(
+      binnedAnswer(result, {
+        binSize: 100,
+        resource: 'TOTAL',
+        species: null,
+        pValue: 1,
+        includeDisease: true,
+        ...query,
+      }).text
+    ) as { key: number; value: number }[];
+
+  it("bins in a HashMap's order of Integer keys, each its pathways, by Java's int division", () => {
+    // Keys 17, 1 and 16 in a table of 16: bucket 0 holds 16, bucket 1 holds 17 then 1.
+    const sized = (total: number) => pathway({ total: { total } });
+    const result = stored([sized(1799), sized(100), sized(1600), sized(199)]);
+    expect(bins(result)).toEqual([
+      { key: 16, value: 1 },
+      { key: 17, value: 1 },
+      { key: 1, value: 2 },
+    ]);
+  });
+
+  it('bins on TOTAL (never the importable one) unless a main resource is asked for', () => {
+    const a = pathway({ total: { total: 250 }, importable: { total: 50, pValue: null } });
+    const b = pathway({ total: { total: 50 }, resources: { UNIPROT: { total: 350 } } });
+    expect(bins(stored([a, b]))).toEqual([
+      { key: 0, value: 1 },
+      { key: 2, value: 1 },
+    ]);
+    expect(bins(stored([a, b]), { resource: 'uniprot' })).toEqual([{ key: 3, value: 1 }]);
+    // An auxiliary resource is no main one: TOTAL's.
+    expect(bins(stored([a, b]), { resource: 'NCBI_PROTEIN' })).toHaveLength(2);
+  });
+
+  it('counts interactors in the size when the analysis ran with them', () => {
+    const a = pathway({ total: { total: 60, interactors: [60, 0] } });
+    const result = stored([a]);
+    expect(bins(result)).toEqual([{ key: 0, value: 1 }]);
+    const withInteractors = { ...result, summary: { ...result.summary, interactors: true } };
+    expect(bins(withInteractors)).toEqual([{ key: 1, value: 1 }]);
+  });
+
+  it('lists the identifiers not found in a HashSet of their ids, and pages them', () => {
+    const result = stored([], { identifiers: ['x', 'b', 'a'], notFound: [1, 2] });
+    const found = (pageSize: number | null, page: number | null) =>
+      JSON.parse(notFoundAnswer(result, pageSize, page).text) as unknown;
+    expect(found(null, null)).toEqual([
+      { id: 'a', exp: [] },
+      { id: 'b', exp: [] },
+    ]);
+    expect(found(-3, 1)).toEqual([]);
+    expect(found(5, 1)).toHaveLength(2);
+    expect(found(1, 2)).toEqual([{ id: 'b', exp: [] }]);
+  });
+
+  it('refuses a page of identifiers not found whose end wraps before its start', () => {
+    const five = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const result = stored([], { identifiers: five, notFound: [0, 1, 2, 3, 4, 5] });
+    // 2147483646 * 2147483646 wraps to 4; 4 + 2147483646 wraps below it.
+    expect(() => notFoundAnswer(result, 2147483646, 2147483647)).toThrow(PageOutOfRange);
+  });
+
+  it('finds a pathway by its stable id, or its database id as Long.valueOf reads it', () => {
+    const p = pathway();
+    const id = String(p.dbId);
+    expect([` ${p.stId} `, id, `+${id}`, `00${id}`].map((x) => pathwayIs(p, x))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([p.stId.toLowerCase(), `${id}.0`, '', 'R-'].map((x) => pathwayIs(p, x))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // Character.digit reads any script's digits.
+    const three = pathway();
+    const arabic = String(three.dbId).replace(/\d/g, (d) => String.fromCharCode(0x660 + Number(d)));
+    expect(pathwayIs(three, arabic)).toBe(true);
+  });
+
+  it('filters the pathways listed again as filterPathways(resource, importableOnly) filters', () => {
+    // A size of 0 is within min 0 and max 10, but not above 0.
+    const empty = pathway({ total: { total: 0, found: 1 } });
+    const full = pathway();
+    const listed = (query: Partial<ResultQuery>) =>
+      (
+        JSON.parse(
+          pathwaysAnswer(stored([empty, full]), { ...QUERY, ...query }, [empty.stId, full.stId])
+            .text
+        ) as { stId: string }[]
+      ).map((p) => p.stId);
+    expect(listed({ min: 0, max: 10 })).toEqual([full.stId]);
+    expect(resultAnswer('T', stored([empty, full]), { ...QUERY, min: 0, max: 10 }).text).toContain(
+      empty.stId
+    );
+  });
+
+  it("writes a species' pathways without entities for a resource with no statistics", () => {
+    const a = pathway({ resources: { UNIPROT: {} } });
+    const answer = JSON.parse(
+      speciesFilteredAnswer(
+        stored([a]),
+        { resource: 'UniProtKB', importableOnly: false, sortBy: null, order: null },
+        48887
+      ).text
+    ) as { pathways: object[] };
+    expect(answer.pathways).toEqual([{ stId: a.stId, dbId: a.dbId, disease: false }]);
   });
 });

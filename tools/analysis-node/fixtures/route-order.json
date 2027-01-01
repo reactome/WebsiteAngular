@@ -10,5 +10,12 @@
   "POST /AnalysisService/mapping/",
   "POST /AnalysisService/mapping/projection",
   "POST /AnalysisService/mapping/form",
-  "POST /AnalysisService/mapping/form/projection"
+  "POST /AnalysisService/mapping/form/projection",
+  "GET /AnalysisService/token/{token}",
+  "GET /AnalysisService/token/{token}/filter/species/{species}",
+  "POST /AnalysisService/token/{token}/filter/pathways",
+  "GET /AnalysisService/token/{token}/resources",
+  "GET /AnalysisService/token/{token}/notFound",
+  "GET /AnalysisService/token/{token}/page/{pathway}",
+  "GET /AnalysisService/token/{token}/pathways/binned"
 ]

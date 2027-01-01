@@ -14,7 +14,10 @@
  * flags are read through java-compat, as content-node reads them
  * (spring-text.ts, spring-binding.ts; spec 040 T032a).
  */
+import type { Request } from './endpoint.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { javaTrimAll } from '../java-compat/java-numbers.ts';
+import { servletParameters } from '../java-compat/servlet-parameters.ts';
 import { springBoolean } from '../java-compat/spring-binding.ts';
 import { javaParseDouble } from '../java-compat/java-strings.ts';
 
@@ -25,6 +28,62 @@ import { javaParseDouble } from '../java-compat/java-strings.ts';
  */
 export const rawPath = (url: string): string =>
   url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*/, '').split('?')[0] ?? '';
+
+/**
+ * A path segment percent-decoded as Spring decodes a path variable
+ * (StringUtils.uriDecode): the bytes read as UTF-8, each malformed sequence
+ * U+FFFD, where decodeURIComponent would throw.
+ */
+function pathDecoded(segment: string): string {
+  const bytes: number[] = [];
+  for (let at = 0; at < segment.length; at += 1) {
+    const escape = /^%([0-9A-Fa-f]{2})/.exec(segment.slice(at, at + 3));
+    if (escape?.[1]) {
+      bytes.push(parseInt(escape[1], 16));
+      at += 2;
+    } else {
+      const char = String.fromCodePoint(segment.codePointAt(at) ?? 0);
+      bytes.push(...Buffer.from(char, 'utf8'));
+      at += char.length - 1;
+    }
+  }
+  return javaUtf8(bytes);
+}
+
+/**
+ * The `{name}` of a route (`/AnalysisService/token/{token}/page/{pathway}`)
+ * as Spring hands it to the controller: the request's path as sent (the
+ * server has answered Tomcat's 400 for an escape it cannot read, and a raw
+ * `;`), its segment at the template's place -- a path variable is one
+ * segment (server.ts) -- decoded as Spring decodes one.
+ */
+export function pathVariable(route: string, request: Request, name: string): string {
+  const at = route.split('/').indexOf(`{${name}}`);
+  const segment = rawPath(String(request.originalUrl ?? '')).split('/')[at];
+  return pathDecoded(at < 0 ? '' : (segment ?? ''));
+}
+
+/**
+ * A request's values for each parameter name: an upload's fields first, as
+ * DefaultMultipartHttpServletRequest gives them, then the query as Tomcat
+ * parses it.
+ */
+export function parameterValues(
+  request: Request,
+  fields?: ReadonlyMap<string, readonly string[]>
+): (name: string) => string[] {
+  const url = String(request.originalUrl ?? '');
+  const query = servletParameters(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
+  return (name) => [...(fields?.get(name) ?? []), ...(query.get(name) ?? [])];
+}
+
+/**
+ * A `String` request parameter: several values joined by `,`, as Spring
+ * binds a String[] to a String (content-node's exporters-endpoints.ts);
+ * absent or one empty value null, for the caller's default.
+ */
+export const springText = (values: string[]): string | null =>
+  values.length > 1 ? values.join(',') : values[0] || null;
 
 /** A media range's type and subtype, in lower case. */
 type Range = readonly [type: string, subtype: string];
@@ -69,6 +128,15 @@ export function acceptable(header: string | undefined, produced: Range): boolean
  */
 export function booleanWithDefault(values: string[], fallback = false): boolean | null | undefined {
   if (values.length === 0 || (values.length === 1 && values[0] === '')) return fallback;
+  return booleanOrNull(values);
+}
+
+/**
+ * A `Boolean` request parameter with no default, as Spring binds it: absent,
+ * empty, or trimming to nothing, null (the controller reads the result's
+ * own); `undefined` where Spring cannot convert it (its 400).
+ */
+export function booleanOrNull(values: string[]): boolean | null | undefined {
   const bound = springBoolean(values);
   return bound.error === undefined ? (bound.value ?? null) : undefined;
 }
