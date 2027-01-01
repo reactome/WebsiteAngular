@@ -2820,8 +2820,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       against Java's own answers. Seen failing: an imported result with a member missing
       answered otherwise than Java's.
   - **What Jackson takes** (measured, `fixtures/import-jackson-jdk11.json`): strict JSON,
-    the first value read and the rest left unread (`{…} xx` is taken); a key met twice,
-    the last; a member the classes have not got refused, at any depth, but `expValues`
+    the first value read and the rest left unread (`{…} xx` is taken); a member given
+    twice bound from each occurrence in turn (so a first it cannot bind refuses the
+    import), which is not followed here (the last alone is bound; T039b's row); a member the classes have not got refused, at any depth, but `expValues`
     and `resources` (`@JsonIgnore`); `llp` and `inDisease` by those names (`isLlp` is
     refused). Coercions, Jackson 2.13's defaults: a text member any scalar, a number as
     written (`1e2`, `-0.0`); an Integer or Long a whole number in range, a fraction cut
@@ -2830,7 +2831,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     any number (`1e400` Infinity; a whole `-0` 0.0, `-0.0` -0.0), a text `parseDouble`
     reads (hex, `1d`, `+NaN`) or `INF`/`-INF`; a Boolean `true`/`false`, a whole number
     (0 false), `true`/`True`/`TRUE` and their `false`s trimmed, never a fraction; a text
-    of spaces null for those four; a list only an array (`""` refused), an object only an
+    of spaces, or `null` trimmed (`_checkTextualNull`; `NULL` refused), null for those four; a list only an array (`""` refused), an object only an
     object (`""` refused). A refusal is `NotImportable`, the 400. A text JSON.parse reads
     whole is bound from it; where a number's text matters (a text or Boolean member given
     a number, a Double `-0` where the text may hold a whole `-0`), or JSON.parse refuses
@@ -2843,7 +2844,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     not checked (with two columns, entities 2 and 3 of a pathway never are). Where the check
     throws its NullPointerException (no summary, expression summary or `notFound`, no
     `type`, an entry `null`, a pathway's `data` or `species` missing) it is `NotImportable`.
-  - **Evidence, independent:** `scratchpad/t039-java/harness/Import.java` runs analysis-core
+  - **Evidence, independent:** `tools/analysis-node/java-probes/ImportProbe.java` runs analysis-core
     `74e3ffe`'s sources, compiled unchanged (JDK 17's `javac --release 11`, against the
     service's built dependencies) and run on JDK 11 with jackson-databind 2.13.4.2, on each
     input: InputUtils' mapper, `isValid`, then (for T039b) `new AnalysisStoredResult`,
@@ -2877,6 +2878,29 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     four `exp` message templates written once, and the entity and interactor loops merged;
     and a sticky regex for the slow parser's spaces. No existing helper fits the binders:
     java-compat's `javaParseInteger` is Spring's (hex, its own trimming), not Jackson's.
+  - **#1590's review** (1 Jan 2027, of `3ba1cc95`, its probes run on JDK 11 with Jackson
+    2.13.4.2 and analysis-core `74e3ffe` built clean; each finding reproduced, each fix's
+    case seen failing first, and the review's mutants run from kept copies, restored, `cmp`):
+    - **A text `null`** (and `null`) is null for an Integer, Long, Double or Boolean
+      member, so the check's missing-member message follows, as Java's; it was refused.
+      Measured and added: `"null"`, `" null "`, `"NULL"` and `"Null"` for seven kinds of
+      member (the last two refused, as Jackson refuses them).
+    - **The check's loop messages** were spread into one call, a RangeError past about
+      130,000 of them; now pushed one by one. A case of one entity with 140,000 values and
+      as many columns gets Java's 140,000 messages.
+    - **A member given twice** and **deep nesting under an ignored member after text**:
+      declared, T039b's rows (above); the module's note and this record's corrected.
+    - **Tests only** (Node already matched Java): texts read again by `parseFirst` (a number
+      in a text member, or text after the value) with every escape, a raw control
+      character, a form feed between tokens and a bad `\u`; decoded values checked against
+      Java's; and the review's 18 check cases (`FALSE`, an id `""`, interactors alone, an
+      interactor's empty mapping, `ncbi nucleotide`, `R-HSA-1.2.3`, repeated resources…),
+      all measured. Its mutants now caught: `\n` read as `\r`, `\/` as a backslash, `\u`
+      in base 10, a raw control character taken, a form feed taken as space, the stack's
+      RangeError not refused, the 2^53 bound dropped, the text `null` refused, the messages
+      spread.
+    - The harness is now in the repository (`tools/analysis-node/java-probes/`), its output
+      for the fixtures' cases the same as the one run here.
   - **Timing** (a synthetic import of 16 MB: 2,500 pathways, 96,781 entities, four
     columns; `scratchpad`, not kept): reading and checking 0.39-0.52 s on the main thread
     (0.92-1.39 s before the JSON.parse path; JSON.parse alone 0.16-0.21 s, a reviver for
@@ -2909,7 +2933,11 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     missing `includeDisease` or `llp`) as the caller's 400; what Java keeps that its own
     reads cannot answer (an identifier's values `null`; an entry the check's loop skips
     mapping to no main resource or to `TOTAL`; a reaction of `TOTAL`; a `null` pathway
-    name, column names or warning; a Long past 2^53) refused; an import's token its own,
+    name, column names or warning; a Long past 2^53) refused; a member given twice whose
+    first occurrence Jackson cannot bind, taken from its last (#1590's review); a text with
+    something after its value (so JSON.parse cannot read it) nested past the stack under an
+    ignored member (`expValues`, `resources`), which Jackson skips in a loop, refused
+    (#1590's review); an import's token its own,
     not shared with an analysis of the same text; an imported species' name and taxonomy
     id the file's, not the JVM's first met; and the row above. Operation 17 joins the rows
     of the results folder's bound, the token after a restart, a held result gone, and two

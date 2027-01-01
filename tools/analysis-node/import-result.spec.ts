@@ -107,10 +107,53 @@ describe("an import's text, as Jackson reads it", () => {
     for (const [name, c] of Object.entries(JACKSON.texts)) {
       // Java's check throwing (its NullPointerException, its 500) is the caller's 400 here.
       const expected = c.refused || c.throws ? 'refused' : c.messages;
-      expect([name, checked(c.text)]).toEqual([name, expected]);
+      expect([name, checked(c.text)]).toEqual([name, DECLARED[name] ?? expected]);
     }
   });
+
+  it('decodes a text read again by parseFirst as Jackson does (measured)', () => {
+    // A number in a text member sends the whole text to parseFirst; text after it, too.
+    const name = (text: string) =>
+      (readImport(text) as { pathways: { name: string }[]; summary: { sampleName: string } } | null)
+        ?.pathways[0]?.name;
+    const again = JACKSON.texts['fallback-escapes']?.text ?? '';
+    expect(name(again)).toBe('a\nb/cA\\d"e\tf\rg\bh\fi');
+    expect(pluck(readImport(again), ['summary', 'sampleName'])).toBe('5');
+    expect(name(JACKSON.texts['trailing-escapes']?.text ?? '')).toBe('a\nb/cA\\d');
+  });
+
+  it('reads a text too deep for its stack as Java does where Jackson refuses it, or declares it', () => {
+    const base = JSON.stringify(JACKSON.base);
+    const deep = (n: number) => '['.repeat(n) + ']'.repeat(n);
+    // Measured: Jackson refuses a list of text given arrays (100,000 deep, text after it).
+    expect(checked(`${base.replace('"warnings":["w"]', `"warnings": ${deep(100_000)}`)} x`)).toBe(
+      'refused'
+    );
+    // Measured: Jackson skips an ignored member's children in a loop, and takes these. JSON.parse
+    // reads the first; the second, with text after it, is read by parseFirst, whose recursion
+    // refuses it (declared, T039b's row).
+    const ignored = base.replace(
+      '"columnNames":[]',
+      `"columnNames":[],"expValues": ${deep(20_000)}`
+    );
+    expect(checked(ignored)).toEqual([]);
+    expect(checked(`${ignored} x`)).toBe('refused');
+  });
 });
+
+/**
+ * What Java does that this reader declares otherwise (T039b's rows in
+ * documentation/declared-differences.md): a member given twice, whose every
+ * occurrence Jackson binds in turn, so a first it cannot bind refuses the
+ * import, where JSON.parse keeps the last alone; and a database id past 2^53,
+ * which Java's Long holds and a number here cannot.
+ */
+const DECLARED: Record<string, string[] | 'refused'> = {
+  'dup-bad-first': [],
+  'dup-object-bad-first': [],
+  'dup-list-bad-first': [],
+  'dbId-past-2-53': 'refused',
+};
 
 describe("an import checked as analysis-core's ExternalAnalysisResultCheck checks it", () => {
   for (const c of CASES)
@@ -130,6 +173,27 @@ describe("an import checked as analysis-core's ExternalAnalysisResultCheck check
     expect(checked(without('sampleName'))).toEqual(['The summary does no contain the sample name']);
     // `AnalysisType.getType(null)`: Java's NullPointerException.
     expect(checked(without('type'))).toBe('refused');
+  });
+
+  it("says the check's loop message once for each number it counts, however many (measured: 140,000)", () => {
+    const n = 140_000;
+    const doc = JSON.parse(textNamed('ora')) as {
+      expressionSummary: unknown;
+      notFound: unknown[];
+      pathways: { data: { entities: { exp: number[] }[]; statistics: { exp: number[] }[] } }[];
+    };
+    doc.expressionSummary = { columnNames: Array<string>(n).fill('c'), min: 0, max: 1 };
+    doc.notFound = [];
+    for (const pathway of doc.pathways) {
+      for (const entity of pathway.data.entities)
+        entity.exp = [5, ...Array<number>(n - 1).fill(0.5)];
+      for (const statistic of pathway.data.statistics) statistic.exp = Array<number>(n).fill(0.5);
+    }
+    const messages = checked(JSON.stringify(doc));
+    expect(messages.length).toBe(n);
+    expect(messages.at(-1)).toBe(
+      `The value in position 1 in 'exp' field is not between the specified boundaries in of entity ${String(n)} for pathway 1`
+    );
   });
 
   it("checks the version against the data's release, naming the service's first as Java does", () => {

@@ -348,7 +348,7 @@ function checkData(data: Data, e: Expression, i: number, messages: string[]) {
     const entity = need(entities[j - 1], 'entity');
     if (!entity.id) messages.push(`No identifier provided for entity ${String(j)} of pathway ${p}`);
     const loop = checkLoop(e, entity.exp, j, 'entity', i);
-    messages.push(...loop.messages);
+    for (const message of loop.messages) messages.push(message);
     j = loop.j;
     if (!entity.mapsTo?.length)
       messages.push(`No mapping provided in the entity ${String(j)} for pathway ${p}`);
@@ -371,7 +371,7 @@ function checkData(data: Data, e: Expression, i: number, messages: string[]) {
     if (!found.id)
       messages.push(`No identifier provided for interactor ${String(j)} of pathway ${p}`);
     const loop = checkLoop(e, found.exp, j, 'interactor', i);
-    messages.push(...loop.messages);
+    for (const message of loop.messages) messages.push(message);
     j = loop.j;
     if (!found.mapsTo?.length)
       messages.push(`No mapping provided in the interactor ${String(j)} for pathway ${p}`);

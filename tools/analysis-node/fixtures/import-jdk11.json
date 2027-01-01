@@ -1,5 +1,5 @@
 {
-  "about": "Spec 040 T039a: synthetic imports (ReactomeGSA's shape; two the replay corpus's own, by `file`) and what analysis-core 74e3ffe's check makes of them on JDK 11 (its classes compiled unchanged, jackson-databind 2.13.4.2): refused by Jackson (`refused`, the exception's class), the check's exception (`throws`), or its messages (`messages`, none for a result it takes). Measured with scratchpad/t039-java/harness/Import.java (T039a's record).",
+  "about": "Spec 040 T039a: synthetic imports (ReactomeGSA's shape; two the replay corpus's own, by `file`) and what analysis-core 74e3ffe's check makes of them on JDK 11 (its classes compiled unchanged, jackson-databind 2.13.4.2): refused by Jackson (`refused`, the exception's class), the check's exception (`throws`), or its messages (`messages`, none for a result it takes). Measured with tools/analysis-node/java-probes/ImportProbe.java.",
   "cases": [
     {
       "case": "expression",
