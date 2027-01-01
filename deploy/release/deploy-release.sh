@@ -1647,24 +1647,13 @@ step_cleanup() {
 
 # status: what serves, what is staged, and the last long step: its state and its log.
 step_status() {
-  local folder tag line
+  local folder tag line last=''
   read_settings
   state_folder
-  if read_record && [ -n "${record[release]-}" ]; then
-    case "${record[state]-}" in
-      switched) say "serving ${record[release]} ${record[image_tag]:-unknown}" ;;
-      rolled-back) say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}" ;;
-      *) say "unfinished: the ${record[state]:-switch} of release ${record[release]}: run switch or rollback again" ;;
-    esac
-  else
-    say 'serving: no switch recorded'
-  fi
-  for folder in "$state/stage"/*; do
-    [ -f "$folder/staged" ] || continue
-    [ "${record[state]-}" != switched ] || [ "${folder##*/}" != "${record[release]-}" ] || continue
-    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged")"
-    say "staged ${folder##*/} ${tag:-unknown}"
-  done
+  # The last long step's end, read before the record: a switch or rollback writes its
+  # record whole before it records its end, so an end read first has a record at least as
+  # new behind it, and one report never says unfinished beside done. (Read the other way
+  # round, a switch ending between the two reads was both.) Said last, as ever.
   if read_progress; then
     # Running, but nothing holds the lock: the step was killed (a reboot, say).
     # Read again while holding the lock: a step that ended in between wrote its end, and
@@ -1682,7 +1671,25 @@ step_status() {
       fi
       [ -z "$held" ] || exec {held}>&-
     fi
-    say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
+    last="last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
+  fi
+  if read_record && [ -n "${record[release]-}" ]; then
+    case "${record[state]-}" in
+      switched) say "serving ${record[release]} ${record[image_tag]:-unknown}" ;;
+      rolled-back) say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}" ;;
+      *) say "unfinished: the ${record[state]:-switch} of release ${record[release]}: run switch or rollback again" ;;
+    esac
+  else
+    say 'serving: no switch recorded'
+  fi
+  for folder in "$state/stage"/*; do
+    [ -f "$folder/staged" ] || continue
+    [ "${record[state]-}" != switched ] || [ "${folder##*/}" != "${record[release]-}" ] || continue
+    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged")"
+    say "staged ${folder##*/} ${tag:-unknown}"
+  done
+  if [ -n "$last" ]; then
+    say "$last"
     # Its log: the step's own lines (its commands' errors are kept apart), printable
     # only, the last forty.
     while IFS= read -r line; do say "log: $line"; done < <(LC_ALL=C tr -cd '[:print:]\n' <"$state/last.log" 2>/dev/null | tail -40 | cut -c1-300)
