@@ -34,7 +34,8 @@
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
   (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
   T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
-  review; T033h on 1 Jan 2027, by #1585's review; T036a and T036b on 1 Jan 2027, when T036
+  review; T033h on 1 Jan 2027, by #1585's review; T033i on 1 Jan 2027, by the periodic
+  review of that day (c); T036a and T036b on 1 Jan 2027, when T036
   was split (#1586): its done-criterion's corpus cases need the fixed Java and T045; T037a
   and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
@@ -735,6 +736,11 @@ built at the branch's commit.
   - tie order;
   - an undecodable token as 400 (the existing row "An analysis token that cannot be
     read" covers content-node's; this row is the AnalysisService's own, and cites it);
+  - a `resource` that names none as 400 (FR-024, the owner's of 25 Dec 2026): in the Node
+    service, operations 3–8, 21–23 and 26–33 (T033b-2a, T034, T035, T036a, each leaving
+    its row here), where today's Java answers 200 (T008: `identifier-wrong-resource` and
+    `token-wrong-input`). Added by the periodic review of 1 Jan 2027 (c): the records said
+    "its row stays T023's", but this list did not name it;
   - the URL fetch rules (described by what they do).
 
   Each row carries the counts from T008 and T022, with Status "spec only" until it
@@ -2039,6 +2045,29 @@ answering 501 first.
       (`[ \t\n\v\f\r]`, on `main` too; `JAVA_SPACE` is on `v100` only, so after the
       merge, or on `v100`) and `tools/java-compat/tika-sniff.ts` (beside `JAVA_SPACE`
       itself).
+- [ ] T033i **(main)** Java's hashCodes and Kryo's capacity once, in `tools/java-compat`
+      (the periodic review of 1 Jan 2027, c). #1583's /simplify left "one `longHash` and
+      the Kryo map capacity in `tools/java-compat` (moved on `main` first)" in the ticked
+      T035, held by no open task. Each is written in analysis-node today:
+  - `Long.hashCode`: `longHash`, one copy since the periodic review of 1 Jan 2027 (c), in
+    `core/mapping.ts` (result-summary.ts' copy removed; a mutant dropping the high half of
+    `core/mapping.ts`' passed every spec while it was a copy of its own), beside java-compat's
+    `JavaHashMap.longObjectsHash`;
+  - `Identifier.hashCode` (`31 * a + b`) and `Objects.hash`: kryo-order.ts's `hash31` and
+    `interactorHash`, `core/mapping.ts`' `mainIdentifierHash` and `objectsHash`;
+  - Kryo 5.3.0's HashMap capacity, `n < 3 ? n + 1 : (int) (n / 0.75f + 1f)`, in
+    kryo-order.ts's `kryoMap`, beside `JavaHashMap.capacityFor` (HashSet's and Kryo's set);
+  - `JavaHashMap`'s tree bins order equal hashes "by String.compareTo: the keys are
+    strings". analysis-node keys them by numbers and by `IdentifierMap` objects too. Java
+    orders a `Long` by `compareTo` (as JavaScript's `<` on numbers does), an
+    `AnalysisIdentifier` by its id, and the other keys (`Identifier`, `MainResource`,
+    `IdentifierMap`, an `InteractorIdentifier`) by `identityHashCode`, which no run repeats
+    (T037a's B-L1 note). The comment says so, and a case holds the numeric order.
+
+  On `main` first, each with a spec against the JDK's values (a long past 2^32 among
+  them); then, after the sync, analysis-node's core and kryo-order.ts take them on
+  `v100`. Seen failing: each helper's spec with the helper changed.
+
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2346,6 +2375,13 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         comparison will show it.
       - FR-024's `resource` 400 now reaches operations 28–30, 32 and 33 too, where Java
         answers 200; its row stays T023's.
+    - **What the Kryo comparison proves, said plainly** (the periodic review of 1 Jan 2027,
+      c, as #1587's review said of T037a's): `Found.java` is given the same entities and
+      reactions, in the same order, that `found-summary.ts` reads from the stored form. It
+      proves the orders Kryo reads them back in and the ports of `FoundEntities`,
+      `FoundElements` and `getFoundReactions`, not that the stored `found` triples and
+      `reactions` are what Java's analysis puts in `PathwayNodeData` (T031–T033's port; the
+      recordings check statuses alone). That waits for T045.
 - [x] T036a [US3] (#1586) Interactors: the interactor table in the analysis (counting entities
       and interactors together, fix c's definition), interactors through operations 3–8 and
       21–30, and operation 31. Seen failing: the combined p-value with entity-only k (bug c
@@ -2453,10 +2489,20 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         14,823 rows for its six interactors-on cases that analyse (counted here by case;
         the review's 13,845 leaves out `form-projection`'s 978). And B-L1 is likelier to
         show for interactors than for entities, with many per pathway sharing buckets.
+      - **Also said plainly** (the periodic review of 1 Jan 2027, c): `Interactors.java` is
+        given the quadruples `found-summary.ts` reads. It proves `FoundInteractors` over
+        Kryo's read, not which interactors the analysis keeps (`processInteractor`), nor
+        fix (c)'s counts. Those rest on the reading, #1586's review, the recordings'
+        statuses and T036b.
 - [ ] T036b [US3] Interactors against the fixed Java: the interactors-on corpus cases pass
       against the fixed Java and golden (T036's done-criterion, split from T036a on 1 Jan
       2027). After T010–T015a (T012 is fix (c)) and with T045's run; its answers' orders
       show B-L1 for interactors too.
+  - Its golden half needs no fixed Java (the periodic review of 1 Jan 2027, c): the Node
+    service's n, p and k for the interactors-on cases against `99.tsv`'s 14,823 rows,
+    with `--dump`, as T008 ran today's Java against golden. Run with today's Java as B
+    under `--expect information`, it would test fix (c)'s counts against analysis-core's
+    own found sets before T012 exists. Whether to run it early is in "Open for the owner".
 - [ ] T037 [US3] Expression data: per-pathway column averages over de-duplicated
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
       identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results
@@ -2768,6 +2814,31 @@ decision with its date and reasons.
     information only, so "at today's speed" is measured. It is not set against the Node
     service's.
   - C7–C9 are gathered for the Node service (and the fixed Java, as information).
+  - **What the Node service's stored result costs, in one place** (the periodic review of
+    1 Jan 2027, c; the two items below give the numbers). The stored form grew in a day:
+    `FORMAT` 1 (T033b, T035: each pathway's `found` triples and `reactions` pairs), 2
+    (T036a: `names` and each pathway's interactor quadruples), 3 (T037a: each submitted
+    identifier's `values` and each counter's `exp`). Measure, for a whole-proteome
+    submission with interactors on and for a large expression submission:
+    - the analysis in a worker: time and RSS (#1586's item);
+    - **`ANALYSIS_LIMIT` of them at once.** The pool runs `POOL_SIZE` (4) workers, the
+      gateway's `ANALYSIS_LIMIT` (4), in one container whose `mem_limit` is
+      `ANALYSIS_NODE_MEM_LIMIT` (4g by default, `docker-compose.yml`). #1586's synthetic
+      bench took 2.6 GB RSS with one worker (the process's, the shared data file in it);
+      four such analyses at once could pass the limit even at the third of that estimated
+      for real data, with the main thread's copy of each result while it is stored. One
+      at a time, the limit is not tested;
+    - the store on the main thread: the averages (#1587's item) and `encodeStored`, one
+      `JSON.stringify` of the whole result with a replacer called for every value, whose
+      string V8 bounds at 536,870,888 characters (`buffer.constants.MAX_STRING_LENGTH`,
+      Node 24): a result past it is a `RangeError`, the service's 500;
+    - every token read: `decodeStored` parses the whole file on the main thread, each read,
+      for any operation (0.12–0.16 s of the synthetic 13.4 MB file);
+    - the stored file's size against the results folder's bound (2.5 GB unless
+      `ANALYSIS_RESULTS_BOUND` says otherwise);
+    - the health check: `curl -m 5` every 30 s, unhealthy after 3 failures in a row, so a
+      main thread held for more than 5 s fails a probe. With no restart policy, it is
+      reported, not acted on, once the gateway has started.
   - **Owed** (#1587's review): an expression analysis's stored averages are made on the
     service's main thread, once, as the result is stored. A synthetic result of 20,000
     identifiers by 10 columns, 2,000 pathways and 535,666 found triples took 2.5 s to make
@@ -2946,10 +3017,19 @@ decision with its date and reasons.
     `HUMAN` (48887) and the `JSON_TYPE`, `TEXT` and `UPLOAD` media types
     (`identifiers-endpoints.ts` and `mapping-endpoints.ts`; `TEXT` in
     `database-endpoints.ts` too).
+  - Known already (the periodic review of 1 Jan 2027, c): what #1583's and #1586's
+    /simplify passes left "as they reach past this diff", recorded in the ticked T035 and
+    T036a and held by no open task until now: operation 25's `notFoundAnswer` reads its
+    set back by its own code, not through kryo-order.ts's `kryoSet`; one paging helper for
+    25, 30 and 31 (25 pages by its own code, 30 and 31 by found-summary.ts's `pageOf`);
+    32's and 33's identifiers normalised once; the entities' `foundTotal` keys, unique
+    already, merged without a sort. And `core/mapping.ts`' `mainIdentifierHash` and
+    `objectsHash` beside kryo-order.ts's `hash31` and `interactorHash`, the same hashCodes
+    (their java-compat home is T033i's).
 - [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
       `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
-      2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1579,
-      `main`'s head is the two branches' merge base, and both versions hold the same ten
+      2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1585
+      (as after #1579), `main`'s head is the two branches' merge base, and both versions hold the same ten
       Node modules (T032a's nine, and T033c-1's `analysis-token`), so git takes `v100`'s
       without a conflict. The check stays: a change to the file on `main` before the
       merge makes it a conflict again.
@@ -2972,8 +3052,17 @@ decided.
   2026). `100.tsv` should say which.
 - **T031:** the order of two main identifiers in one `HashSet` bucket (the periodic
   review of 26 Dec 2026, B-L1). The file's order is taken, and no hash column was added
-  (the owner's decision); whether the corpus's answers are measured for it before T035
-  and T036 rely on it stays open.
+  (the owner's decision). T035, T036a and T037a now rely on it (the periodic review of
+  1 Jan 2027, c): where two keys share a bucket, the core's order stands for the order
+  Java's analysis met them in, in 25's identifiers not found, 28–30's found identifiers
+  and what they map to, 28, 29 and 31's interactors, 32's and 33's reactions, and the
+  last bit of each pathway's expression averages (the `exp` of 3–8 and 21–23, and 22's
+  `min` and `max`). Whether the corpus's answers are measured for it before T045, or the
+  data file's next version writes each entity's Java hash, stays open.
+- **T036b:** whether its golden half runs before the fixed Java: the Node service's
+  interactors-on n, p and k against `99.tsv`, with today's Java as the other side under
+  `--expect information`. Fix (c)'s counts have only self-consistent checks until then
+  (the periodic review of 1 Jan 2027, c).
 - **T050:** which service is the release check's other side in each outcome (the
   periodic review of 25 Dec 2026).
 - **T033c-2:** the zone production's Java AnalysisService runs in. UTC is assumed from
@@ -3037,8 +3126,8 @@ decided.
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
     T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578, in
     `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2, #1580). T033d's
-    second half, T033f and T033g on `main` any time, one open at a time (T033g done:
-    #1584, its `SPACE` in #1585); T033h's case on `main` any time, its `JAVA_SPACE` copies on
+    second half, T033f, T033g and T033i on `main` any time, one open at a time (T033g done:
+    #1584, its `SPACE` in #1585; T033i's analysis-node half on `v100` after the sync); T033h's case on `main` any time, its `JAVA_SPACE` copies on
     `v100` or after the merge; T033e on `v100`, or after the `v100` merge (its note).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.

@@ -43,6 +43,7 @@ import { JavaNumberFormat, javaParseInt } from '../java-compat/java-numbers.ts';
 import { JAVA_SPACE, javaTrim } from '../java-compat/java-strings.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
 import type { AnalysisData } from './core/data.ts';
+import { longHash } from './core/mapping.ts';
 import { expressionValues } from './expression.ts';
 import {
   C,
@@ -258,12 +259,6 @@ function comparator(result: StoredResult, query: SortQuery) {
     ? (a: StoredPathway, b: StoredPathway) => ascending(b, a)
     : ascending;
 }
-
-/** A Long's hashCode: its two halves exclusive-or'd. */
-export const longHash = (value: number) => {
-  const bits = BigInt(value);
-  return Number(BigInt.asIntN(32, bits ^ (bits >> 32n)));
-};
 
 /** A list sorted as `Collections.reverseOrder()` sorts it by count: descending, equal counts in place. */
 const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => b[1] - a[1]);

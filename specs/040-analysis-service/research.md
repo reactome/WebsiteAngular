@@ -957,4 +957,5 @@ MainIdentifier(emi, entity.getExp())`, line 122), and `AnalysisIdentifier`'s `eq
 service (T037), with one value per main identifier: the rows of the submitted identifiers
 mapped to it averaged first, then a pathway's average over its main identifiers. T015a
 is one of the fixed Java's fixes beside defects (a)–(e). The Node service's averages are T037a's
-(#1587): made from the stored result when it is read, so a fresh and a stored answer agree.
+(#1587): made once from the stored result as it is stored, and kept in it, so a fresh and a
+stored answer agree.
