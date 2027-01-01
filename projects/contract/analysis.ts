@@ -137,8 +137,6 @@ export interface AnalysisResult {
 
 /**
  * A pathway of a result filtered by species: its statistics without its names.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisPathwayBase {
   stId: string;
@@ -149,8 +147,6 @@ export interface AnalysisPathwayBase {
 
 /**
  * A result's pathways in one species (`/token/{token}/filter/species/{species}`).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisSpeciesFilteredResult {
   type: AnalysisType | string;
@@ -160,8 +156,6 @@ export interface AnalysisSpeciesFilteredResult {
 
 /**
  * How many pathways have a size in one bin (`/token/{token}/pathways/binned`).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisBin {
   key: number;
