@@ -43,6 +43,7 @@ import { JavaNumberFormat, javaParseInt } from '../java-compat/java-numbers.ts';
 import { JAVA_SPACE, javaTrim } from '../java-compat/java-strings.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
 import type { AnalysisData } from './core/data.ts';
+import { expressionValues } from './expression.ts';
 import {
   C,
   compareDoubles,
@@ -140,6 +141,13 @@ function mainSlot(result: StoredResult, resource: string): number {
   const upper = normalised(resource);
   const main = result.resources.findIndex((r) => r.name === upper && !r.aux);
   return main < 0 ? -1 : 2 + main;
+}
+
+/** `getResource`'s counter slot (2 + r): a main or auxiliary resource; -1 for none. */
+function resourceSlot(result: StoredResult, resource: string): number {
+  const name = resourceName(resource);
+  const r = result.resources.findIndex((x) => x.name === name);
+  return r < 0 ? -1 : 2 + r;
 }
 
 /**
@@ -242,9 +250,7 @@ type SortQuery = Pick<ResultQuery, 'sortBy' | 'order' | 'resource'>;
 function comparator(result: StoredResult, query: SortQuery) {
   const upper = query.sortBy?.toUpperCase();
   const type = SORT_TYPES.find((t) => t === upper) ?? 'ENTITIES_PVALUE';
-  const name = resourceName(query.resource);
-  const r = result.resources.findIndex((resource) => resource.name === name);
-  const slot = r < 0 ? 0 : 2 + r;
+  const slot = Math.max(resourceSlot(result, query.resource), 0);
   const ascending = (a: StoredPathway, b: StoredPathway) =>
     compareNullable(sortValue(type, a, slot), sortValue(type, b, slot)) ||
     genericCompare(a, b, slot);
@@ -362,8 +368,7 @@ function statistics(
     ['interactorsFound', interactors ? count(curated, C.interactorsFound) : null],
     ['pValue', nullable(counter, C.pValue), true],
     ['fdr', nullable(counter, C.fdr), true],
-    // Expression values per pathway: T037's.
-    ['exp', doubleList([])],
+    ['exp', doubleList(expressionValues(result, pathway, slot))],
   ]);
   const reactions = nonNullJson<AnalysisReactionStatistics>([
     ['resource', resource],
@@ -537,8 +542,13 @@ export function pathwaysAnswer(result: StoredResult, query: ResultQuery, ids: re
 /**
  * `filterBySpecies` (operation 22): `filterPathways(resource,
  * importableOnly)`, sorted, those of the species with this database id, each
- * as `PathwayBase`. The expression summary's bounds come from each pathway's
- * expression values, which are T037's: with none, they are null.
+ * as `PathwayBase`. The expression summary's bounds are found over those
+ * pathways' values (expression.ts), in their order, as Java's loop finds
+ * them: the resource's (`getResource`, a main or auxiliary one) or, for
+ * `TOTAL` exactly as written, the TOTAL's, never the importable one; for any
+ * other resource none. Java's loop sets `max` only for a value not below
+ * `min` (`if (min == null || exp < min) … else if (max == null || exp > max)`),
+ * so a descending run leaves it null, and Jackson leaves a null out.
  */
 export function speciesFilteredAnswer(
   result: StoredResult,
@@ -547,22 +557,34 @@ export function speciesFilteredAnswer(
 ) {
   const { kept } = filtered(result, { ...query, ...UNFILTERED, page: null, pageSize: null });
   kept.sort(comparator(result, query));
-  const pathways = kept
-    .filter((pathway) => result.species[pathway.species]?.dbId === dbId)
-    .map((pathway) =>
-      nonNullJson<AnalysisPathwayBase>([
-        ['stId', pathway.stId],
-        ['dbId', pathway.dbId],
-        ['entities', statistics(result, pathway, query).entities],
-        ['disease', pathway.inDisease],
-      ])
-    );
+  const own = resourceSlot(result, query.resource);
+  const slot = own >= 0 ? own : query.resource === TOTAL ? 0 : -1;
+  let min: number | null = null;
+  let max: number | null = null;
+  const ofSpecies = kept.filter((pathway) => result.species[pathway.species]?.dbId === dbId);
+  for (const pathway of ofSpecies)
+    for (const value of slot < 0 ? [] : expressionValues(result, pathway, slot)) {
+      // A null average (an imported result's, T039) is Java's NullPointerException here.
+      if (value === null) continue;
+      if (min === null || value < min) min = value;
+      else if (max === null || value > max) max = value;
+    }
+  const pathways = ofSpecies.map((pathway) =>
+    nonNullJson<AnalysisPathwayBase>([
+      ['stId', pathway.stId],
+      ['dbId', pathway.dbId],
+      ['entities', statistics(result, pathway, query).entities],
+      ['disease', pathway.inDisease],
+    ])
+  );
   return nonNullJson<AnalysisSpeciesFilteredResult>([
     ['type', result.summary.type],
     [
       'expressionSummary',
       nonNullJson<AnalysisResult['expression']>([
         ['columnNames', [...result.expression.columnNames]],
+        ['min', min, true],
+        ['max', max, true],
       ]),
     ],
     ['pathways', jsonList(pathways)],
@@ -623,14 +645,15 @@ export function resourcesAnswer(result: StoredResult) {
  * set of 12, 24, 48 … (3·2^k) is in a table twice the saved one's. Then
  * `AnalysisHelper.filter`: when both are given, a negative `pageSize` or
  * `page` read as 0, and `pageSize` from `pageSize * (page - 1)`, nothing
- * where that is not within the list. Each identifier's values are T037's:
- * `exp` is empty.
+ * where that is not within the list. Each identifier with its submitted
+ * values (`exp`).
  */
 export function notFoundAnswer(result: StoredResult, pageSize: number | null, page: number | null) {
-  const saved = new JavaHashMap<string, true>();
-  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', true);
-  const read = new JavaHashMap<string, true>({ capacity: JavaHashMap.capacityFor(saved.size) });
-  for (const id of saved.keys()) read.set(id, true);
+  // Each identifier with its row of the result's, for its values.
+  const saved = new JavaHashMap<string, number>();
+  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', row);
+  const read = new JavaHashMap<string, number>({ capacity: JavaHashMap.capacityFor(saved.size) });
+  for (const [id, row] of saved.entries()) read.set(id, row);
   let ids = [...read.keys()];
   if (pageSize !== null && page !== null) {
     const [size, number] = [Math.max(pageSize, 0), Math.max(page, 0)];
@@ -646,7 +669,7 @@ export function notFoundAnswer(result: StoredResult, pageSize: number | null, pa
     ids.map((id) =>
       nonNullJson<NotFoundIdentifier>([
         ['id', id],
-        ['exp', doubleList([])],
+        ['exp', doubleList(result.values[read.get(id) ?? 0] ?? [])],
       ])
     )
   );

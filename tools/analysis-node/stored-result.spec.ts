@@ -264,6 +264,23 @@ describe('the bytes', () => {
     expect(back.pathways[0]?.counters[0]?.[C.entitiesRatio]).toBeNaN();
   });
 
+  it('keeps each identifier’s values, a non-finite one and -0.0 among them (T037)', () => {
+    const stored = made(['P00001', 'P00002'], null, {
+      columnNames: ['a', 'b'],
+      values: [
+        [Number.NaN, -0],
+        [Infinity, 0.1],
+      ],
+    });
+    expect(stored.values).toEqual([
+      [Number.NaN, -0],
+      [Infinity, 0.1],
+    ]);
+    const back = decodeStored(encodeStored(stored));
+    expect(back.values).toEqual(stored.values);
+    expect(Object.is(back.values[0]?.[1], -0)).toBe(true);
+  });
+
   it('reads -0.0 back as -0.0, which JSON alone writes 0', () => {
     const stored = made(['P00001'], null, { columnNames: ['a'], values: [[-0]] });
     expect(Object.is(stored.expression.min, -0)).toBe(true);
@@ -272,11 +289,16 @@ describe('the bytes', () => {
 
   it('refuses what is not a stored result of this format', () => {
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    // Format 1 (before T036's interactors) is not read: its held results are discarded.
+    // Formats 1 (before T036's interactors) and 2 (before T037's values) are not read: their
+    // held results are discarded.
     expect(() => decodeStored(bytes({ ...made(['P00001']), format: 1 }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 3 }))).toThrow();
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 2 }))).toThrow(NotStored);
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 4 }))).toThrow();
     const { names: _names, ...noNames } = made(['P00001']);
     expect(() => decodeStored(bytes(noNames))).toThrow(NotStored);
+    const { values: _values, ...noValues } = made(['P00001']);
+    expect(() => decodeStored(bytes(noValues))).toThrow(NotStored);
+    expect(() => decodeStored(bytes({ ...made(['P00001']), values: [['1']] }))).toThrow(NotStored);
     expect(() => decodeStored(bytes({ format: 1 }))).toThrow();
     expect(() => decodeStored(new TextEncoder().encode('not json'))).toThrow();
     // NotStored, which alone the operation takes for a result to analyse again (#1570's review).

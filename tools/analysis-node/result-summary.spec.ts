@@ -104,7 +104,7 @@ function pathway(
 
 function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): StoredResult {
   return {
-    format: 2,
+    format: 3,
     release: 99,
     summary: {
       type: 'OVERREPRESENTATION',
@@ -120,6 +120,7 @@ function stored(pathways: StoredPathway[], more: Partial<StoredResult> = {}): St
     expression: { columnNames: [], min: null, max: null },
     warnings: [],
     identifiers: [],
+    values: [],
     notFound: [],
     resources: RESOURCES.map(([name, aux]) => ({ name, aux })),
     species: [

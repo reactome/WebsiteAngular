@@ -45,7 +45,8 @@
  *   pathways with a p-value there, every pathway hit (TOTAL), and those with
  *   a p-value in an importable resource (the importable TOTAL).
  *
- * Expression values (T037) are not here yet.
+ * Expression values are averaged when a stored result is read (T037,
+ * expression.ts), from what is found here and each identifier's values.
  *
  * Browser-safe (FR-029): no Node API.
  */

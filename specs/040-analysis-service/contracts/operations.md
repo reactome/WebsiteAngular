@@ -175,7 +175,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     (declared); a matrix parameter (`;`) is Spring's 404 (declared).
   - Done in T033b-1: operation 6; in T033b-2a: its Integer parameters; in T033b-2b:
     operations 3–5, 7 and 8 and the `species` list; in T036a: interactors counted in an
-    analysis (below); the expression values per pathway are T037's.
+    analysis (below); in T037a: the expression values (below).
   - **Interactors** (`interactors=true`, T036a), as `EnrichmentAnalysis.analyse` and
     `PathwayNodeData` (analysis-core `74e3ffe`) count them, with fix (c): each interactor of
     the identifier's interactor keys (its UniProt isoforms' keys too), never projected,
@@ -188,6 +188,29 @@ as the fixed Java, except for the declared differences. "Task" names the
     The p-value's k is that count, in every slot, the TOTALs included, and p the slot's
     interactors ratio (research R3, R4 (c)): today's Java passes the TOTALs' entities alone
     (bug c); T023's row declares it.
+- **Expression values** (T037a), as `PathwayNodeData.getExpressionValuesAvg`
+  (analysis-core `74e3ffe`) with T015a's weighting (research R12, the owner's decision of 30
+  Dec 2026), in every answer that writes them, from the stored result (expression.ts):
+  - A pathway's `exp` (the `entities` of 3–8, 21, 22's `PathwayBase` and 23), per column, in
+    the counter slot the statistics are of (TOTAL, the importable TOTAL, or the resource):
+    one value per main identifier found in the slot's resources (equal by its id alone),
+    the rows of every submitted identifier mapped to it averaged first, each row once; and,
+    with interactors, one per interactor found under them (by submitted identifier and
+    accession), its submitted row. Each average skips nulls and is null where none is left;
+    an analysis without values has `[]`. Today's Java keeps one row per main identifier,
+    which one differing between a fresh and a stored result (bug R12): where a main
+    identifier has one row the two agree bit for bit; otherwise T023's row declares it.
+  - The sums in Java's order: a fresh `HashSet` of the main identifiers and interactors (by
+    `String.hashCode` and `Objects.hash`), added as the pathway's `entities` and
+    `interactors` are walked as Kryo 5.3.0 reads them back (B-L1 as below).
+  - The summary's `expression` (3–8, 21): `ExpressionBoundaries` over the submitted rows.
+    22's `expressionSummary`: `min` and `max` over the listed pathways' values, in their
+    order, as Java's loop finds them (`max` set only for a value not below `min`, so a
+    descending run leaves it out), from the resource's slot (`getResource`: a main or
+    auxiliary resource), or, for `TOTAL` exactly as written, the TOTAL's whatever
+    `importableOnly`; none for another resource.
+  - An identifier's `exp` (25's identifiers not found, 28–30's entities, 28, 29 and 31's
+    interactors): its submitted row.
 - **The token reads (21–27)** (T034), as TokenController (analysis-service `9b147e1`) and
   AnalysisStoredResult (analysis-core `74e3ffe`) answer them, from the stored result
   (tools/analysis-node/token-endpoints.ts, result-summary.ts):
@@ -210,8 +233,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     order asked for (`i / pageSize + 1`, Java's int division), -1 where it is not kept.
     27: every stored pathway binned by size, out of a Java HashMap of Integer keys.
   - A page before the first pathway (21, 25) and a `pageSize` of 0 for a pathway found
-    (26), Java's 500, are 400 (declared). Expression values per pathway and per identifier
-    not found are T037's (`exp` is `[]`, and 22's bounds absent).
+    (26), Java's 500, are 400 (declared). Expression values as above (T037a).
 - **What was found, and the reactions (28–30, 32, 33)** (T035), as TokenController
   (analysis-service `9b147e1`, lines 186–243 and 306–369) and analysis-core `74e3ffe`'s
   `FoundEntities`, `FoundElements` and `AnalysisStoredResult.getFoundReactions` answer them
@@ -256,7 +278,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     interacting under the resource upper-cased, `foundInteractors` their number. The order
     is Java's: the pathway's `interactors` as Kryo 5.3.0 rebuilds them, after the analysis
     filled them, then fresh `MapSet`s (measured, T036a's record); B-L1 as above.
-  - Expression values (`exp`) are T037's: `[]`.
+  - Each identifier's `exp` is its submitted row (T037a).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

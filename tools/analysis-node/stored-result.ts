@@ -35,10 +35,15 @@
  *   found by (`interactors`). Each comes in the core's order, not the order
  *   Java's analysis met it in (T031's B-L1).
  *
+ * - **Each submitted identifier's values** (T037), what its found entities,
+ *   interactors and identifiers not found answer as `exp`, and what the
+ *   pathways' averages are made from when they are read (expression.ts), so
+ *   a result read back averages as the result computed did.
+ *
  * A double is kept as JSON writes it, which reads back as the same double; a
- * non-finite one, and -0.0 (which JSON writes 0), as its name. Expression
- * values per pathway are T037's. A stored result is read only by a service
- * of the same release (identifiers-endpoints.ts).
+ * non-finite one, and -0.0 (which JSON writes 0), as its name. A stored
+ * result is read only by a service of the same release
+ * (identifiers-endpoints.ts).
  */
 import type { AnalysisResult } from './core/analysis.ts';
 import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core/data.ts';
@@ -46,9 +51,10 @@ import { PATHWAY_FLAG, PRESENT, RATIOS, TOTALS, type AnalysisData } from './core
 /**
  * The stored form's version: a file of any other is not read (NotStored),
  * so the token reads answer it as a token not held. 2 (T036) adds each
- * pathway's interactors and the `names` they name.
+ * pathway's interactors and the `names` they name; 3 (T037) each submitted
+ * identifier's values.
  */
-const FORMAT = 2;
+const FORMAT = 3;
 
 /** The analysis types an identifiers operation stores (Java's `AnalysisType`). */
 type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION';
@@ -128,6 +134,8 @@ export interface StoredResult {
   readonly warnings: readonly string[];
   /** The submitted identifiers, each once, in the parser's order. */
   readonly identifiers: readonly string[];
+  /** Each submitted identifier's values, in `identifiers`' order: a null is Java's null. */
+  readonly values: readonly (readonly (number | null)[])[];
   /** Rows of `identifiers` found nowhere, in order. */
   readonly notFound: readonly number[];
   /** The main resources, in the data file's order: main resource r is counter slot 2 + r. */
@@ -153,7 +161,7 @@ export interface Submitted {
   readonly summary: StoredSummary;
   readonly projectTo: number | null;
   readonly columnNames: readonly string[];
-  /** Every identifier's values, for the expression summary's bounds. */
+  /** Every identifier's values, in `identifiers`' order. */
   readonly values: readonly (readonly number[])[];
   readonly warnings: readonly string[];
 }
@@ -372,6 +380,7 @@ export function storedResult(
     expression: { columnNames: submitted.columnNames, ...bounds(submitted.values) },
     warnings: submitted.warnings,
     identifiers: submitted.identifiers,
+    values: submitted.values,
     notFound: Array.from(analysis.notFound),
     resources,
     species,
@@ -440,7 +449,11 @@ const isStored = (value: unknown): value is StoredResult =>
     'names',
   ].every((name) => Array.isArray(value[name])) &&
   Array.isArray(value['pathways']) &&
-  value['pathways'].every(isPathway);
+  value['pathways'].every(isPathway) &&
+  Array.isArray(value['values']) &&
+  value['values'].every(
+    (row: unknown) => Array.isArray(row) && row.every((cell: unknown) => double(cell) !== undefined)
+  );
 
 /** What decodeStored throws for bytes that are not a stored form of this format. */
 export class NotStored extends Error {}
@@ -454,13 +467,14 @@ export function decodeStored(bytes: Uint8Array): StoredResult {
     throw new NotStored('not JSON');
   }
   if (!isStored(value)) throw new NotStored('not a stored result of this service');
-  // The doubles a counter or the expression summary may hold, by name where JSON has none.
+  // The doubles a counter, a row of values or the expression summary may hold, by name where JSON has none.
   for (const pathway of value.pathways)
     for (const counter of pathway.counters)
       for (const at of DOUBLES) counter[at] = double(counter[at]) ?? null;
   const { expression } = value;
   return {
     ...value,
+    values: value.values.map((row) => row.map((cell) => double(cell) ?? null)),
     expression: {
       ...expression,
       min: double(expression.min) ?? null,

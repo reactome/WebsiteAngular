@@ -210,6 +210,8 @@ tools/analysis-node/                    # Story 3, on v100
 ├── held.ts                             # a held result read back, an unusable one discarded (T034)
 ├── species-list.ts                     # getSpeciesList and getSpecies among the data file's species (T033b-2b)
 ├── stored-result.ts, result-summary.ts # a result's stored form; filterPathways, getResultSummary and the token reads' answers (T033b, T034)
+├── found-summary.ts                    # FoundEntities, FoundInteractors, getFoundReactions (T035, T036a)
+├── kryo-order.ts, expression.ts       # leaves: a pathway's maps as Kryo reads them back; its expression averages (T037a)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts

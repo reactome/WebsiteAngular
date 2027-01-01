@@ -35,7 +35,8 @@
   (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
   T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
   review; T033h on 1 Jan 2027, by #1585's review; T036a and T036b on 1 Jan 2027, when T036
-  was split (#1586): its done-criterion's corpus cases need the fixed Java and T045.
+  was split (#1586): its done-criterion's corpus cases need the fixed Java and T045; T037a
+  and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -725,6 +726,10 @@ built at the branch's commit.
       (Release100)" section. Its rows are:
   - the #1492 FDRs;
   - the combined p-value with interactors;
+  - the expression averages where several submitted rows map to one main identifier
+    (T015a, T037a): one value per main identifier, its rows averaged first, where today's
+    Java keeps one of the rows, which one differing between a fresh and a stored result
+    (research R12);
   - p-values below about 1e-12;
   - the `llp` rule;
   - tie order;
@@ -2151,7 +2156,7 @@ answering 501 first.
     - The recordings: of the 14 recorded requests to operations 21–27, the 13 Java
       answered 200 answer 200; `token/not-a-token`, Java's 500, is 400 by T020's rule
       (T023's row).
-      Comparing the answers waits for T045. **Owed to T037**: each identifier not found's
+      Comparing the answers waits for T045. **Owed to T037** (done in T037a, #1587): each identifier not found's
       `exp`, and 22's expression bounds (from each pathway's values), are empty or absent;
       the stored form does not yet keep the values.
     - Seen failing, the new specs against `v100`'s sources: all 19 of
@@ -2456,7 +2461,107 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       identifiers, with T015a's weighting (owner, 30 Dec 2026: one value per main
       identifier, its submitted rows averaged first), the null handling, the minimum and maximum, and `EXPRESSION` results
       through every token operation. The expression corpus cases pass, with averages within
-      1e-12 between the sides. Seen failing: averages over duplicated identifiers.
+      1e-12 between the sides. Seen failing: averages over duplicated identifiers. In parts
+      (1 Jan 2027, #1587): the comparison needs the fixed Java (T015a) and T045's run.
+  - [x] **T037a** (#1587) The averages, with T015a's weighting, through every token
+        operation, and their specs. Seen failing: averages over duplicated identifiers.
+    - **Done in #1587, on v100 (1 Jan 2027).** Read from analysis-core `74e3ffe`
+      (`PathwayNodeData`'s `groupEntitiesExpressionValues`, `calculateAverage`,
+      `getEntitiesDuplication`, `getInteractorsDuplication` and `getExpressionValuesAvg`,
+      `EnrichmentAnalysis.analyse` (each main identifier's value carrying the submitted
+      row), `AnalysisIdentifier`, `InteractorIdentifier`, `Identifier`, `MainIdentifier`,
+      `ExpressionBoundaries`, `ExpressionSummary`, `EntityStatistics`,
+      `AnalysisStoredResult.filterBySpecies`, `FoundEntity`, `FoundInteractors`, `IdentifierSummary`,
+      `ResourceFactory.getResource`) and analysis-service `9b147e1`.
+      - **The definition** (T015a's, the owner's of 30 Dec 2026, research R12), per counter
+        slot (TOTAL, the importable TOTAL, each main resource): the main identifiers found in
+        the slot's resources, equal by their id alone as `AnalysisIdentifier` is; each one's
+        value the average of the rows of every submitted identifier mapped to it, each row
+        once; with interactors, each interactor found under them, equal by submitted
+        identifier and accession as `InteractorIdentifier` is, with its submitted row. Then
+        `calculateAverage` over them: per column the values not null, summed, over their
+        number as a double, null where none. The same at both levels. No analysis-core branch
+        holds T015a yet, so the definition is its text: where a main identifier has one row,
+        today's Java and this agree bit for bit (measured below); where it has several, the
+        difference is T023's row (added to T023's list, as T036a left fix (c)'s).
+      - `expression.ts` (new leaf): `averages`, `slotAverages` and `expressionValues`, over
+        the stored result, so a result read back averages as the one computed did (R12's
+        defect cannot arise). `kryo-order.ts` (new leaf): found-summary's Kryo helpers moved
+        (`scripts/check-move.mjs`, a copy reading analysis-node: 6 declarations moved, none
+        changed; what it adds and rebinds is this change's), with `entitiesRead` and
+        `interactorsRead`, a pathway's maps as Kryo reads them back, which found-summary and
+        expression.ts share.
+      - **Where the values now appear:** each pathway's `exp` in 3–8, 21, 22's `PathwayBase`
+        and 23, in the statistics' slot (`[]` for an overrepresentation analysis, as before);
+        22's `expressionSummary` `min` and `max` (T034's owed item), over the listed
+        pathways in their order as Java's loop finds them (`max` only for a value not below
+        `min`, so a descending run leaves it out), the resource's slot (`getResource`, main
+        or auxiliary) or `TOTAL` exactly as written (the TOTAL's, not the importable one,
+        whatever `importableOnly`), none for another; each identifier's submitted row as `exp`
+        in 25 (T034's owed item), 28–30's entities and 28, 29 and 31's interactors. The
+        summary's bounds (3–8, 21) were T033b's already. Downloads are T041's; the species
+        comparison T038's; imports T039's.
+      - **Doubles:** the sums are Java's double additions in Java's order, the order a fresh
+        `HashSet` of the main identifiers (`String.hashCode`) and interactors
+        (`Objects.hash(id, accession)`) iterates, added as `getEntitiesDuplication` and
+        `getInteractorsDuplication` walk the pathway's maps read back by Kryo 5.3.0; a main
+        identifier's rows in that walk's order. Written by java-compat's `javaDouble`
+        (`doubleList`). Checked against Java's recorded answer (below). Java's fresh answer
+        walks the maps as its analysis filled them, not as Kryo reads them, so where two
+        main identifiers share a bucket its last bit may differ from Node's (within R2's
+        1e-12), as B-L1.
+      - **Kryo's order, measured.** `Expression.java` copies analysis-core's classes (fields,
+        equals, hashCodes), fills `entities` and `interactors` as the analysis does, writes
+        and reads them back with the war's Kryo 5.3.0 jars and `ResultDataUtils`' settings on
+        JDK 11, and computes today's `getExpressionValuesAvg` and T015a's weighting over the
+        same walk. 3,300 random pathways (up to 120 entities and 30 interactors, 1–4 columns,
+        short ids sharing buckets, real resource names with two auxiliary), every slot:
+        `expressionValues` equal to T015a's weighting bit for bit in all 3,300; today's Java
+        equal to it in all 1,218 with one row per main identifier and differing in all 2,082
+        with several. Five are kept as `fixtures/expression-order-kryo.json`, each failing one
+        mutant (the walk in the stored order, the sums in insertion order, an interactor
+        hashed by its id, the importable TOTAL with the auxiliary resources, one row kept).
+      - **Against Java's recorded answers** (`tools/analysis-types/recorded/expression.json`,
+        the site's demo analysis with interactors): R-HSA-2514859's found elements (27
+        identifiers, one main identifier each, and an interactor of two accessions) averaged
+        by `slotAverages` give Java's recorded `exp` bit for bit; in the order listed, three
+        of its four columns differ in the last place. The demo file analysed here answers
+        Java's summary `expression` (`columnNames`, `min` -4.9, `max` 4.98) byte for byte, and
+        each of the 28 identifiers Java listed in that pathway has Java's row as its `exp`.
+        The corpus's golden (`99.tsv`) holds no averages, so nothing else there is checkable
+        now.
+      - **The stored form changed** (`FORMAT` 3): each submitted identifier's row (`values`,
+        in `identifiers`' order; a non-finite double or -0.0 by its name). A held result of
+        format 2 is not read (NotStored): discarded and answered as a token not held, under the
+        register's existing row ("A held result the service can no longer read").
+      - The register: no row added or widened (the section 18, the register 225); the
+        weighting's difference is T023's (its list names it). The recordings: the 6 recorded
+        requests of the expression analysis answer their recorded statuses with an expression
+        submission (the demo file, one fixture identifier added so the fixture's pathways are
+        hit), beside the existing replays with plain input.
+      - Seen failing, the new specs against `v100`'s sources: all of `expression.spec.ts`
+        (its module missing), the 4 new cases of `token-endpoints.spec.ts` and 2 of
+        `stored-result.spec.ts`. Mutants, each from a kept copy, restored and compared with
+        `cmp`, all 20 caught by the specs, all run again after /simplify (and, where they reach it, by the Java comparison's
+        600 cases): one row kept per main identifier (today's Java); every row its own value;
+        the sums in insertion order; an interactor hashed by its id; the importable TOTAL with
+        the auxiliary resources (survived the first specs: the fixture has no auxiliary
+        resource; a hand-made case added); interactors left out; a null counted; the walk in
+        the stored order, in kryo-order.ts and in expression.ts; the pathway `exp` empty; 22's
+        `max` a plain maximum, `TOTAL` in any case, `TOTAL` importable (survived first; the
+        hand-made case catches it), the bounds over every species; the not-found, entity and
+        interactor `exp` empty; `values` not decoded by name, or unchecked on reading.
+      - /simplify (one reviewer, the host's one-agent rule): the aggregation through
+        kryo-order's `hashSet`; one `resourceSlot` for the order and 22's bounds; each
+        pathway's values made once per slot per stored pathway read (22 reads them twice; a
+        memo by the pathway alone is the twentieth mutant, caught); 25's rows carried in its
+        `JavaHashMap`s; `interactorsRead`'s hashes through its `split`. The Java comparison
+        run again after it (3,000 more pathways, all the same). Left: `averages`' loop as
+        written, and `values` checked and converted in two passes, as the counters are.
+  - [ ] **T037b** The expression corpus cases pass against the fixed Java and golden, with
+        averages within 1e-12 between the sides (T037's done-criterion). After T015a (whose
+        JUnit fixture should give `Expression.java`'s weighting) and with T045's run; its
+        answers' orders show B-L1 for the sums' last bits.
 - [ ] T038 [US3] Species comparison: operation 20, and its result through the token
       operations; a repeated comparison gives back its token, as Java does. Seen failing:
       the comparison against a species' own projection (not human's).
@@ -2466,6 +2571,11 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       than Java's recorded answer.
   - The statistics given back are the file's, bit for bit. The replay does not judge an
     imported case against golden (research R2), so this task's spec shows it.
+  - An imported result's `exp` may hold nulls, and a pathway's average may then be null
+    (T037a's `expression.ts` skips nulls as `calculateAverage` does). Java's operation 22
+    then throws its NullPointerException (`exp < min` on a null Double, a 500), where
+    T037a's loop passes a null over: measured on an imported result, then matched or
+    declared (T037a, #1587).
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -2804,6 +2914,10 @@ decided.
 - **T053:** whether the replay's `springBoolean` should be java-compat's, and whether
   `scripts/check-move.mjs` runs in CI on pull requests labelled as moves (the periodic
   review of 31 Dec 2026, b).
+- **T037a:** whether an interactor's values are weighted as a main identifier's are. T015a
+  names main identifiers; T037a keeps today's rule for interactors, one value per submitted
+  identifier and accession, so an identifier found as two accessions counts twice, and
+  two submitted identifiers found as one accession count once each (#1587).
 - **The specs' wall-clock budgets** (not this spec's alone): the timing recommendation of
   the periodic review of 31 Dec 2026 (b), its topic E, for the budgets a loaded host
   overran at pre-push.
@@ -2835,7 +2949,7 @@ decided.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
     Java to compare against. T036 in parts: T036a (#1586); T036b after T010–T015a, with
-    T045's run.
+    T045's run. T037 likewise: T037a (#1587); T037b after T015a, with T045's run.
   - T030a on `main` any time, once the owner says yes; it does not wait for the `v100`
     merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
     Done (#1555).
