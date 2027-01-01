@@ -2674,6 +2674,56 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(stdout).toContain('status 99: last: switch 99 interrupted\n');
   });
 
+  it('never says unfinished beside done, for a switch that ends while status reads', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    // The switch's last moments: its record not yet written switched, its end not yet
+    // recorded, the lock held.
+    const record = join(state, 'record');
+    const progress = join(state, 'progress');
+    const ended = { record: `${record}.ended`, progress: `${progress}.ended` };
+    writeFileSync(ended.record, readFileSync(record, 'utf8'));
+    writeFileSync(ended.progress, 'step=switch\nrelease=99\nstate=done\nexit=0\npid=\n');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
+    );
+    writeFileSync(progress, 'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n');
+    // The switch ends, record then end, as status reads the staged folders: once, the
+    // first time status asks sed for a staged image tag.
+    const flipped = join(scratch, 'flipped');
+    const sed = join(bin, 'sed');
+    writeFileSync(
+      sed,
+      [
+        '#!/bin/bash',
+        `case "$*" in *image_tag=*/staged) [ -e '${flipped}' ] || { : > '${flipped}'; /bin/cp -- '${ended.record}' '${record}'; /bin/cp -- '${ended.progress}' '${progress}'; } ;; esac`,
+        'exec env PATH=/usr/bin:/bin sed "$@"',
+        '',
+      ].join('\n'),
+      { mode: 0o755 }
+    );
+    try {
+      const { status, stdout } = holdingTheLock(() => step('status'));
+      expect(status, stdout).toBe(0);
+      // The switch did end during the report.
+      expect(existsSync(flipped)).toBe(true);
+      // Whichever of its states the report caught, it caught one: unfinished and running.
+      expect(stdout).toContain('status 99: unfinished: the switching of release 99');
+      expect(stdout).toContain('status 99: last: switch 99 running\n');
+      expect(stdout).not.toContain('last: switch 99 done');
+    } finally {
+      rmSync(sed, { force: true });
+      rmSync(flipped, { force: true });
+      rmSync(ended.record, { force: true });
+      rmSync(ended.progress, { force: true });
+    }
+    // Asked again, the switch is over: serving, and done.
+    const after = step('status').stdout;
+    expect(after).toContain(`status 99: serving 99 ${good}\n`);
+    expect(after).toContain('status 99: last: switch 99 done (exit 0)\n');
+  });
+
   it('names what serves after a rollback, and an unfinished switch as such', () => {
     serveOld();
     expect(step('switch').status).toBe(0);
