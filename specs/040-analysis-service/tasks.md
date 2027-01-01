@@ -2062,7 +2062,7 @@ answering 501 first.
     orders a `Long` by `compareTo` (as JavaScript's `<` on numbers does), an
     `AnalysisIdentifier` by its id, and the other keys (`Identifier`, `MainResource`,
     `IdentifierMap`, an `InteractorIdentifier`) by `identityHashCode`, which no run repeats
-    (T037a's B-L1 note). The comment says so, and a case holds the numeric order.
+    (T037a's B-L1 note). The comment is to say so, and a case is to hold the numeric order.
 
   On `main` first, each with a spec against the JDK's values (a long past 2^32 among
   them); then, after the sync, analysis-node's core and kryo-order.ts take them on
@@ -2376,8 +2376,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       - FR-024's `resource` 400 now reaches operations 28–30, 32 and 33 too, where Java
         answers 200; its row stays T023's.
     - **What the Kryo comparison proves, said plainly** (the periodic review of 1 Jan 2027,
-      c, as #1587's review said of T037a's): `Found.java` is given the same entities and
-      reactions, in the same order, that `found-summary.ts` reads from the stored form. It
+      c, as #1587's review said of T037a's): `Found.java` is given synthetic stored-form
+      data, the same random entities and reactions, in the same order, that
+      `found-summary.ts` reads, so B-L1 is untested by it. It
       proves the orders Kryo reads them back in and the ports of `FoundEntities`,
       `FoundElements` and `getFoundReactions`, not that the stored `found` triples and
       `reactions` are what Java's analysis puts in `PathwayNodeData` (T031–T033's port; the
@@ -2490,7 +2491,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         the review's 13,845 leaves out `form-projection`'s 978). And B-L1 is likelier to
         show for interactors than for entities, with many per pathway sharing buckets.
       - **Also said plainly** (the periodic review of 1 Jan 2027, c): `Interactors.java` is
-        given the quadruples `found-summary.ts` reads. It proves `FoundInteractors` over
+        given the synthetic quadruples `found-summary.ts` reads, in the stored order (B-L1
+        untested by it). It proves `FoundInteractors` over
         Kryo's read, not which interactors the analysis keeps (`processInteractor`), nor
         fix (c)'s counts. Those rest on the reading, #1586's review, the recordings'
         statuses and T036b.
@@ -3025,7 +3027,9 @@ decision with its date and reasons.
     32's and 33's identifiers normalised once; the entities' `foundTotal` keys, unique
     already, merged without a sort. And `core/mapping.ts`' `mainIdentifierHash` and
     `objectsHash` beside kryo-order.ts's `hash31` and `interactorHash`, the same hashCodes
-    (their java-compat home is T033i's).
+    (their java-compat home is T033i's). And #1587's /simplify "Left: `averages`' loop as
+    written, and `values` checked and converted in two passes, as the counters are"
+    (T037a), to look at with the rest (#1588's review).
 - [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
       `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
       2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1585
