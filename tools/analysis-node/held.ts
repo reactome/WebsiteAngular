@@ -44,7 +44,7 @@ export async function readStored(
 
 /**
  * A held result read back, or undefined where it is gone, unusable, not a
- * stored form of this format (held.ts discards those), or another release's:
+ * stored form of this format (readStored discards those), or another release's:
  * as Java's analyse, which analyses again when it cannot read the result
  * back. Any other failure is the service's own, its 500, and the result
  * stays held.

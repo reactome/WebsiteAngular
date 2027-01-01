@@ -197,6 +197,9 @@ export function isoformKeys(
   return found;
 }
 
+/** `SpeciesNodeFactory.HUMAN_DB_ID`: human's database id, the projections' target. */
+export const HUMAN = 48887;
+
 /** The species' row whose database id is `dbId` (48887 for human), or undefined. */
 export function speciesRow(data: AnalysisData, dbId: number): number | undefined {
   const at = data.sections['species.dbId'].indexOf(dbId);
@@ -204,20 +207,24 @@ export function speciesRow(data: AnalysisData, dbId: number): number | undefined
 }
 
 /**
- * `SpeciesComparison.getSyntheticUserData` (spec 040 T038): for the species
- * whose database id is `dbId`, when it has a hierarchy (a pathway of its
- * own), the main identifiers of its own entities, each once, as a HashSet
- * of `AnalysisIdentifier`s (equal by id) holds them, here in the data
- * file's order; a small molecule's entity, of no species, is none of its.
- * Undefined for a species with no hierarchy, Java's SpeciesNotFoundException.
+ * The species a comparison may be with (spec 040 T038): the row of the
+ * species whose database id is `dbId` when it has a hierarchy (a pathway of
+ * its own), as `SpeciesComparison.getSyntheticUserData` requires; undefined
+ * otherwise, Java's SpeciesNotFoundException.
  */
-export function comparedIdentifiers(data: AnalysisData, dbId: bigint): string[] | undefined {
+export function comparedSpecies(data: AnalysisData, dbId: number): number | undefined {
+  const row = speciesRow(data, dbId);
+  return row !== undefined && data.sections['pathways.species'].includes(row) ? row : undefined;
+}
+
+/**
+ * `SpeciesComparison.getSyntheticUserData` (spec 040 T038): the main
+ * identifiers of the entities of species `row`, each once, as a HashSet of
+ * `AnalysisIdentifier`s (equal by id) holds them, here in the data file's
+ * order; a small molecule's entity, of no species, is none of its.
+ */
+export function comparedIdentifiers(data: AnalysisData, row: number): string[] {
   const s = data.sections;
-  const row =
-    dbId > BigInt(Number.MAX_SAFE_INTEGER) || dbId < 0n
-      ? undefined
-      : speciesRow(data, Number(dbId));
-  if (row === undefined || !s['pathways.species'].includes(row)) return undefined;
   const ids = new Set<number>();
   s['entities.species'].forEach((own, entity) => {
     if (own === row) ids.add(s['entities.mainId'][entity] ?? 0);

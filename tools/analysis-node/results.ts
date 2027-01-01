@@ -103,7 +103,7 @@ export function resultKey(text: string, projectTo: number | null, interactors: b
  * them), then the species compared from and no interactors. Never an input's
  * key: resultKey's first line is an MD5's 32 hexadecimal digits.
  */
-export function comparisonKey(from: number, to: bigint): string {
+export function comparisonKey(from: number, to: number): string {
   return createHash('md5')
     .update(`SPECIES_COMPARISON${String(from)}-${String(to)}\n${String(from)}\nfalse`)
     .digest('hex');

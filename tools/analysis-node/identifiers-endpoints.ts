@@ -54,7 +54,7 @@
  */
 import { analysisError, jsonAnswer, springError } from './answers.ts';
 import { acceptedFile, fileText, readForm, textBody, unreadableForm } from './body.ts';
-import { speciesRow } from './core/mapping.ts';
+import { HUMAN, speciesRow } from './core/mapping.ts';
 import {
   expressionColumnNames,
   parseSubmission,
@@ -83,8 +83,6 @@ import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 const JSON_TYPE = ['application', 'json'] as const;
 const TEXT = ['text', 'plain'] as const;
 const UPLOAD = ['multipart', 'form-data'] as const;
-/** SpeciesNodeFactory.HUMAN_DB_ID. */
-const HUMAN = 48887;
 
 /** The parameters as Spring binds them, or the answer for one it cannot. */
 interface Parameters {

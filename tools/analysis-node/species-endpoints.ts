@@ -43,7 +43,7 @@
  * data file has (a result of another release is analysed again, held.ts).
  */
 import { analysisError, jsonAnswer, springError } from './answers.ts';
-import { comparedIdentifiers, speciesRow } from './core/mapping.ts';
+import { comparedIdentifiers, comparedSpecies, HUMAN, speciesRow } from './core/mapping.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { held } from './held.ts';
 import { PoolUnavailable } from './pool.ts';
@@ -62,8 +62,6 @@ import { JavaNumberFormat, javaParseInteger } from '../java-compat/java-numbers.
 import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
 
 const ROUTE = '/AnalysisService/species/homoSapiens/{species}';
-/** `SpeciesNodeFactory.getHumanNode().getSpeciesID()`: every comparison is from human. */
-const HUMAN = 48887;
 
 /** `@PathVariable Long species`, as Spring converts it; undefined where it cannot (its 400). */
 function speciesId(text: string): bigint | undefined {
@@ -105,8 +103,10 @@ async function compareHomoSapiensTo(
   )
     return springError(request, 400);
 
-  const identifiers = comparedIdentifiers(data, species);
-  if (identifiers === undefined) return analysisError(404, []);
+  // A Long past a double's exact integers, or negative, is no species the data file holds.
+  const dbId = species >= 0n && species <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(species) : -1;
+  const row = comparedSpecies(data, dbId);
+  if (row === undefined) return analysisError(404, []);
   if (importableOnly === null) return springError(request, 400);
   if (!namesResource(data, resource))
     return analysisError(400, [`'${resource}' is not a resource`]);
@@ -117,13 +117,15 @@ async function compareHomoSapiensTo(
     projection: false,
     interactors: false,
     sampleName: null,
-    species: Number(species),
+    species: dbId,
     text: false,
     fileName: null,
     includeDisease: true,
     server: serverName(request),
   };
   const analyse = async () => {
+    // Walked only when the comparison is not held already.
+    const identifiers = comparedIdentifiers(data, row);
     const human = speciesRow(data, HUMAN);
     if (human === undefined) throw new Error(`the data file has no species ${String(HUMAN)}`);
     const analysis = await analyses.pool.analyse({ identifiers, species: human });
@@ -140,7 +142,7 @@ async function compareHomoSapiensTo(
     const { token, stored } = await held(
       analyses,
       data.header.release,
-      comparisonKey(HUMAN, species),
+      comparisonKey(HUMAN, dbId),
       analyse
     );
     return jsonAnswer(

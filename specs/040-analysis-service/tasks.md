@@ -2691,7 +2691,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       DefaultHandlerExceptionResolver answers 500: its bytecode, `javap`): 400 here, a new
       row. No `includeDisease`: `filterPathways(resource, pValue, true, …)`.
     - **The analysis** (`species-endpoints.ts`, new family; `core/mapping.ts`'s
-      `comparedIdentifiers`): a species with no hierarchy (no pathway of its own in the data
+      `comparedSpecies` and `comparedIdentifiers`): a species with no hierarchy (no pathway of its own in the data
       file) is 404, Java's envelope with no message (`ResourceNotFoundException`, the
       recording's `species/homoSapiens/1`); otherwise the main identifiers of its own
       entities (not a small molecule's, of no species), each once, analysed through the pool
@@ -2708,7 +2708,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       reading analysis-node says 3 declarations moved, none changed, missing, added or
       rebound; `held` and `serverName` now exported).
     - **The summary**, measured: analysis-core's own `AnalysisSummary.java` and
-      `AnalysisType.java`, copied unchanged, built as `compareSpecies` builds it and written by
+      `AnalysisType.java` (with `ExternalAnalysisSummary.java`, which it names), copied
+      unchanged, built as `compareSpecies` builds it and written by
       Jackson 2.13.4.2 (Spring Boot 2.7.6's) with NON_NULL on JDK 11:
       `{"token":…,"projection":false,"interactors":false,"type":"SPECIES_COMPARISON",`
       `"species":48892,"text":false,"includeDisease":true}` (the null `projection` through
@@ -2749,7 +2750,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       no route matches), both new
       cases of `core/mapping.spec.ts`, the format case of `stored-result.spec.ts` and the
       route order. Mutants, each from a kept copy, restored and compared with `cmp`, all 23
-      caught: **the comparison projected to the species' own** (T038's named check: R-MMU-10
+      caught, all run again after /simplify (with a 24th, below): **the comparison projected to the species' own** (T038's named check: R-MMU-10
       for R-HSA-1–3), not projected, `projectTo` null, interactors on (survived first: the
       fixture's one interactor is no species' identifier; the pool's request is now
       checked); the key by the path's text, a new key each time; `includeDisease` from the
@@ -2758,6 +2759,19 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       the flag refused before the species, or not refused; `resource` unchecked;
       `PageOutOfRange` not caught; the species by `BigInt` of digits alone; any `warnings`
       read; `FORMAT` not bumped; the 503 check dropped.
+    - /simplify (one reviewer, the host's one-agent rule): the species found
+      (`comparedSpecies`, the 404) apart from its identifiers' scan
+      (`comparedIdentifiers`), which now runs only when the comparison is not held; the
+      species narrowed to a number once (a `Long` past a double's exact integers, or
+      negative, is no species: 404), so `comparisonKey` and the summary take a number;
+      `HUMAN` exported once from `core/mapping.ts`; `readHeld`'s note names `readStored`.
+      A 24th mutant, a species past the safe range narrowed to 32 bits, survived, and
+      `4295016188` (2^32 + 48892) is now a 404 case that catches it. Left, as they reach
+      into `identifiers-endpoints.ts`: one binder for the Integer, Double and Boolean
+      parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400.
+      The reviewer's "possible bug" (25's order for a comparison) is not one:
+      `notFoundAnswer` rebuilds the identifiers not found by their hashes (T034), so only
+      B-L1's bucket ties take the stored order.
     - **Timing** (a synthetic file of release 99's shape, T032's: 23,760 pathways, 122,812
       entities, 16 species, one worker; `scratchpad`, not kept): `comparedIdentifiers` 16 ms
       for 14,000 human entities, 10 ms for 7,254; the first comparison of human with itself

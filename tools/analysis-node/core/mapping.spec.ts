@@ -6,6 +6,7 @@ import { dataFile, fixtureSource, type Model } from '../spec-support.ts';
 import { readData } from './data.ts';
 import {
   comparedIdentifiers,
+  comparedSpecies,
   findKey,
   isoformKeys,
   mapIdentifiers,
@@ -309,14 +310,14 @@ describe('comparedIdentifiers, as SpeciesComparison.getSyntheticUserData', () =>
   });
 
   it('takes the main identifiers of the species’ own entities, each once', () => {
-    expect(comparedIdentifiers(compared, 48892n)).toEqual(['Q00005', 'Q00002']);
+    expect(comparedIdentifiers(compared, 1)).toEqual(['Q00005', 'Q00002']);
     // Not the small molecule's, which has no species.
-    expect(comparedIdentifiers(compared, 48887n)).toEqual(['P00001']);
+    expect(comparedIdentifiers(compared, 0)).toEqual(['P00001']);
   });
 
   it('finds no species without a hierarchy, nor one the file does not hold', () => {
-    expect(comparedIdentifiers(compared, 48895n)).toBeUndefined();
-    for (const dbId of [1n, -48892n, 0n, 9007199254789879n, 9223372036854775807n])
-      expect([dbId, comparedIdentifiers(compared, dbId)]).toEqual([dbId, undefined]);
+    expect([48887, 48892].map((dbId) => comparedSpecies(compared, dbId))).toEqual([0, 1]);
+    for (const dbId of [48895, 1, -48892, 0, -1])
+      expect([dbId, comparedSpecies(compared, dbId)]).toEqual([dbId, undefined]);
   });
 });

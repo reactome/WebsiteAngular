@@ -124,7 +124,7 @@ describe('operation 20', () => {
         spelt,
         first,
       ]);
-    expect(await results.find(comparisonKey(48887, 48892n))).toBe(first);
+    expect(await results.find(comparisonKey(48887, 48892))).toBe(first);
     // Another species, its own token; and human's own identifiers posted are another input.
     const human = (await compared('/species/homoSapiens/48887')).summary.token;
     expect(human).not.toBe(first);
@@ -154,7 +154,8 @@ describe('operation 20', () => {
   });
 
   it('is 404 for a species with no hierarchy, in Java’s envelope with no message', async () => {
-    for (const species of ['1', '-48892', '9223372036854775807', '0'])
+    // 4295016188 is 2^32 + 48892: no species, however a Long is narrowed.
+    for (const species of ['1', '-48892', '9223372036854775807', '0', '4295016188'])
       expect([species, await get(`/species/homoSapiens/${species}`)]).toEqual([
         species,
         { status: 404, body: '{"code":404,"reason":"Not Found","messages":[]}\n' },
