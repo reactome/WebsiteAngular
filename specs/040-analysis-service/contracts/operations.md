@@ -228,8 +228,12 @@ as the fixed Java, except for the declared differences. "Task" names the
     the flag's null (400, declared) and a `resource` naming none (400, FR-024), before the
     analysis, where Java unboxes the flag after it.
   - The analysis: the main identifiers of the species' own entities (a small molecule's,
-    of no species, none of them), each once, analysed projected to human (48887), without
-    interactors, so human's pathways alone are kept. The summary is Java's: `type`
+    of no species, none of them), each once, in the order Java's analysis walks them (a
+    `HashSet<AnalysisIdentifier>` filled in the entities' order, simulated with
+    `JavaHashMap`; measured on JDK 11), analysed projected to human (48887), without
+    interactors, so human's pathways alone are kept, and the identifiers not found come as
+    Java's. (The identifiers operations need no such step: `InputFormat` holds a submission
+    in a `LinkedHashSet`, the input's order, as the parser does.) The summary is Java's: `type`
     `SPECIES_COMPARISON`, `species` the path's species, `projection` and `interactors`
     false, no `sampleName` or `fileName`, `text` false, `includeDisease` true, with Jackson
     writing `species` after `sampleName` (measured with analysis-core's `AnalysisSummary`

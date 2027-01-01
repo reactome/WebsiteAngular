@@ -310,7 +310,8 @@ describe('comparedIdentifiers, as SpeciesComparison.getSyntheticUserData', () =>
   });
 
   it('takes the main identifiers of the species’ own entities, each once', () => {
-    expect(comparedIdentifiers(compared, 1)).toEqual(['Q00005', 'Q00002']);
+    // In a HashSet's order: Q00002's String.hashCode falls in a bucket before Q00005's.
+    expect(comparedIdentifiers(compared, 1)).toEqual(['Q00002', 'Q00005']);
     // Not the small molecule's, which has no species.
     expect(comparedIdentifiers(compared, 0)).toEqual(['P00001']);
   });
@@ -319,5 +320,33 @@ describe('comparedIdentifiers, as SpeciesComparison.getSyntheticUserData', () =>
     expect([48887, 48892].map((dbId) => comparedSpecies(compared, dbId))).toEqual([0, 1]);
     for (const dbId of [48895, 1, -48892, 0, -1])
       expect([dbId, comparedSpecies(compared, dbId)]).toEqual([dbId, undefined]);
+  });
+});
+
+// #1589's review: Java walks getSyntheticUserData's HashSet, not the file's order. Measured on
+// JDK 11 with analysis-core's own AnalysisIdentifier (fixtures/comparison-order-jdk11.json).
+describe('comparedIdentifiers, in the order Java walks its HashSet', () => {
+  const measured = JSON.parse(
+    readFileSync(join(import.meta.dirname, '../fixtures/comparison-order-jdk11.json'), 'utf8')
+  ) as { file: string[]; input: string[] };
+
+  it('gives the identifiers as HashSet<AnalysisIdentifier> iterates them', () => {
+    const data = dataFile({
+      resources: [['UNIPROT', 1]],
+      species: [48887, 48892],
+      pathways: [1, 10],
+      pathwayModels: [{ species: 0 }, { species: 1 }],
+      // Each identifier twice, as two entities (modifications) would hold it.
+      entities: [...measured.file, ...measured.file].map((mainId) => ({
+        species: 1,
+        resource: 0,
+        mainId,
+      })),
+      keys: {},
+      interactorKeys: {},
+      interactors: [],
+    });
+    expect(measured.input).not.toEqual(measured.file);
+    expect(comparedIdentifiers(data, 1)).toEqual(measured.input);
   });
 });

@@ -2694,7 +2694,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       `comparedSpecies` and `comparedIdentifiers`): a species with no hierarchy (no pathway of its own in the data
       file) is 404, Java's envelope with no message (`ResourceNotFoundException`, the
       recording's `species/homoSapiens/1`); otherwise the main identifiers of its own
-      entities (not a small molecule's, of no species), each once, analysed through the pool
+      entities (not a small molecule's, of no species), each once (in Java's HashSet order
+      since #1589's review, below), analysed through the pool
       projected to human (`speciesFrom`, row of 48887), interactors off, and stored with
       `projectTo` 48887 (`getUniqueHitPathways(human)`). Then the flag's null (400, the
       flag row widened) and FR-024's `resource` (400, T023's list), before the analysis,
@@ -2769,9 +2770,43 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       `4295016188` (2^32 + 48892) is now a 404 case that catches it. Left, as they reach
       into `identifiers-endpoints.ts`: one binder for the Integer, Double and Boolean
       parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400.
-      The reviewer's "possible bug" (25's order for a comparison) is not one:
-      `notFoundAnswer` rebuilds the identifiers not found by their hashes (T034), so only
-      B-L1's bucket ties take the stored order.
+      The reviewer's "possible bug" (25's order for a comparison) was dismissed here as
+      B-L1; #1589's review showed it computable (below).
+    - **#1589's review** (1 Jan 2027, of `90d863e9`; one medium finding, fixed; each fix's
+      check seen failing first, on the reviewed code or on a mutant from a kept copy,
+      restored, `cmp`):
+      - **M1: the comparison's identifiers in the file's order, not Java's.**
+        `getSyntheticUserData` collects them in a `HashSet<AnalysisIdentifier>` (default
+        capacity, String.hashCode of the id), which `EnrichmentAnalysis.analyse` (lines
+        55–118) walks, adding each miss to `HierarchiesData`'s `notFound`, another HashSet
+        that Kryo rebuilds; the walk's order also breaks the ties of every set the analysis
+        fills. `comparedIdentifiers` now fills a `JavaHashMap` in the entities' order and
+        gives its keys. Measured: `Order.java` runs analysis-core's own `AnalysisIdentifier`
+        (copied, less its `ExternalIdentifier` constructor, whose classes it would pull in;
+        equals and hashCode unchanged) in JDK 11's own HashSets: 60 accession-like ids in a
+        file order, a third not found, give `fixtures/comparison-order-jdk11.json`'s input
+        order and operation 25's (Kryo's pre-sized rebuild as T034 measured it, in plain
+        Java). Two cases use it: `comparedIdentifiers` in that order, and operation 25 over
+        HTTP on a data file built from it (`spec-support.ts`' new `dataSource` feeds a pool).
+        Both failed on `90d863e9` (the file's order); the fixture pair's
+        `Q00002, Q00005` was confirmed by the same program. Mutants, all caught: a `Map`
+        (the file's order), the set pre-sized, the keys sorted. Independent: the real
+        HashSet's iteration; circular: which ids are not found (the case's own choice).
+      - **The identifiers operations (3–8) need no change:** `InputUtils.getUserData` hands
+        the analysis `InputFormat`'s `LinkedHashSet` (line 41), the input's order, each id
+        once at its first place, as `core/parse.ts` de-duplicates; the misses reach
+        `notFound` in that order, as the Node core stores them. The owner list's B-L1
+        wording is corrected: what is computable is followed; B-L1 is the entities under one
+        key, and `getAllNodes()`'s order within a bucket for a comparison.
+      - **L1:** T047's note splits the time: the worker's analysis 0.36-0.40 s, the main
+        thread's 0.13-0.17 s (`comparedIdentifiers` 20-44 ms with the simulated set,
+        `storedResult` 40-52 ms, `encodeStored` 70 ms).
+      - The blank species' row: Spring's conversion was run by the review
+        (`SimpleTypeConverter` with `DefaultFormattingConversionService`: null, then
+        `MissingPathVariableException`, `sendError(500)`). A species with a hierarchy and no
+        entity of its own is now a case: 200, nothing found, nothing not found, as
+        `getSyntheticUserData`'s empty set analyses (read, not measured); its mutant (such a
+        species refused) caught.
     - **Timing** (a synthetic file of release 99's shape, T032's: 23,760 pathways, 122,812
       entities, 16 species, one worker; `scratchpad`, not kept): `comparedIdentifiers` 16 ms
       for 14,000 human entities, 10 ms for 7,254; the first comparison of human with itself
@@ -2966,8 +3001,11 @@ decision with its date and reasons.
     columns (the synthetic result's file: 13.4 MB), beside the stored size owed under
     #1586's item below.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
-    on a synthetic file of its shape, human with itself took 0.67 s (analysis and store;
-    the others 0.24-0.29 s, a repeat under 0.1 s).
+    on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
+    others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;
+    on the service's main thread 0.13-0.17 s (`comparedIdentifiers` 20-44 ms,
+    `storedResult` 40-52 ms, `encodeStored` 70 ms, a 2.5 MB file), in which every other
+    request waits.
   - **Owed** (#1586's review): a timed whole-proteome submission with interactors on, for
     the Node service, with its memory (the worker's RSS) and its stored result's size. The
     Node core keeps every interactor record and `foundTotal` key per pathway and ancestor,
@@ -3169,7 +3207,11 @@ decided.
 - **T009a:** which analysis-core commit makes the dump (the periodic review of 25 Dec
   2026). `100.tsv` should say which.
 - **T031:** the order of two main identifiers in one `HashSet` bucket (the periodic
-  review of 26 Dec 2026, B-L1). The file's order is taken, and no hash column was added
+  review of 26 Dec 2026, B-L1). What B-L1 covers is only what the data file cannot tell:
+  the order of the entities under one key, and, for a species comparison, the order
+  `getAllNodes()` gives its entities. The order the submitted identifiers are met in is
+  computable and followed (#1589's review): the input's order for 3–8 (`InputFormat`'s
+  `LinkedHashSet`), a `HashSet`'s for 20 (`getSyntheticUserData`). The file's order is taken, and no hash column was added
   (the owner's decision). T035, T036a and T037a now rely on it (the periodic review of
   1 Jan 2027, c): where two keys share a bucket, the core's order stands for the order
   Java's analysis met them in, in 25's identifiers not found, 28–30's found identifiers

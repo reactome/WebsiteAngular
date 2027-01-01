@@ -12,6 +12,7 @@ import { readDataFile } from './data-file.ts';
 import { AnalysisPool } from './pool.ts';
 import { ResultStore, comparisonKey } from './results.ts';
 import { app } from './server.ts';
+import { dataFile, dataSource, type Model } from './spec-support.ts';
 import { decodeStored } from './stored-result.ts';
 
 /**
@@ -245,5 +246,83 @@ describe('operation 20', () => {
         route,
         status,
       ]);
+  });
+});
+
+// #1589's review: the identifiers not found, in operation 25, come in the order Java's
+// HashSets give them: getSyntheticUserData's walked by the analysis, the misses added to
+// HierarchiesData's notFound, read back by Kryo (measured on JDK 11,
+// fixtures/comparison-order-jdk11.json). In the file's order they differ.
+describe('a comparison’s identifiers not found', () => {
+  const measured = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures/comparison-order-jdk11.json'), 'utf8')
+  ) as { file: string[]; notFound: string[]; operation25: string[] };
+  const missing = new Set(measured.notFound);
+  const model: Model = {
+    resources: [['UNIPROT', 1]],
+    // 48895: a hierarchy (pathway 20) and no entity of its own.
+    species: [48887, 48892, 48895],
+    pathways: [1, 10, 20],
+    pathwayModels: [{ species: 0 }, { species: 1 }, { species: 2 }],
+    entities: [
+      { species: 0, resource: 0, mainId: 'H00001', pathways: [[0, []]] },
+      // A mouse entity with a human orthologue (the human entity), or none.
+      ...measured.file.map((mainId) => ({
+        species: 1,
+        resource: 0,
+        mainId,
+        pathways: [[1, []] as const],
+        projection: missing.has(mainId) ? [] : [[0, 0] as const],
+      })),
+    ],
+    keys: Object.fromEntries([
+      ['H00001', [[0, 0]]],
+      ...measured.file.map((id, e) => [id, [[0, e + 1]]]),
+    ]) as Model['keys'],
+    interactorKeys: {},
+    interactors: [],
+  };
+
+  let own: AnalysisPool;
+  let started: Server;
+  let at = '';
+  beforeAll(async () => {
+    own = new AnalysisPool(dataSource(model), 99, { size: 1 });
+    await own.ready;
+    const folder = await ResultStore.open(mkdtempSync(join(scratch, 'order-')), 1_000_000);
+    const state: DataState = {
+      kind: 'ready',
+      data: dataFile(model),
+      analyses: { pool: own, results: folder },
+    };
+    started = await new Promise<Server>((resolve) => {
+      const s = app(() => state).listen(0, '127.0.0.1', () => resolve(s));
+    });
+    at = `http://127.0.0.1:${(started.address() as AddressInfo).port}/AnalysisService`;
+  });
+  afterAll(async () => {
+    await new Promise<void>((resolve) => started.close(() => resolve()));
+    await own.close();
+  });
+
+  it('come in Java’s order, not the data file’s', async () => {
+    const compared = (await (await fetch(`${at}/species/homoSapiens/48892`)).json()) as {
+      summary: { token: string };
+      identifiersNotFound: number;
+    };
+    expect(compared.identifiersNotFound).toBe(measured.notFound.length);
+    const notFound = (await (
+      await fetch(`${at}/token/${compared.summary.token}/notFound`)
+    ).json()) as { id: string }[];
+    expect(notFound.map(({ id }) => id)).toEqual(measured.operation25);
+  });
+
+  it('answers a species with a hierarchy and no identifier of its own: nothing found', async () => {
+    // getSyntheticUserData's empty set: analysed, no pathway hit, nothing not found.
+    const answer = await fetch(`${at}/species/homoSapiens/48895`);
+    expect(answer.status).toBe(200);
+    expect(
+      (await answer.json()) as { pathwaysFound: number; identifiersNotFound: number }
+    ).toMatchObject({ pathwaysFound: 0, identifiersNotFound: 0 });
   });
 });

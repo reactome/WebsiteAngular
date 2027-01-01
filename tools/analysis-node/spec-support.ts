@@ -97,6 +97,11 @@ export interface Model {
 
 /** A data file of version 1 holding `model`, for release 99. */
 export function dataFile(model: Model): AnalysisData {
+  return readData(dataSource(model), 99);
+}
+
+/** `model`'s data file as the service's source hands one over (a pool's too): on a SharedArrayBuffer. */
+export function dataSource(model: Model): { bytes: Uint8Array; sha256: string } {
   const strings: string[] = [];
   const index = new Map<string, number>();
   const string = (text: string) => {
@@ -227,7 +232,10 @@ export function dataFile(model: Model): AnalysisData {
   prefix.write('RANLYS01');
   prefix.writeUInt32LE(1, 8);
   prefix.writeUInt32LE(header.length, 12);
-  return readData({ bytes: Buffer.concat([prefix, Buffer.from(header), body]), sha256 }, 99);
+  const file = Buffer.concat([prefix, Buffer.from(header), body]);
+  const bytes = new Uint8Array(new SharedArrayBuffer(file.length));
+  bytes.set(file);
+  return { bytes, sha256 };
 }
 
 /** The exporter's fixture, as the service's source hands it over: on a SharedArrayBuffer, its digest taken honestly. */
