@@ -34,7 +34,7 @@
   2026, when T033b-2 was split; T033c-1 and T033c-2 on 1 Jan 2027, when T033c was split
   (#1579); T033e on 1 Jan 2027, by #1580 (first written `T033c-owed`, renamed by #1581);
   T033f and T033g on 1 Jan 2027, by the periodic review of that day (b), T033g by #1582's
-  review.
+  review; T033h on 1 Jan 2027, by #1585's review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1988,7 +1988,7 @@ answering 501 first.
   - On `main` first, as T033d's move was (`scripts/check-move.mjs` for the moves). Then,
     after the sync, analysis-node's copies go on `v100`. Seen failing: the absolute-form
     case on content-node (404 before).
-- [ ] T033g **(main)** content-node's remaining copies of java-compat's text helpers (the
+- [x] T033g **(main)** (#1584, in `v100` by #1585) content-node's remaining copies of java-compat's text helpers (the
       periodic review of 31 Dec 2026, b, B-L2, which owed them to a `main` pull request
       that no task held; #1582's review). Each copy is given up for java-compat's:
   - `tools/content-node/custom-interactors-parse.ts`: `javaTrim`, `javaSplit`,
@@ -2003,10 +2003,36 @@ answering 501 first.
     (`substring` for `slice`), so an edit, reviewed as one;
   - `tools/content-node/snapshot-schema.ts`: `javaJson`, and its comment ("so this script
     needs no graph" no longer holds: `java-json.ts` imports nothing).
-  - `scripts/check-move.mjs` reports each as a move but reaction-layout's. The specs that
+  - `scripts/check-move.mjs` reports each as a move but reaction-layout's (it did not:
+    see Done). The specs that
     cover the files pass unchanged (`custom-interactors-parse.spec.ts`, `psicquic*.spec.ts`,
     `jsoup-text.spec.ts`, `reaction-layout/*.spec.ts`; `snapshot-schema.ts` has only
     `tools/load.spec.ts`).
+  - **Done** in #1584, with `SPACE` in #1585 (the sync that brought it to `v100`, where
+    `JAVA_SPACE` is: `SPACE` is `[${JAVA_SPACE}]` and the tuple separators
+    `[${JAVA_SPACE},;]+`, the same characters). Every copy was compared with java-compat's
+    over 3,254,147 inputs (every code unit and code point for the whitespace, random
+    strings for trim, split and JSON, trim and JSON also over every single unit): no
+    difference; the one intended change is that the whitespace table is fixed, where the
+    copy's regex followed Node's Unicode version. `check-move.mjs` did not call them moves
+    (exit 1): it compares doc comments and tokens exactly, `javaWhitespace` became
+    `isJavaWhitespace` under another name and signature, and it does not read
+    `reaction-layout/`; #1584's review confirmed none is a change of behaviour. The
+    specs passed unchanged; #1584's review added cases for mutants that survived on
+    `main`: jsoupText's trim as JavaScript's (`&emsp;a&thinsp;` and `&#1;a&#1;`, measured
+    with the service's jsoup 1.14.3; `&nbsp;` cannot tell them apart, jsoup turning it to a
+    space) and the custom-interactor value split as a plain split (`tuple-trailing-comma`,
+    its answer written by `UploadProbe.java`). `SPACE`'s swap was checked over all 65,536
+    code units (no difference), but no case guards it: `SPACE` as JavaScript's `\s` passes
+    `custom-interactors-parse.spec.ts` (71): owed to T033h.
+- [ ] T033h **(main)** Guards and copies left by T033g (#1585's review). A custom-interactor
+      corpus upload with a no-break space (U+00A0) between two identifiers, its Java answer
+      written by `fixtures/UploadProbe.java`, so that `SPACE` as JavaScript's `\s` fails
+      `custom-interactors-parse.spec.ts` (it passes today). And three more copies of Java's
+      `\s` class: `tools/content-node/search-core.ts` and `search-endpoints.ts`
+      (`[ \t\n\v\f\r]`, on `main` too; `JAVA_SPACE` is on `v100` only, so after the
+      merge, or on `v100`) and `tools/java-compat/tika-sniff.ts` (beside `JAVA_SPACE`
+      itself).
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -2705,8 +2731,9 @@ decided.
     is on `main` and has reached `v100` by merge (done: #1571, in `v100` by #1572):
     T033b-2a (#1573), then T033b-2b (#1577). T033c on `main` any time (T033c-1, #1578, in
     `v100` by #1579); then `results.ts` takes it on `v100` (T033c-2, #1580). T033d's
-    second half, T033f and T033g on `main` any time, one open at a time (T033g's `SPACE`
-    after the `v100` merge); T033e on `v100`, or after the `v100` merge (its note).
+    second half, T033f and T033g on `main` any time, one open at a time (T033g done:
+    #1584, its `SPACE` in #1585); T033h's case on `main` any time, its `JAVA_SPACE` copies on
+    `v100` or after the merge; T033e on `v100`, or after the `v100` merge (its note).
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
