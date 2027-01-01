@@ -1497,12 +1497,12 @@ answering 501 first.
         - **T033b-2** Operations 3–5, 7 and 8 (the identifier in the path, posted text
           unprojected with its `species` list, the uploads with their file name in the
           summary) and the Integer parameters `page`, `pageSize`, `min` and `max`, which
-          until then answer this service's `501`. Spring's `Integer` binding is in
+          answered this service's `501` until T033b-2a (#1573). Spring's `Integer` binding is in
           `tools/java-compat` now: T033d moved content-node's `javaParseInteger` and
           `javaTrimAll` there on `main` (#1571), in `v100` by #1572. A page that reaches a
           negative index (a negative `pageSize`, or Java's int arithmetic wrapping) is
-          Java's 500 (`List.get`), which `result-summary.ts`'s `page` throws today: there
-          it becomes a 4xx (FR-024). Every recorded projection request
+          Java's 500 (`List.get`), which `result-summary.ts`'s `page` threw: there it
+          became a 4xx (FR-024; `PageOutOfRange`'s 400, T033b-2a). Every recorded projection request
           (tools/analysis-types/recorded) carries `page` and `pageSize`, so comparing the
           operations against the recordings waits on this part. **Also owed here** (the
           periodic review of 31 Dec 2026, c, #1570). (1) `spring.ts`'s private `trimAll`
@@ -1795,6 +1795,28 @@ answering 501 first.
     analysis-node's `spring.ts` `booleanWithDefault`. One `springStringWithDefault` and one
     `springBooleanWithDefault` in `spring-binding.ts`, used by content-node's two files on
     `main`, and by analysis-node's on `v100` after the sync.
+  - **Also owed** (the periodic review of 1 Jan 2027, #1576), in the same pull request
+    or its own; each a copy of what java-compat now holds, none answering differently
+    today:
+    - `tools/content-node/psicquic-clients.ts` declares a second exported
+      `JavaNumberFormat` class, beside `java-numbers.ts`'s, and a second
+      `Double.parseDouble` (`parseDouble`, throwing with Java's messages and refusing the
+      hexadecimal floats java-strings' `javaParseDouble` reads). Four content-node files
+      import that class. An `instanceof` against the wrong one of the two would be false,
+      turning Java's 400 into the service's 500; today each catch pairs with its own
+      thrower. One class (java-numbers'), and one parser that can give Java's message
+      (`javaParseDouble` with a throwing form beside it).
+    - `tools/content-node/contact.ts`'s `JAVA_WHITESPACE` set (for `javaBlank`) lists
+      Character.isWhitespace's code points a third time, beside java-strings'
+      `JAVA_WHITESPACE_RANGES` and java-numbers' regex built from them: the same points.
+      `javaBlank(text)` is `javaTrimAll(text) === ''`.
+    - `spring-binding.ts` writes the same `attempt` (`javaParseInteger`, a
+      `JavaNumberFormat` caught as its message) in each of its three Integer bindings,
+      moved unchanged by #1571; one private helper.
+    - analysis-node's `doubleWithDefault` (`tools/analysis-node/spring.ts`) is
+      `springIntegerWithDefault`'s steps with `javaParseDouble`; if the String and
+      Boolean helpers move, a `springDoubleWithDefault` beside them, or a comment saying
+      why not.
 - [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
@@ -1806,6 +1828,12 @@ answering 501 first.
     (T033b-1). What Java answers for a stored result of an earlier `analysis.bin` is
     read from `TokenUtils` first. Either such a token is answered as stored, or it is a
     410 and the result discarded; a difference from Java is declared.
+  - Its pages go through `result-summary.ts`'s `resultAnswer`, whose `page` throws
+    `PageOutOfRange` for a page that would start before the first pathway (T033b-2a): the
+    token reads answer it as `identifiers-endpoints.ts`' `fromText` does, the caller's
+    400 in Java's envelope under the register's row, never the error handler's 500 (the
+    periodic review of 1 Jan 2027, #1576). Seen failing: a token read with
+    `pageSize=2&page=1073741825` answered 500.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
