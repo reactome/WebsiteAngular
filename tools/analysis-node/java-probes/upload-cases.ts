@@ -6,7 +6,8 @@
  * - `node upload-cases.ts write <dir>` writes each case to `<dir>/<name>`, for
  *   UploadProbe.java to read on JDK 11;
  * - `node upload-cases.ts fixture <fixture> <probe output>` writes the fixture:
- *   each case's bytes (base64) and what the probe said Java read of them.
+ *   what the probe said Java read of each case, and the bytes (base64) of
+ *   each case up to 4 KiB (the larger ones are named by their SHA-256).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,7 +85,7 @@ export function entry(
     /** The compressed size the local header gives, in place of the data's. */
     compressed?: number;
     crc?: number;
-    zip64?: boolean | 'short';
+    zip64?: boolean | 'short' | 'overrun';
   } = {}
 ): Buffer {
   const method = options.method ?? 8;
@@ -101,9 +102,11 @@ export function entry(
   const extra =
     options.zip64 === 'short'
       ? Buffer.concat([le(1, 2), le(8, 2), le(content.length, 8)])
-      : options.zip64
-        ? Buffer.concat([le(1, 2), le(16, 2), le(content.length, 8), le(data.length, 8)])
-        : Buffer.alloc(0);
+      : options.zip64 === 'overrun'
+        ? Buffer.concat([le(1, 2), le(16, 2), le(content.length, 8)])
+        : options.zip64
+          ? Buffer.concat([le(1, 2), le(16, 2), le(content.length, 8), le(data.length, 8)])
+          : Buffer.alloc(0);
   const parts: Buffer[] = [
     le(0x04034b50, 4),
     le(20, 2),
@@ -143,6 +146,31 @@ const endingAt = (end: number) => {
 const lonelyHeader = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]);
 
 /**
+ * Three members: a small one, then one whose data ends at `end` (a stored
+ * block), then a lone header and four bytes: whether the header is looked
+ * at depends on where the JDK's 512-byte reads fall after the second
+ * member's header (#1593's review).
+ */
+function thirdHeaderAfter(end: number): Buffer {
+  const first = gzipSync(text('{"a":'));
+  const length = end - (first.length + 15);
+  const content = text(`1${' '.repeat(length - 2)}}`);
+  return Buffer.concat([
+    first,
+    member(content, { deflated: storedBlock(content) }),
+    lonelyHeader,
+    Buffer.alloc(4, 0x41),
+  ]);
+}
+
+/** `count` gzip members of `content` each, then, if given, one of `last`. */
+const members = (count: number, content: Buffer, last?: Buffer) =>
+  Buffer.concat([
+    ...Array.from({ length: count }, () => gzipSync(content)),
+    ...(last ? [gzipSync(last)] : []),
+  ]);
+
+/**
  * A compression bomb (for the specs, not the fixture): a gzip header, then
  * `mebibytes` copies of a MiB of `fill` deflated and flushed so that each
  * inflates alone, about a kilobyte each; then, if `finished`, a final block
@@ -159,6 +187,17 @@ export function bomb(mebibytes: number, fill = 0, finished = true): Buffer {
     ...end,
   ]);
 }
+
+/** The review's fuzz case 1,299 (seed 777): a stored entry whose extra field runs past the file. */
+const FUZZ_STORED = Buffer.from(
+  [
+    '504b030414000000000000000000e6dd04e3ffffffffffffffff7a00140072c3a973756dc3a92e6a736f6e0100100043',
+    '0000000000000043000000000000007b2273756d6d617279223a207b2274797065223a20224753415f524547554c4154',
+    '494f4e227d2c20227061746877617973223a205b5d2c20226e6f7465223a2022227d504b050600000000000000000000',
+    '0000000000000000',
+  ].join(''),
+  'hex'
+);
 
 export const UPLOAD_CASES: Record<string, Buffer> = {
   text: text(BASE),
@@ -269,10 +308,40 @@ export const UPLOAD_CASES: Record<string, Buffer> = {
   'zip-latin1-heavy': zip(entry('result.json', latin1Heavy)),
   'zip-long': zip(entry('result.json', long)),
   empty: Buffer.alloc(0),
+  // #1593's review: cases its mutants passed.
+  'gzip-trailing-extra-past-end': Buffer.concat([
+    gzipSync(text(BASE)),
+    Buffer.from([0x1f, 0x8b, 8, 4, 0, 0, 0, 0, 0, 3]),
+    le(100, 2),
+    Buffer.alloc(20, 0x41),
+  ]),
+  'gzip-trailing-method-0': Buffer.concat([
+    gzipSync(text('{"a":1}')),
+    Buffer.from([0x1f, 0x8b, 0, 0, 0, 0, 0, 0, 0, 3]),
+    text('junk-after-header-xyz'),
+  ]),
+  'gzip-third-header-after-1040': thirdHeaderAfter(1040),
+  'gzip-third-header-after-1058': thirdHeaderAfter(1058),
+  'gzip-third-header-after-1060': thirdHeaderAfter(1060),
+  // A ZIP64 field that says 16 bytes where the extra holds 8: passed over.
+  'zip-zip64-overrun': entry('result.json', text(BASE), { method: 0, zip64: 'overrun' }),
+  'zip-zip64-overrun-empty': entry('result.json', Buffer.alloc(0), { method: 0, zip64: 'overrun' }),
+  // The review's differential fuzz (its seeds 12345 and 777): an extra field past the file's end.
+  'zip-fuzz-extra-past-end': Buffer.from(
+    '504b03041400000008000000000000000000ffffffffffffffff0d001d0072c3a973756dc3a92e6a736f6e01001000000000000000',
+    'hex'
+  ),
+  'zip-fuzz-stored-extra-past-end': FUZZ_STORED,
+  // Empty members one after another: GZIPInputStream.read recurses once for each.
+  'gzip-empty-members-4000': members(4000, Buffer.alloc(0), text(BASE)),
+  'gzip-empty-members-8000': members(8000, Buffer.alloc(0), text(BASE)),
+  // Members of one byte each, up to this service's bound and past it.
+  'gzip-members-10000': members(10_000, text(' ')),
+  'gzip-members-10001': members(10_001, text(' ')),
 };
 
 const ABOUT =
-  'Spec 040 T039c: synthetic uploads (java-probes/upload-cases.ts, each its bytes in `base64`) and what ' +
+  'Spec 040 T039c: synthetic uploads (java-probes/upload-cases.ts; the bytes of those up to 4 KiB in `base64`) and what ' +
   "the AnalysisService's own AnalysisHelper read of them on JDK 11 (its class as the service's built " +
   "WEB-INF/classes has it, and analysis-service 9b147e1's source compiled afresh: the same lines; " +
   'with its WEB-INF/lib: tika-core 2.0.0, commons-io 2.11.0), UTF-8 the default ' +
@@ -295,7 +364,7 @@ if (run && mode === 'write' && path) {
       const measured = JSON.parse(line) as Record<string, unknown>;
       const bytes = UPLOAD_CASES[String(measured['case'])];
       if (!bytes) throw new Error(`no case ${String(measured['case'])}`);
-      return { ...measured, base64: bytes.toString('base64') };
+      return bytes.length > 4096 ? measured : { ...measured, base64: bytes.toString('base64') };
     });
   writeFileSync(path, `${JSON.stringify({ about: ABOUT, cases }, null, 2)}\n`);
 }

@@ -360,9 +360,11 @@ as the fixed Java, except for the declared differences. "Task" names the
   - Read as UTF-8 (the JVM's default charset, malformed bytes replaced, a BOM kept); an
     inflated text's type named again from its UTF-8 bytes, taken only as `text/plain` or
     `application/json`. Whatever the JDK's readers refuse is 415.
-  - Declared: what a compressed file inflates to is bounded at 50 MB, past it 413 (Java
-    reads it all); a zip entry's name that is not UTF-8, Java's 500, is 415.
-  - Measured on JDK 11 with the service's own AnalysisHelper on 72 synthetic files
+  - Declared: what a compressed file inflates to is bounded at 50 MB, and a gzip's
+    members at 10,000, past either 413 (Java reads them all); a zip entry's name that is
+    not UTF-8, Java's 500, is 415; a run of thousands of empty gzip members, Java's
+    StackOverflowError (its 500), read.
+  - Measured on JDK 11 with the service's own AnalysisHelper on 85 synthetic files
     (`fixtures/upload-jdk11.json`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make

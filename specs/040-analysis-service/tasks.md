@@ -3063,15 +3063,16 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     operation 17's path, so the same text gets the same token. T040's operation 19 is to
     call `readImportFile` on the fetched body.
   - **Security:** what a file inflates to is bounded at the upload limit (50 MB, the text
-    operation 17 takes): zlib's stream is destroyed when its output passes the bound, the
-    members of a gzip counted together, nothing past it held; past it node's own 413. The
-    upload itself is already at most 50 MB (commons-fileupload's 413). Inflating runs on
-    zlib's thread pool; a malformed stream is zlib's error event, a 415, never a throw. A
-    1 GiB bomb in a megabyte is refused with the bound's memory (spec).
+    operation 17 takes): zlib stops at the bound (`maxOutputLength`), the members of a
+    gzip counted together, nothing past it held; past it node's own 413. A gzip's members
+    are bounded at 10,000 (#1593's review, below); past them node's own 413. The upload
+    itself is already at most 50 MB (commons-fileupload's 413). A malformed stream is
+    zlib's refusal, a 415, never a crash. A 1 GiB bomb in a megabyte is refused with the
+    bound's memory (spec).
   - **Register:** two rows (the bound and its 413; a zip entry's name not UTF-8, Java's
     IllegalArgumentException and 500, here 415); the import rows and the upload rows
     (multi-byte charsets, a reading that throws; the results folder's rows) name
-    operation 18 too. The section 30, the total 237.
+    operation 18 too. The section 30, the total 237 (32 and 239 after #1593's review).
   - **Evidence, independent:** `java-probes/UploadProbe.java` runs the service's own
     AnalysisHelper on JDK 11 (file.encoding UTF-8, its WEB-INF/lib: tika-core 2.0.0,
     commons-io 2.11.0): the built war's class, and analysis-service `9b147e1`'s source
@@ -3112,6 +3113,35 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     and 18 share (`readForm`, the missing file, the unreadable form), which touches two
     other families.
   - **Timing and memory**: T047's item (#1593).
+  - **#1593's review** (2 Jan 2027, of `5fd53608`; each finding reproduced, each new test
+    seen failing first):
+    - **F1, a file of many members (DoS):** each member cost a zlib stream of its own on
+      the thread pool: 52,428 empty members (1 MB) took 4.1 s here, the review's 49 MB of
+      them 154 s of CPU before a 415 (Java reads 49 MB of one-byte members in 3.4 s). Now
+      each deflate stream is inflated at once (`inflateRawSync`, stopped at the bound),
+      and a gzip's members are bounded at 10,000 (declared): 1 MB, 4 MB and 49 MB of
+      empty members refused in 0.13-0.25 s; 10,000 one-byte members read in 0.15 s, 49 MB
+      of them refused in 0.18 s. Seen failing: 10,001 members read (not refused) over the
+      bound, and a million empty members past the test's 60 s. The reading is now at most
+      the bound's inflating and 10,000 headers, about a third of a second, on the main
+      thread, so a caller's going away is not watched for: what follows is operation 17's.
+    - **F2, empty members in a row:** GZIPInputStream.read calls itself for each, so
+      Java overflows its stack: measured 4,000 read and 8,000 a StackOverflowError (its
+      500); in a fresh JVM 6,700 read and 6,750 overflow, fewer once warm (6,550 overflowed
+      after others). Node reads them as any members (declared). Cases
+      `gzip-empty-members-4000` and `-8000`.
+    - **F3, cases the mutants passed:** a trailing header whose extra field runs past the
+      file, a trailing header of method 0, three members where the JDK's buffer decides
+      whether the third header is looked at (data ending at 1,040, 1,058, 1,060), a ZIP64
+      field longer than the extra holding it (two), and the review's two fuzz files whose
+      extra field runs past the file. Measured through UploadProbe and added (85 cases;
+      those over 4 KiB named by their SHA-256, not kept as base64). Each of the five
+      mutants now caught.
+    - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: 40 of 42
+      caught; the two equivalent ones as before. A new case: the bound met exactly by one
+      member and passed by a byte of the next (zlib's bound cannot be 0).
+    - **Register:** two rows (the members' bound; Java's overflow); the section 32, the
+      total 239.
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -3298,15 +3328,20 @@ decision with its date and reasons.
     a worker, as an analysis is.
   - **Owed** (#1593, T039c): an upload's inflating, operation 18 (T040's 19 reads the same
     way). Five uploads each over HTTP, one fresh server each, the fixture's data file
-    (`scratchpad`, not kept): a 50 MB gzip bomb (copies of a flushed MiB of spaces, some 50
-    GB inflated) refused with the 413 in 0.23-0.38 s, the server's peak RSS 416 MB (105 MB
-    idle); a 47 MB gzip of stored blocks inflating to 49.3 MB of text in 0.47-0.60 s (a
-    400 from the check), peak RSS 541 MB; a 10.5 MB gzip of a 48 MiB JSON text in
-    1.13-1.32 s (a 400 from the check), peak RSS 639 MB. The reading alone (import-file.ts):
-    0.16-0.22 s, 0.27-0.31 s and 0.42-0.47 s. Inflating runs on zlib's thread pool; the
-    joining, decoding and Tika's second look run on the main thread, then the text is
-    operation 17's (the item above). With `ANALYSIS_LIMIT` uploads at once each may hold
-    its 50 MB body and 50 MB inflated, and its text: measure against the container's limit.
+    (`scratchpad`, not kept). As merged after #1593's review (inflating synchronous, on
+    the main thread): a 50 MB gzip bomb (copies of a flushed MiB of spaces, some 50 GB
+    inflated) refused with the 413 in 0.08-0.21 s, the server's peak RSS 369 MB (107 MB
+    idle); a 47 MB gzip of stored blocks inflating to 49.3 MB of text in 0.35-0.43 s (a
+    400 from the check), peak RSS 491 MB; a 10.5 MB gzip of a 48 MiB JSON text in
+    0.90-1.08 s (a 400 from the check), peak RSS 486 MB. The reading alone
+    (import-file.ts): 0.02-0.07 s, 0.13-0.15 s and 0.22-0.23 s, all of it holding the
+    main thread. Before the review (streams on zlib's thread pool): 0.23-0.38 s,
+    0.47-0.60 s and 1.13-1.32 s over HTTP, peak RSS 416, 541 and 639 MB. Many members
+    (#1593's review, F1): 1 MB of empty members (52,428) 4.1 s before, 0.13 s after; the
+    review's 49 MB of them 154 s of CPU before, 0.25 s (0.76 s of CPU) after, refused at
+    the 10,000-member bound. Then the text is operation 17's (the item above). With
+    `ANALYSIS_LIMIT` uploads at once each may hold its 50 MB body and 50 MB inflated, and
+    its text: measure against the container's limit.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
     on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
     others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;

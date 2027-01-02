@@ -59,7 +59,8 @@ const CASES = fixture<{ cases: Case[] }>('import-jdk11.json').cases;
 /** An upload as Java's AnalysisHelper read it (import-file.spec.ts): the text it imports, or none. */
 interface Upload {
   case: string;
-  base64: string;
+  /** The file, for those up to 4 KiB (the larger ones import-file.spec.ts reads). */
+  base64?: string;
   length?: number;
   text?: string;
 }
@@ -477,9 +478,10 @@ describe('operations 17 and 18 over HTTP', () => {
     expect(malformed.status).toBe(400);
   });
 
-  it('reads each measured upload as Java read it, then answers as operation 17 answers that text', async () => {
+  it('reads each measured upload up to 4 KiB as Java read it, then answers as operation 17 answers that text', async () => {
     const uploads = fixture<{ cases: Upload[] }>('upload-jdk11.json').cases;
     for (const u of uploads) {
+      if (u.base64 === undefined) continue;
       const uploaded = await upload(Buffer.from(u.base64, 'base64'));
       // Java's 415, and its 500 on a zip entry's name not UTF-8 (declared): 415.
       if (u.length === undefined) expect([u.case, uploaded]).toEqual([u.case, UNSUPPORTED]);
@@ -531,6 +533,17 @@ describe('operations 17 and 18 over HTTP', () => {
       code: 413,
       reason: 'Payload Too Large',
       messages: ['The file inflates past 50 MB, the most this service reads'],
+    });
+  });
+
+  it('refuses an upload of more than 10,000 gzip members with a 413, where Java reads them (declared)', async () => {
+    const member = gzipSync(' ');
+    const answer = await upload(Buffer.concat(Array.from({ length: 10_001 }, () => member)));
+    expect(answer.status).toBe(413);
+    expect(JSON.parse(answer.body)).toEqual({
+      code: 413,
+      reason: 'Payload Too Large',
+      messages: ['The file holds more than 10000 gzip members, the most this service reads'],
     });
   });
 });

@@ -1,5 +1,5 @@
 {
-  "about": "Spec 040 T039c: synthetic uploads (java-probes/upload-cases.ts, each its bytes in `base64`) and what the AnalysisService's own AnalysisHelper read of them on JDK 11 (its class as the service's built WEB-INF/classes has it, and analysis-service 9b147e1's source compiled afresh: the same lines; with its WEB-INF/lib: tika-core 2.0.0, commons-io 2.11.0), UTF-8 the default charset, asked as operation 18 asks: the text it would import (`length` in UTF-16 units, `sha256` of its UTF-8 bytes, `text` itself up to 4,096 units), `unsupported` (Java's 415), or `thrown`, another exception's class (Java's 500). `bytes` is the file's SHA-256. Measured with tools/analysis-node/java-probes/UploadProbe.java.",
+  "about": "Spec 040 T039c: synthetic uploads (java-probes/upload-cases.ts; the bytes of those up to 4 KiB in `base64`) and what the AnalysisService's own AnalysisHelper read of them on JDK 11 (its class as the service's built WEB-INF/classes has it, and analysis-service 9b147e1's source compiled afresh: the same lines; with its WEB-INF/lib: tika-core 2.0.0, commons-io 2.11.0), UTF-8 the default charset, asked as operation 18 asks: the text it would import (`length` in UTF-16 units, `sha256` of its UTF-8 bytes, `text` itself up to 4,096 units), `unsupported` (Java's 415), or `thrown`, another exception's class (Java's 500). `bytes` is the file's SHA-256. Measured with tools/analysis-node/java-probes/UploadProbe.java.",
   "cases": [
     {
       "case": "binary",
@@ -54,6 +54,18 @@
       "sha256": "b25973858c78918ee820240bdcf4f1d03ad38c888e8e0f390f3421298285a2f4",
       "text": "{\"summary\": {\"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\"}, \"pathways\": [], \"note\": \"upload\"}",
       "base64": "H4sIAAAAAAAAA6tWKi7NzU0sqlSyUqhWKqksSFWyUlByD3aMD3J1D/VxDPH091PSUVACAOdg8EsoAAAAH4sIAAAAAAAAAwMAAAAAAAAAAAAfiwgAAAAAAAADK07MLchJ9UvMTVWyUlAqrswryUgtyUxWqtVRUCpILMkoT6wsVrJSiI7VUVDKyy8BqyotyMlPTFGqBQC38bZ0PAAAAA=="
+    },
+    {
+      "case": "gzip-empty-members-4000",
+      "bytes": "5c10f6cff55659b5be545fe5857822514f63972a93e4b33e99841efbea2b7247",
+      "length": 100,
+      "sha256": "b25973858c78918ee820240bdcf4f1d03ad38c888e8e0f390f3421298285a2f4",
+      "text": "{\"summary\": {\"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\"}, \"pathways\": [], \"note\": \"upload\"}"
+    },
+    {
+      "case": "gzip-empty-members-8000",
+      "bytes": "667f9dc0276337a643b8600eccacdb3b8b04daa015cb5467477db0f4cbb1e601",
+      "thrown": "java.lang.StackOverflowError"
     },
     {
       "case": "gzip-extra-cut-short",
@@ -113,6 +125,18 @@
       "base64": "H4sIAAAAAAAAA6tWKi7NzU0sqlSyUqhWKqksSFWyUlByD3aMD3J1D/VxDPH091PSUVACAOdg8EsoAAAAH4sIAAAAAAAAAytOzC3ISfVLzE1VslJQKq7MK8lILclMVqrVUVAqSCzJKE+sLFayUoiO1VFQyssvAasqLcjJT0xRqgUAt/G2dDwAAAA="
     },
     {
+      "case": "gzip-members-10000",
+      "bytes": "da29124dcfde2c143d795e3b62cf36aa88a99957421ec3f4d4e27e113345860e",
+      "length": 10000,
+      "sha256": "7c99bc050d0856d05a0d84b544718f5f2764cf6efc939d7042086f2719fe8ec2"
+    },
+    {
+      "case": "gzip-members-10001",
+      "bytes": "7b330b2bacb15533454b3d7b16fe49f77ddb73b512f00424bb6ddacd0df06b6a",
+      "length": 10001,
+      "sha256": "87b8d263d3a85e16897ed2e90e7c26e7300bd41e354c3c80babbbf685fecab8d"
+    },
+    {
       "case": "gzip-members-straddling",
       "bytes": "fc2f86b14d98fa0c22fabf53c53173f0b7b1718d442af805b58baa354357c99c",
       "length": 595,
@@ -159,6 +183,30 @@
       "base64": "H4sIAAAAAAAAAx3KOwqAMBAFwKssr84J0qUQEUTBTyUiiwYiGA1mRYJ4d8F65kG8vOczQdMDScFCE/LWTE2W96XpirqCIkT2YbMV+99j2sVZWWe8ihBY3M0pQtMwKsJ+yL+usB284P0A3TnawGUAAAA="
     },
     {
+      "case": "gzip-third-header-after-1040",
+      "bytes": "de7ddf3aebb0aba8d304366652d788fc0b18c2da91bc3014fefa8e59cc499a08",
+      "length": 1005,
+      "sha256": "e229346c7cf104c6cb4e1eed139c9f920ae920a9cd8dfedd6f898980eba2099d",
+      "text": "{\"a\":1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      }",
+      "base64": "H4sIAAAAAAAAA6tWSlSyAgDzf7BqBQAAAB+LCAAAAAAAAAMB6AMX/DEgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIH0SG78w6AMAAB+LCAAAAAAAAANBQUFB"
+    },
+    {
+      "case": "gzip-third-header-after-1058",
+      "bytes": "8e17fade3ab6b79814828ec0fdd96af1e8935a12d09f48bcab4bde16971a8611",
+      "length": 1023,
+      "sha256": "a34164ec98ed4f7a24ac4a3db4ae6a171abfc38e26c7a56db4a808d0f3f4fc8e",
+      "text": "{\"a\":1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }",
+      "base64": "H4sIAAAAAAAAA6tWSlSyAgDzf7BqBQAAAB+LCAAAAAAAAAMB+gMF/DEgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIH0NxJN6+gMAAB+LCAAAAAAAAANBQUFB"
+    },
+    {
+      "case": "gzip-third-header-after-1060",
+      "bytes": "2a3ada48368db96be8040a53e671f902b24f0dbf7d2e2b6d6cb986cc81a207e1",
+      "length": 1025,
+      "sha256": "fb716980cb87f4451a8decac52b11fe5d0f4e1f405b84cf9602c3d3993a9bd8e",
+      "text": "{\"a\":1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          }",
+      "base64": "H4sIAAAAAAAAA6tWSlSyAgDzf7BqBQAAAB+LCAAAAAAAAAMB/AMD/DEgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgfUiEKrf8AwAAH4sIAAAAAAAAA0FBQUE="
+    },
+    {
       "case": "gzip-trailing-26",
       "bytes": "7daeaf6f1672e1505b49e7c121cde9c02b2b1799c462bb4f66d0b4d3a60a13fd",
       "length": 100,
@@ -171,6 +219,14 @@
       "bytes": "8cc102377fbc16dd9ae4ae1e3f61ac3b500e2f7c8ac67d1d4e44584dc9a8705d",
       "unsupported": true,
       "base64": "H4sIAAAAAAAAAx3KOwqAMBAFwKssr84J0qUQEUTBTyUiiwYiGA1mRYJ4d8F65kG8vOczQdMDScFCE/LWTE2W96XpirqCIkT2YbMV+99j2sVZWWe8ihBY3M0pQtMwKsJ+yL+usB284P0A3TnawGQAAAAfiwgAAAAAAAAD////////////"
+    },
+    {
+      "case": "gzip-trailing-extra-past-end",
+      "bytes": "980c2a4d9e7aba050baf3f3e7a39c0836b9ba2d58a3f6519625d36230d1079c0",
+      "length": 100,
+      "sha256": "b25973858c78918ee820240bdcf4f1d03ad38c888e8e0f390f3421298285a2f4",
+      "text": "{\"summary\": {\"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\"}, \"pathways\": [], \"note\": \"upload\"}",
+      "base64": "H4sIAAAAAAAAAx3KOwqAMBAFwKssr84J0qUQEUTBTyUiiwYiGA1mRYJ4d8F65kG8vOczQdMDScFCE/LWTE2W96XpirqCIkT2YbMV+99j2sVZWWe8ihBY3M0pQtMwKsJ+yL+usB284P0A3TnawGQAAAAfiwgEAAAAAAADZABBQUFBQUFBQUFBQUFBQUFBQUFBQQ=="
     },
     {
       "case": "gzip-trailing-garbage",
@@ -221,6 +277,14 @@
       "sha256": "b25973858c78918ee820240bdcf4f1d03ad38c888e8e0f390f3421298285a2f4",
       "text": "{\"summary\": {\"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\"}, \"pathways\": [], \"note\": \"upload\"}",
       "base64": "H4sIAAAAAAAAAx3KOwqAMBAFwKssr84J0qUQEUTBTyUiiwYiGA1mRYJ4d8F65kG8vOczQdMDScFCE/LWTE2W96XpirqCIkT2YbMV+99j2sVZWWe8ihBY3M0pQtMwKsJ+yL+usB284P0A3TnawGQAAAAfiwc="
+    },
+    {
+      "case": "gzip-trailing-method-0",
+      "bytes": "b2a20cff2d62b6c6ae268e69d6f132cd363cd7e1662de7eb6d81238390d7b93e",
+      "length": 7,
+      "sha256": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+      "text": "{\"a\":1}",
+      "base64": "H4sIAAAAAAAAA6tWSlSyMqwFAK+sG1YHAAAAH4sAAAAAAAAAA2p1bmstYWZ0ZXItaGVhZGVyLXh5eg=="
     },
     {
       "case": "gzip-truncated",
@@ -371,6 +435,18 @@
       "base64": "UEsDBBQAAAAAAAAAAABvYassFAAAABQAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi9lcHViK3ppcFBLAwQUAAAACAAAAAAA3TnawF8AAABkAAAACwAAAHJlc3VsdC5qc29uHco7CoAwEAXAqyyvzgnSpRARRMFPJSKLBiIYDWZFgnh3wXrmQby85zNB0wNJwUIT8tZMTZb3pemKuoIiRPZhsxX732PaxVlZZ7yKEFjczSlC0zAqwn7Iv66wHbzg/QBQSwUGAAAAAAAAAAAAAAAAAAAAAAAA"
     },
     {
+      "case": "zip-fuzz-extra-past-end",
+      "bytes": "56bdd10379668cb27dceda0cb9fa381f88407a0716d7b16b7832ee8b7c0012bf",
+      "unsupported": true,
+      "base64": "UEsDBBQAAAAIAAAAAAAAAAAA//////////8NAB0AcsOpc3Vtw6kuanNvbgEAEAAAAAAAAAA="
+    },
+    {
+      "case": "zip-fuzz-stored-extra-past-end",
+      "bytes": "4ae52dc6af8472a80c69b31f22130dc09e7f616dd1f3d2b19a18bb23a2aabc53",
+      "unsupported": true,
+      "base64": "UEsDBBQAAAAAAAAAAADm3QTj//////////96ABQAcsOpc3Vtw6kuanNvbgEAEABDAAAAAAAAAEMAAAAAAAAAeyJzdW1tYXJ5IjogeyJ0eXBlIjogIkdTQV9SRUdVTEFUSU9OIn0sICJwYXRod2F5cyI6IFtdLCAibm90ZSI6ICIifVBLBQYAAAAAAAAAAAAAAAAAAAAAAAA="
+    },
+    {
       "case": "zip-latin1-heavy",
       "bytes": "30a5f87f91cfd15801defd27fd968865971b4187f6cef629d17aa09d78a5b9fa",
       "length": 312,
@@ -484,6 +560,18 @@
       "sha256": "b25973858c78918ee820240bdcf4f1d03ad38c888e8e0f390f3421298285a2f4",
       "text": "{\"summary\": {\"type\": \"GSA_REGULATION\", \"sampleName\": \"synthetic\"}, \"pathways\": [], \"note\": \"upload\"}",
       "base64": "UEsDBBQAAAAIAAAAAADdOdrA//////////8LABQAcmVzdWx0Lmpzb24BABAAZAAAAAAAAABfAAAAAAAAAB3KOwqAMBAFwKssr84J0qUQEUTBTyUiiwYiGA1mRYJ4d8F65kG8vOczQdMDScFCE/LWTE2W96XpirqCIkT2YbMV+99j2sVZWWe8ihBY3M0pQtMwKsJ+yL+usB284P0AUEsFBgAAAAAAAAAAAAAAAAAAAAAAAA=="
+    },
+    {
+      "case": "zip-zip64-overrun",
+      "bytes": "82bce590c8263442f4d45aaca80f7fa673b39182b8d690ab900003cee442bb10",
+      "unsupported": true,
+      "base64": "UEsDBBQAAAAAAAAAAADdOdrA//////////8LAAwAcmVzdWx0Lmpzb24BABAAZAAAAAAAAAB7InN1bW1hcnkiOiB7InR5cGUiOiAiR1NBX1JFR1VMQVRJT04iLCAic2FtcGxlTmFtZSI6ICJzeW50aGV0aWMifSwgInBhdGh3YXlzIjogW10sICJub3RlIjogInVwbG9hZCJ9"
+    },
+    {
+      "case": "zip-zip64-overrun-empty",
+      "bytes": "6e6c2247f007a076b1e218a1c7c147c44401c06cb65fe0aff7e4e3710f79c107",
+      "unsupported": true,
+      "base64": "UEsDBBQAAAAAAAAAAAAAAAAA//////////8LAAwAcmVzdWx0Lmpzb24BABAAAAAAAAAAAAA="
     },
     {
       "case": "zip-zip64-short",

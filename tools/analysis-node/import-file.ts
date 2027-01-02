@@ -23,23 +23,40 @@
  * UploadProbe.java, fixtures/upload-jdk11.json). Where this differs
  * (documentation/declared-differences.md): what a compressed file inflates
  * to is bounded (the caller's `limit`, the upload limit; Java has no bound),
- * past it the caller's 413; and a zip entry's name that is not UTF-8, which ZipInputStream
- * refuses with an IllegalArgumentException (Java's 500), is a 415.
+ * and so is the number of a gzip's members (`GZIP_MEMBERS`; Java has none,
+ * but overflows its stack on some 7,000 empty ones in a row), past either
+ * the caller's 413; and a zip entry's name that is not UTF-8, which
+ * ZipInputStream refuses with an IllegalArgumentException (Java's 500), is
+ * a 415.
  *
  * The file is at most the upload limit, held whole as Java holds it
- * (`IOUtils.toByteArray`); what it inflates to is read through zlib's
- * streams, stopped at the bound, never held past it.
+ * (`IOUtils.toByteArray`). Each deflate stream is inflated at once, zlib
+ * stopping at the bound, nothing held past it: the work is at most the
+ * bound's inflating and the members' headers, about a third of a second,
+ * so it is done on the thread that asks, not stopped if the caller goes.
  */
-import { createInflateRaw, crc32 } from 'node:zlib';
+import { crc32, inflateRawSync } from 'node:zlib';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { SNIFFED_BYTES, sniffedType } from '../java-compat/tika-sniff.ts';
 
-/** Why a file is not read: Java's 415 (`unsupported`), or past the bound (`too-large`, node's own). */
-type Refused = { readonly refused: 'unsupported' | 'too-large' };
+/**
+ * Why a file is not read: Java's 415 (`unsupported`), or past a bound,
+ * node's own: what it inflates to (`too-large`) or its gzip members
+ * (`too-many-members`).
+ */
+type Refused = { readonly refused: 'unsupported' | 'too-large' | 'too-many-members' };
 type FileRead = { readonly text: string } | Refused;
 
 const UNSUPPORTED: Refused = { refused: 'unsupported' };
 const TOO_LARGE: Refused = { refused: 'too-large' };
+const TOO_MANY_MEMBERS: Refused = { refused: 'too-many-members' };
+
+/**
+ * The most gzip members a file may hold: a dozen times a BGZF file (blocks
+ * of at most 64 KiB, one member each) of the 50 MB bound. Each member costs
+ * a zlib stream; past the bound a file of empty members cost minutes.
+ */
+export const GZIP_MEMBERS = 10_000;
 
 /** isAcceptedContentType: the type names one of them, as a substring. */
 const names = (type: string, ...accepted: string[]) => accepted.some((a) => type.includes(a));
@@ -53,60 +70,52 @@ const isText = (type: string) => names(type, 'text/plain', 'application/json');
 const textType = (text: string) => sniffedType(Buffer.from(text.slice(0, SNIFFED_BYTES), 'utf8'));
 
 /** The file's text, or why it is not read: what a compressed file inflates to at most `limit` bytes. */
-export async function readImportFile(file: Buffer, limit: number): Promise<FileRead> {
+export function readImportFile(file: Buffer, limit: number): FileRead {
   const type = sniffedType(file);
   if (!names(type, 'application/zip', 'application/gzip', 'application/octet-stream'))
     return isText(type) ? { text: javaUtf8(file) } : UNSUPPORTED;
-  const inflated = names(type, 'application/zip')
-    ? await firstEntry(file, limit)
-    : await gunzip(file, limit);
+  const inflated = names(type, 'application/zip') ? firstEntry(file, limit) : gunzip(file, limit);
   if ('refused' in inflated) return inflated;
   const text = javaUtf8(inflated.output);
   return isText(textType(text)) ? { text } : UNSUPPORTED;
 }
 
-/** What a stream or file inflated to: its chunks, their size and CRC-32, and the input it took. */
-interface Output {
-  readonly chunks: Buffer[];
-  readonly size: number;
-  readonly crc: number;
-  readonly consumed: number;
-}
-type Inflated = Output | Refused;
+/** What one deflate stream inflated to, and the input it took. */
+type Inflated = { readonly output: Buffer; readonly consumed: number } | Refused;
 /** The text's bytes, or why there are none. */
 type Read = { readonly output: Buffer } | Refused;
 
+/** A value with the members `inflateRawSync` gives with `info`. */
+const isInfo = (value: unknown): value is { buffer: unknown; engine: { bytesWritten: unknown } } =>
+  typeof value === 'object' &&
+  value !== null &&
+  'buffer' in value &&
+  'engine' in value &&
+  typeof value.engine === 'object' &&
+  value.engine !== null &&
+  'bytesWritten' in value.engine;
+
 /**
  * One raw deflate stream from the start of `input` (Inflater with
- * `nowrap`), its chunks added to `chunks`: how much it inflated to, and
- * how many bytes it took, the rest left; one cut short or malformed is an
+ * `nowrap`): what it inflates to, at most `limit` bytes, and how many
+ * bytes it took, the rest left; one cut short or malformed is an
  * IOException in Java.
  */
-function inflateRaw(input: Buffer, limit: number, chunks: Buffer[] = []): Promise<Inflated> {
-  return new Promise((resolve) => {
-    const engine = createInflateRaw();
-    let size = 0;
-    let crc = 0;
-    let settled = false;
-    const settle = (result: Inflated) => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
-    engine.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size <= limit) {
-        chunks.push(chunk);
-        crc = crc32(chunk, crc);
-      } else {
-        engine.destroy();
-        settle(TOO_LARGE);
-      }
-    });
-    engine.on('error', () => settle(UNSUPPORTED));
-    engine.on('end', () => settle({ chunks, size, crc, consumed: engine.bytesWritten }));
-    engine.end(input);
-  });
+function inflateRaw(input: Buffer, limit: number): Inflated {
+  let inflated: unknown;
+  try {
+    // zlib stops past maxOutputLength, which must be 1 at least; past `limit` is refused below.
+    inflated = inflateRawSync(input, { info: true, maxOutputLength: Math.max(limit, 1) });
+  } catch (failure) {
+    const code = failure instanceof Error && 'code' in failure ? failure.code : undefined;
+    return code === 'ERR_BUFFER_TOO_LARGE' ? TOO_LARGE : UNSUPPORTED;
+  }
+  if (!isInfo(inflated) || !Buffer.isBuffer(inflated.buffer))
+    throw new Error('inflateRawSync gave no buffer and engine');
+  const { buffer: output } = inflated;
+  const consumed = inflated.engine.bytesWritten;
+  if (typeof consumed !== 'number') throw new Error('inflateRawSync gave no bytesWritten');
+  return output.length > limit ? TOO_LARGE : { output, consumed };
 }
 
 // -------------------------------------------------------------------- gzip
@@ -154,34 +163,39 @@ function gzipHeader(file: Buffer, at: number): number | null {
  * or malformed throws. Where the buffer's reads end is followed, 512 bytes
  * a time from the header's end, as the JDK reads a byte array.
  */
-async function gunzip(file: Buffer, limit: number): Promise<Read> {
+function gunzip(file: Buffer, limit: number): Read {
   const header = gzipHeader(file, 0);
   if (header === null) return UNSUPPORTED;
-  const chunks: Buffer[] = [];
+  const outputs: Buffer[] = [];
   let size = 0;
   let start = header;
   let buffered = header;
   for (;;) {
-    const inflated = await inflateRaw(file.subarray(start), limit - size, chunks);
+    const inflated = inflateRaw(file.subarray(start), limit - size);
     if ('refused' in inflated) return inflated;
+    const { output } = inflated;
     const end = start + inflated.consumed;
     if (end > buffered)
       buffered = Math.min(file.length, buffered + Math.ceil((end - buffered) / READ) * READ);
     if (
       end + 8 > file.length ||
-      file.readUInt32LE(end) !== inflated.crc ||
-      file.readUInt32LE(end + 4) !== inflated.size
+      file.readUInt32LE(end) !== crc32(output) ||
+      file.readUInt32LE(end + 4) !== output.length
     )
       return UNSUPPORTED;
-    size += inflated.size;
+    outputs.push(output);
+    size += output.length;
     const unread = file.length - Math.max(buffered, end + 8);
     if (unread === 0 && buffered - end <= TRAILER_AND_MORE) break;
     const next = gzipHeader(file, end + 8);
     if (next === null) break;
+    if (outputs.length === GZIP_MEMBERS) return TOO_MANY_MEMBERS;
     start = end + 8 + next;
     buffered = Math.max(buffered, start);
   }
-  return { output: Buffer.concat(chunks, size) };
+  return {
+    output: outputs.length === 1 ? (outputs[0] ?? Buffer.alloc(0)) : Buffer.concat(outputs, size),
+  };
 }
 
 // --------------------------------------------------------------------- zip
@@ -205,7 +219,7 @@ const utf8Name = new TextDecoder('utf-8', { fatal: true });
  * stream, then the sizes and CRC checked against the header's or the data
  * descriptor's (readEnd); another method refused when read.
  */
-async function firstEntry(file: Buffer, limit: number): Promise<Read> {
+function firstEntry(file: Buffer, limit: number): Read {
   if (file.length < 30 || file.readUInt32LE(0) !== LOCAL_HEADER) return UNSUPPORTED;
   const flags = file.readUInt16LE(6);
   const method = file.readUInt16LE(8);
@@ -246,7 +260,7 @@ async function firstEntry(file: Buffer, limit: number): Promise<Read> {
     return crc32(output) === crc ? { output } : UNSUPPORTED;
   }
   if (method !== DEFLATED) return UNSUPPORTED;
-  const inflated = await inflateRaw(file.subarray(dataStart), limit);
+  const inflated = inflateRaw(file.subarray(dataStart), limit);
   if ('refused' in inflated) return inflated;
   if (described) {
     // readEnd reads 16 bytes, its signature optional.
@@ -257,6 +271,7 @@ async function firstEntry(file: Buffer, limit: number): Promise<Read> {
     compressed = file.readUInt32LE(at + signed + 4);
     size = file.readUInt32LE(at + signed + 8);
   }
-  const sound = size === inflated.size && compressed === inflated.consumed && crc === inflated.crc;
-  return sound ? { output: Buffer.concat(inflated.chunks, inflated.size) } : UNSUPPORTED;
+  const { output } = inflated;
+  const sound = size === output.length && compressed === inflated.consumed && crc === crc32(output);
+  return sound ? { output } : UNSUPPORTED;
 }
