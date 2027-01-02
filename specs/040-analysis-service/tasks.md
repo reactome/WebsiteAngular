@@ -3411,6 +3411,12 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Memory and time:** the lines are answered as parts, never joined
       (`endpoint.ts`, `parts`; written as the client takes them): one copy of the file
       beside the decoded result. Measured under T047's item (below).
+    - **Simplify pass** (one reviewer): the token read shared with the token reads
+      (`held.ts`, `readForToken`); each download given its `resource` once; `isTotal` one
+      helper; the lines written corked; the writer's promise caught. **Left:** `foundCsv`'s
+      and the interactors' string keys, not row numbers (a submitted identifier may hold
+      several rows, where Java's equality is the text's; T047's item measures the cost);
+      `Answer`'s `body` and `parts` as one union (every reader of `body` would change).
     - **Owed:** T041b, operations 37 and 38 (its items above), with `.gz`'s header bytes
       (Java's `GZIPOutputStream`: mtime 0, OS byte 0, to be measured) matched or declared;
       T047, the downloads' time on the main thread (its item).

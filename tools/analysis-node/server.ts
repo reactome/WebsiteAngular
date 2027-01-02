@@ -80,7 +80,8 @@ export function health(state: DataState) {
 function write(response: express.Response, answer: Answer) {
   response.status(answer.status);
   for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
-  if (answer.parts) return void writeParts(response, answer.type, answer.parts);
+  if (answer.parts)
+    return void writeParts(response, answer.type, answer.parts).catch(() => response.destroy());
   if (answer.body === undefined) return void response.end();
   if (answer.type) response.setHeader('Content-Type', answer.type);
   // Bytes, which Express sends without writing its own charset into the type.
@@ -101,10 +102,17 @@ async function writeParts(
   if (type) response.setHeader('Content-Type', type);
   response.setHeader('Content-Length', String(length));
   if (response.req.method === 'HEAD') return void response.end();
+  // Corked, so the lines go out in batches, not a write each.
+  response.cork();
   for (const part of parts) {
     if (response.destroyed) return;
-    if (!response.write(part, 'utf8')) await drained(response);
+    if (!response.write(part, 'utf8')) {
+      response.uncork();
+      await drained(response);
+      response.cork();
+    }
   }
+  response.uncork();
   response.end();
 }
 

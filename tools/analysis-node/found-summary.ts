@@ -28,6 +28,7 @@ import {
 } from './kryo-order.ts';
 import { longHash } from './core/mapping.ts';
 import {
+  isTotal,
   keptPathways,
   PageOutOfRange,
   pathwayIs,
@@ -370,7 +371,7 @@ export function foundReactionsAnswer(
   query: ResultQuery,
   ids: readonly string[]
 ): RawJson {
-  const total = query.resource.toUpperCase() === TOTAL;
+  const total = isTotal(query.resource);
   const name = resourceName(query.resource);
   const r = total ? -1 : result.resources.findIndex((resource) => resource.name === name);
   const found = new JavaHashMap<number, true>({ hash: longHash });

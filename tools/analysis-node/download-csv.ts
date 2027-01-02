@@ -43,21 +43,17 @@ import {
   reactionsRead,
   stringHash,
 } from './kryo-order.ts';
-import { comparator, notFoundRead, resourceSlot, TOTAL } from './result-summary.ts';
+import { comparator, isTotal, notFoundRead, resourceSlot } from './result-summary.ts';
 import { C, type StoredPathway, type StoredResult } from './stored-result.ts';
 
 const DELIMITER = ',';
 /** A Double as `StringBuilder.append(Object)` writes it (`Double.toString`: `NaN`, `Infinity` unquoted). */
-const double = (value: number | null) =>
-  value === null ? 'null' : Number.isFinite(value) ? jdk11DoubleText(value) : String(value);
+const double = (value: number | null) => (value === null ? 'null' : jdk11DoubleText(value));
 /** Each part written after a `,`. */
 const cells = (values: readonly string[]) => values.map((value) => DELIMITER + value).join('');
 /** A line as the FileWriter writes it. */
 const line = (text: string) => javaEncoded(`${text}\n`);
 const quoted = (ids: readonly string[]) => `"${ids.join(';')}"`;
-
-/** `resource.toUpperCase().equals("TOTAL")`. */
-const isTotal = (resource: string) => resource.toUpperCase() === TOTAL;
 
 /** `getAnalysisResultHeader`. */
 function header(result: StoredResult) {
@@ -95,7 +91,8 @@ function row(result: StoredResult, pathway: StoredPathway, slot: number) {
   const all = slot === 0;
   const counter = pathway.counters.find((c) => c[C.slot] === slot);
   const count = (at: number) => String(counter?.[at] ?? 0);
-  const ratio = (at: number) => double((counter?.[at] ?? null) as number | null);
+  const ratio = (at: (typeof C)['entitiesRatio' | 'pValue' | 'fdr' | 'reactionsRatio']) =>
+    double(counter?.[at] ?? null);
   const sample = (row: number) => result.samples[row] ?? [0, ''];
 
   // What the pathway found, as Kryo reads it back.

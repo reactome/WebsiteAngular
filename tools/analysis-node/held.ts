@@ -43,6 +43,18 @@ export async function readStored(
 }
 
 /**
+ * The result a token names, for a token's read (21-36): one discarded as
+ * unusable is read again, so that the store refuses it as a token not held
+ * (its `TokenRefused`, as for any token it does not hold).
+ */
+export async function readForToken(results: ResultStore, token: string): Promise<StoredResult> {
+  const stored = await readStored(results, token);
+  if (stored) return stored;
+  await results.read(token);
+  throw new Error('a discarded result was read back');
+}
+
+/**
  * A held result read back, or undefined where it is gone, unusable, not a
  * stored form of this format (readStored discards those), or another release's:
  * as Java's analyse, which analyses again when it cannot read the result

@@ -23,7 +23,7 @@
 import { analysisError } from './answers.ts';
 import { foundCsv, notFoundCsv, pathwaysCsv } from './download-csv.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
-import { readStored } from './held.ts';
+import { readForToken } from './held.ts';
 import { namesResource } from './result-summary.ts';
 import { TokenRefused } from './results.ts';
 import { pathVariable } from './spring.ts';
@@ -37,33 +37,27 @@ const DOWNLOAD = '/AnalysisService/download/{token}';
  */
 function download(
   suffix: string,
-  lines: (stored: StoredResult, variable: (name: string) => string) => string[]
+  lines: (stored: StoredResult, resource: string) => string[]
 ): Endpoint {
   const path = DOWNLOAD + suffix;
+  const hasResource = path.includes('{resource}');
   const handler = async (request: Request, { analyses, data }: Service): Promise<Answer> => {
     if (!analyses) return analysisError(503, ['the analyses are not started']);
-    const variable = (name: string) => pathVariable(path, request, name);
-    const token = variable('token');
-    let stored: StoredResult | undefined;
+    let stored: StoredResult;
     try {
-      stored = await readStored(analyses.results, token);
-      // Discarded (held.ts): read again, the store refuses it as a token not held.
-      if (!stored) await analyses.results.read(token);
+      stored = await readForToken(analyses.results, pathVariable(path, request, 'token'));
     } catch (failure) {
       if (failure instanceof TokenRefused) return analysisError(failure.status, []);
       throw failure;
     }
-    if (!stored) throw new Error('a discarded result was read back');
-    if (path.includes('{resource}')) {
-      const resource = variable('resource');
-      if (!namesResource(data, resource))
-        return analysisError(400, [`'${resource}' is not a resource`]);
-    }
+    const resource = hasResource ? pathVariable(path, request, 'resource') : '';
+    if (hasResource && !namesResource(data, resource))
+      return analysisError(400, [`'${resource}' is not a resource`]);
     return {
       status: 200,
       type: 'text/csv;charset=UTF-8',
       headers: { 'Accept-Ranges': 'bytes' },
-      parts: lines(stored, variable),
+      parts: lines(stored, resource),
     };
   };
   return { path, produces: ['text', 'csv'], handler };
@@ -71,13 +65,9 @@ function download(
 
 export const downloadEndpoints: Endpoint[] = [
   // 34: DownloadController.downloadResultCSV.
-  download('/pathways/{resource}/{filename}.csv', (stored, variable) =>
-    pathwaysCsv(stored, variable('resource'))
-  ),
+  download('/pathways/{resource}/{filename}.csv', pathwaysCsv),
   // 35: DownloadController.downloadMappingResult.
-  download('/entities/found/{resource}/{filename}.csv', (stored, variable) =>
-    foundCsv(stored, variable('resource'))
-  ),
+  download('/entities/found/{resource}/{filename}.csv', foundCsv),
   // 36: DownloadController.downloadNotFound.
-  download('/entities/notfound/{filename}.csv', (stored) => notFoundCsv(stored)),
+  download('/entities/notfound/{filename}.csv', notFoundCsv),
 ];

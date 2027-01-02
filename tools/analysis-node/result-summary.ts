@@ -88,6 +88,8 @@ export interface ResultQuery {
 /** `AnalysisStoredResult.PAGE_SIZE`. */
 const PAGE_SIZE = 20;
 export const TOTAL = 'TOTAL';
+/** `resource.toUpperCase().equals("TOTAL")`, as DownloadHelper and `getFoundReactions` ask it. */
+export const isTotal = (resource: string) => resource.toUpperCase() === TOTAL;
 
 /** `AnalysisSortType`. */
 const SORT_TYPES = [
