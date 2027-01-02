@@ -141,7 +141,7 @@ export function mediaTypeText(media: MediaType): string {
  */
 export function consumesProblem(
   header: string | undefined,
-  consumable: readonly (readonly [type: string, subtype: string])[]
+  consumable: [type: string, subtype: string][]
 ): string | undefined {
   if (!header) return "Content type '' not supported";
   const media = mediaType(header);

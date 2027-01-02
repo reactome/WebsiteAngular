@@ -104,7 +104,13 @@ async function answer(
     const form = readForm(request, endpoint.fields ?? []);
     if ('status' in form) return write(response, form);
   }
-  if (endpoint.consumes && consumesProblem(request.get('content-type'), endpoint.consumes))
+  if (
+    endpoint.consumes &&
+    consumesProblem(
+      request.get('content-type'),
+      endpoint.consumes.map(([type, subtype]) => [type, subtype])
+    )
+  )
     return write(response, springError(request, 415));
   if (!acceptable(request.get('accept'), endpoint.produces))
     return write(response, springError(request, 406));
