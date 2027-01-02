@@ -2907,7 +2907,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     the numbers' text 1.1 s, so none is used). With T039b's storing (its draft: the stored
     form 0.45-0.59 s, `encodeStored` 0.12-0.15 s for a 4.6 MB file) the import holds the
     main thread 1.1 s: **owed to T047** with the numbers (its item below).
-- [ ] T039b [US3] Import, kept and answered: operation 17. The result `checkImport` takes
+- [x] T039b [US3] Import, kept and answered: operation 17 (#1592). The result `checkImport` takes
       is stored under a new token (the stored form's format 5: the summary's `gsaToken` and
       `gsaMethod`, any `AnalysisType`, the file's resource summary) and read back by every
       token operation (21–33); the answer its `AnalysisSummary`. Seen failing: the same
@@ -2947,6 +2947,69 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     resource, the values first met (`IdentifierSummary`, equal by id); lone surrogates in
     the file's text are written `\uD83D`, as Jackson writes them, in answers and in the
     error envelope (`AnalysisError.toString` is Jackson's).
+  - **Done** (#1592): `import-endpoints.ts` (operation 17), `importedResult` in
+    `import-result.ts` (the stored form's format 5), `summaryJson`, the file's resource
+    summary read back, `importKey`, and `consumes` a list of types. Built on a draft made
+    before #1590 and merged with v100, #1590's reviewed reading and check kept (a text
+    `null`, the loop's messages pushed one by one).
+  - **Evidence, independent:** `java-probes/ImportProbe.java` as committed, compiled again
+    with analysis-core `74e3ffe`'s sources compiled afresh (unchanged) and run on JDK 11:
+    its output for the earlier cases the same as the earlier run's, line for line.
+    `fixtures/import-jdk11.json` now holds 54 imports and, for each Java stores (24), every
+    token operation's answer (21–33; the resources `UNIPROT` and `uniprotkb` asked for
+    too), or `construct` where `new AnalysisStoredResult` throws (2). Sixteen are compared
+    answer by answer; eight Java stores are refused here as declared (an identifier's
+    values `null`, a mapping to `TOTAL` or to no main resource the check's loop passes
+    over, a reaction of `TOTAL`, a pathway's name, the column names or a warning `null`),
+    Java's 500s on them measured. Surrogates: Jackson 2.13.4.2's UTF-8 generator escapes
+    every surrogate, paired or not, in upper case (`\uD83D\uDE00`), as content-node's
+    custom interactors already wrote them (the helper now shared, `jacksonUtf8`), so every
+    answer of this service is written so; `AnalysisError.toString` (writeValueAsString)
+    leaves them as they are and Tomcat 9.0.69's `C2BConverter` writes a lone one `?`,
+    both measured. The draft's claim that the error envelope writes `\uD83D` was wrong,
+    and so was its `javaJson` keeping a pair as it is. What is mine: the inputs. Circular:
+    nothing expected is this port's.
+  - **Seen failing:** the `missing-version` import posted to `v100`'s server (a scratch
+    spec) got Spring's 404; with the change, Java's 400 and its message. Mutants, each from
+    a kept copy, restored with `cp` and compared with `cmp`, all 27 caught (run again after
+    the simplify pass): TOTAL's
+    statistics under one slot, an identifier met again keeping its last row, an
+    interactor its last values, an identifier not found kept twice, a species' last name,
+    entities found counted as interactors, TOTAL's combined found a union, the resource
+    summary unsorted, a resource counted per mapping, `gsaToken` dropped, a mapping to no
+    main resource taken, `-0` and `0` values one row, a gzip body a 415, an import keyed
+    as an analysis, an error's lone surrogate left, a pair left unescaped, the file's
+    resource summary not read, `gsaMethod` not answered, any resource summary read back,
+    the slow parser's spaces without CR, an interactor's missing mapping said of an
+    entity, a null statistic named with `exp`, an out-of-bounds value said as a null, an
+    unknown member taken; and, for the simplified code, an identifier's row matched by its
+    id alone, the samples' table numbered per resource, TOTAL counted from one resource.
+    Three survived first (`-0`, CR, `exp`): the cases
+    `minus-zero-rows`, `cr-spaces` and `statistics-no-exp` were measured and added.
+  - **T039a's simplify leftovers done:** an object's members a record of binders (each
+    named once; the statistics' null members walked from it), the four `exp` messages
+    written once, the entity and interactor loops one, a sticky regex for the slow
+    parser's spaces. The draft's check that values with no columns were refused is gone:
+    with no columns the check's loop passes nothing over, so it was never reached.
+  - **/simplify** (one reviewer, the host's one-agent rule): `rowsOf` and
+    `byCountDescending` shared, not copied; an identifier's rows found by its id, their
+    values compared with `Object.is`, not a string of every value; the TOTALs' unions kept
+    while walking, not rebuilt per counter; `mainIndex` remembered per name; the mapped
+    and submitted identifiers' tables per resource, no keys joined and split; the check's
+    loop names its place only for a message; an object's members listed once per binder;
+    `consumesProblem` takes a read-only list; an unknown type `need`ed, not stored `''`.
+    The answers fixture caught one slip in it (the samples' table numbered per resource).
+    Left: checking a held import's text again (Java checks every request too), one
+    escape pass in `jacksonUtf8`, the summary type's union, a helper for species and
+    reactions.
+  - **Register:** the import rows labelled T039b; three added (a member given twice, deep
+    nesting under an ignored member with text after it, a database id past 2^53); "a text
+    nested past the stack" taken out of the NullPointerException row (Jackson refuses
+    such nesting where it binds, as here). The section 28, the total 235.
+  - **Timing** (the same synthetic 16 MB import, five runs, after the simplify pass):
+    read and check 0.45-0.71 s, the stored form 0.25-0.35 s (0.45-0.50 s before it),
+    `encodeStored` 0.12-0.15 s (4.6 MB), a read's decode 0.05-0.07 s: 0.8-1.2 s on the
+    main thread, **owed to T047** (its item).
 - [ ] T039c [US3] Import by upload: operation 18. The file read as
       `AnalysisHelper.getAnalysisStoredResult(InputStream)` reads it: empty, 415; Tika
       deciding a zip (its first entry), a gzip or octet-stream (`GZIPInputStream`, its
@@ -3132,7 +3195,9 @@ decision with its date and reasons.
   - **Owed** (#1590, T039a): an import on the service's main thread. A synthetic 16 MB
     import (2,500 pathways, 96,781 entities, four columns) took 0.39-0.52 s to read and
     check, and, with T039b's storing as drafted, 1.1 s in all (the stored form 0.45-0.59 s,
-    `encodeStored` 0.12-0.15 s); a token read of it 0.05-0.06 s to decode. Measure a real
+    `encodeStored` 0.12-0.15 s); a token read of it 0.05-0.06 s to decode. As merged
+    (#1592, five runs): read and check 0.45-0.71 s, the stored form 0.25-0.35 s,
+    `encodeStored` 0.12-0.15 s, decode 0.05-0.07 s, 0.8-1.2 s in all. Measure a real
     ReactomeGSA result; if it does not pass, the import can be read, checked and stored in
     a worker, as an analysis is.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
