@@ -54,6 +54,83 @@ describe('ANALYSIS_NODE_PORT', () => {
   );
 });
 
+describe('the fetches by address (spec 040 T040)', () => {
+  it('take 30 s, 10 a minute and no allowlist unless set', () => {
+    for (const name of [
+      'ANALYSIS_FETCH_TIMEOUT_MS',
+      'ANALYSIS_FETCH_RATE_PER_MINUTE',
+      'ANALYSIS_FETCH_ALLOWLIST',
+    ])
+      vi.stubEnv(name, '');
+    expect(settings.fetchTimeoutMs()).toBe(30_000);
+    expect(settings.fetchRatePerMinute()).toBe(10);
+    expect(settings.fetchAllowlist()).toEqual([]);
+    expect(settings.problem()).toBeUndefined();
+  });
+
+  it('take what is set, the allowlist as the URL parser writes each address and port', () => {
+    vi.stubEnv('ANALYSIS_FETCH_TIMEOUT_MS', '500');
+    vi.stubEnv('ANALYSIS_FETCH_RATE_PER_MINUTE', '3');
+    vi.stubEnv('ANALYSIS_FETCH_ALLOWLIST', ' 127.0.0.1:4391, [::1]:80,[FE80::1]:8080 ');
+    expect(settings.fetchTimeoutMs()).toBe(500);
+    expect(settings.fetchRatePerMinute()).toBe(3);
+    expect(settings.fetchAllowlist()).toEqual(['127.0.0.1:4391', '[::1]:80', '[fe80::1]:8080']);
+    expect(settings.problem()).toBeUndefined();
+  });
+
+  it.each([
+    '127.0.0.1',
+    'localhost:80',
+    '127.1:80',
+    '[0::1]:80',
+    '127.0.0.1:80/x',
+    '127.0.0.1:x',
+    '10.0.0.1:1,',
+  ])('refuse the allowlist %j, a problem, and allow nothing', (given) => {
+    vi.stubEnv('ANALYSIS_FETCH_ALLOWLIST', given);
+    expect(settings.fetchAllowlist()).toEqual([]);
+    expect(settings.problem()).toBe(
+      'ANALYSIS_FETCH_ALLOWLIST is not a list of addresses with their ports'
+    );
+  });
+
+  it('take a timeout up to a timer’s bound, and report one past it (#1594’s review)', () => {
+    vi.stubEnv('ANALYSIS_FETCH_TIMEOUT_MS', '2147483647');
+    expect(settings.fetchTimeoutMs()).toBe(2_147_483_647);
+    expect(settings.problem()).toBeUndefined();
+    for (const given of ['2147483648', '3000000000', '5000000000']) {
+      vi.stubEnv('ANALYSIS_FETCH_TIMEOUT_MS', given);
+      expect(settings.fetchTimeoutMs()).toBe(30_000);
+      expect(settings.problem()).toBe(
+        'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds up to 2147483647'
+      );
+    }
+  });
+
+  it('take one fetch at a time from a client and three in all unless set', () => {
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', '');
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE', '');
+    expect([settings.fetchesAtOncePerClient(), settings.fetchesAtOnce()]).toEqual([1, 3]);
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', '4');
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE', '8');
+    expect([settings.fetchesAtOncePerClient(), settings.fetchesAtOnce()]).toEqual([4, 8]);
+    expect(settings.problem()).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'ANALYSIS_FETCH_TIMEOUT_MS',
+      'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds up to 2147483647',
+    ],
+    ['ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', 'ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT is not a number'],
+    ['ANALYSIS_FETCHES_AT_ONCE', 'ANALYSIS_FETCHES_AT_ONCE is not a number'],
+    ['ANALYSIS_FETCH_RATE_PER_MINUTE', 'ANALYSIS_FETCH_RATE_PER_MINUTE is not a number'],
+  ])('refuse %s other than digits', (name, problem) => {
+    vi.stubEnv(name, '1.5');
+    expect(settings.problem()).toBe(problem);
+  });
+});
+
 describe('a setting’s problem', () => {
   it('makes the service not ready, before any file is read', async () => {
     vi.stubEnv('ANALYSIS_NODE_PORT', 'port');

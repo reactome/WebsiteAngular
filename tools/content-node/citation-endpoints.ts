@@ -34,7 +34,7 @@ import {
   requiredString,
   stringContentType,
 } from './spring.ts';
-import { fetchFailure } from './user-address-fetch.ts';
+import { fetchFailure } from '../java-compat/user-address-fetch.ts';
 import { springBoolean } from '../java-compat/spring-binding.ts';
 import { encodeText } from '../java-compat/java-charsets.ts';
 

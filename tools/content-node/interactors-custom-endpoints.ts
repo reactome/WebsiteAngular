@@ -153,7 +153,6 @@
  *   the 429 with Retry-After. Accessions are not counted: Java takes any
  *   number, and the Pathway Browser sends every identifier of its diagram.
  */
-import { isIPv6 } from 'node:net';
 import type { CustomPsicquicResource, TupleResult } from '../../projects/contract/interactors.ts';
 import {
   type JsonMember,
@@ -190,6 +189,8 @@ import {
 } from './custom-interactors-worker.ts';
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
+import { callerGone } from '../java-compat/caller-gone.ts';
+import { AtOnce, ClientRate, clientKey } from '../java-compat/client-rate.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { JavaAnswerFailure, entitiesJson } from './psicquic-answer.ts';
@@ -207,8 +208,12 @@ import {
   fileNameOf,
   javaUrl,
   registration,
-} from './java-url.ts';
-import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-address-fetch.ts';
+} from '../java-compat/java-url.ts';
+import {
+  AddressRefusal,
+  REFUSAL_REASONS,
+  fetchUserAddress,
+} from '../java-compat/user-address-fetch.ts';
 import {
   consumesProblem,
   plainText,
@@ -615,109 +620,46 @@ const goneAnswer = (request: Request) =>
 // ------------------------------------------------------------- the uploads
 
 /**
- * The visitor's end: aborted when the connection closes before the answer
- * is written (nginx's own timeout among the ways), or has closed already.
- */
-function visitorGone(request: Request): AbortSignal {
-  const gone = new AbortController();
-  request.res?.on('close', () => {
-    if (!request.res?.writableFinished) gone.abort();
-  });
-  // Gone already, before the listener: its close has been and will not come again.
-  if (request.res?.closed === true || request.socket?.destroyed === true) gone.abort();
-  return gone.signal;
-}
-
-/**
- * The client a request is counted against: nginx's X-Real-IP, which nginx
- * sets from the connection; never X-Forwarded-For, which a request can set
- * itself. An IPv6 address is counted by its /64, the block one subscriber
- * is usually given, so that a client cannot pass the rate by taking
- * another of its own addresses (an IPv4 address mapped into IPv6 as that
- * IPv4 address). A request without it (one that did not come through
- * nginx) is counted with every other such request.
+ * The client a request is counted against: nginx's X-Real-IP, an IPv6
+ * address by its /64 (java-compat's clientKey, which the analysis service
+ * shares). A request without it (one that did not come through nginx) is
+ * counted with every other such request.
  */
 export function clientOf(request: Request): string {
-  const real = (request.get?.('x-real-ip') ?? '').trim();
-  const address = (real.split('%')[0] ?? '').toLowerCase();
-  if (!isIPv6(address)) return real;
-  const groups = ipv6Groups(address);
-  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff)
-    return [groups[6] ?? 0, groups[7] ?? 0]
-      .flatMap((group) => [group >> 8, group & 0xff])
-      .join('.');
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.toString(16))
-    .join(':')}::/64`;
+  return clientKey(request.get?.('x-real-ip') ?? '');
 }
 
-/** An IPv6 address's eight groups (one net.isIPv6 takes): `::` filled in, an IPv4 tail as two. */
-function ipv6Groups(address: string): number[] {
-  const groups = (part: string) =>
-    part === ''
-      ? []
-      : part.split(':').flatMap((group) => {
-          if (!group.includes('.')) return [parseInt(group, 16)];
-          const [a = 0, b = 0, c = 0, d = 0] = group.split('.').map(Number);
-          return [(a << 8) | b, (c << 8) | d];
-        });
-  const [head = '', tail = ''] = address.split('::');
-  const front = groups(head);
-  const back = address.includes('::') ? groups(tail) : [];
-  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
-}
-
-/** Requests counted in the last minute, by client: when each came, each client's list oldest first. */
+/** Requests counted in the last minute, by client (java-compat's ClientRate), refused with the 429. */
 class Rate {
-  // A Map keeps the order keys were set in: a client counted is moved to
-  // the end, so those not counted for a minute are at the front, and are
-  // forgotten there without walking the rest.
-  readonly #times = new Map<string, number[]>();
-  readonly #limit: () => number;
+  readonly #rate: ClientRate;
   readonly #what: string;
   constructor(limit: () => number, what: string) {
-    this.#limit = limit;
+    this.#rate = new ClientRate(limit);
     this.#what = what;
   }
 
   /** How many clients are remembered: for the spec. */
   get clients(): number {
-    return this.#times.size;
+    return this.#rate.clients;
   }
 
   forget(): void {
-    this.#times.clear();
+    this.#rate.forget();
   }
 
   /** The 429 for a client past the limit in the last minute, or undefined, the request counted. */
   refusal(request: Request): Answer | undefined {
-    const client = clientOf(request);
-    const now = Date.now();
-    for (const [key, times] of this.#times) {
-      if (now - (times.at(-1) ?? 0) < MINUTE_MS) break;
-      this.#times.delete(key);
-    }
-    const limit = this.#limit();
-    const times = (this.#times.get(client) ?? []).filter((time) => now - time < MINUTE_MS);
-    if (times.length >= limit) {
-      // Left where it is: its last count has not changed.
-      this.#times.set(client, times);
-      const wait = Math.max(1, Math.ceil(((times[0] ?? now) + MINUTE_MS - now) / 1000));
-      return {
-        ...javaError(
-          request,
-          429,
-          'TOO_MANY_REQUESTS',
-          `More than ${String(limit)} ${this.#what} a minute; try again shortly`
-        ),
-        headers: { 'Retry-After': String(wait) },
-      };
-    }
-    times.push(now);
-    this.#times.delete(client);
-    this.#times.set(client, times);
-    return undefined;
+    const wait = this.#rate.refusal(clientOf(request));
+    if (wait === undefined) return undefined;
+    return {
+      ...javaError(
+        request,
+        429,
+        'TOO_MANY_REQUESTS',
+        `More than ${String(this.#rate.limit)} ${this.#what} a minute; try again shortly`
+      ),
+      headers: { 'Retry-After': String(wait) },
+    };
   }
 }
 
@@ -942,36 +884,6 @@ const dayRefusal = (request: Request, refused: DayRefusal): Answer => ({
 const REASONS = { 429: 'TOO_MANY_REQUESTS', 503: 'SERVICE_UNAVAILABLE' } as const;
 
 const dailyStored = new DailyStored();
-
-/** How many of something each client has under way at once. */
-class AtOnce {
-  readonly #clients = new Map<string, number>();
-
-  /** The client's under way now. */
-  of(client: string): number {
-    return this.#clients.get(client) ?? 0;
-  }
-
-  /** Every client's under way now. */
-  get total(): number {
-    let total = 0;
-    for (const now of this.#clients.values()) total += now;
-    return total;
-  }
-
-  /** One more of the client's counted, and what gives it up (once). */
-  enter(client: string): () => void {
-    this.#clients.set(client, this.of(client) + 1);
-    let left = false;
-    return () => {
-      if (left) return;
-      left = true;
-      const now = this.of(client) - 1;
-      if (now > 0) this.#clients.set(client, now);
-      else this.#clients.delete(client);
-    };
-  }
-}
 
 /** Each client's uploads under way (UPLOADS_AT_ONCE_PER_CLIENT). */
 const clientsUnderWay = new AtOnce();
@@ -1218,7 +1130,7 @@ async function stored(
   try {
     const kept = await storeUploadApart(
       upload,
-      visitorGone(request),
+      callerGone(request),
       { check: count.check, allow: count.allow },
       (bytes) => (written = bytes)
     );
@@ -1338,7 +1250,7 @@ async function urlUpload(request: Request): Promise<Answer> {
       content = await fetchUserAddress(fetched, {
         timeoutMs: settings.uploadFetchTimeoutMs(),
         maxBytes: settings.uploadMaxBytes(),
-        signal: visitorGone(request),
+        signal: callerGone(request),
       });
     } catch (caught) {
       if (!(caught instanceof AddressRefusal)) throw caught;
@@ -1447,7 +1359,7 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       if (posted.answer) return posted.answer;
       const token = pathId(rawSegment(request, 4));
       // The visitor gone (nginx's own timeout among the ways): no more fetches for them.
-      const gone = visitorGone(request);
+      const gone = callerGone(request);
       try {
         const answer = await tokenAnswer(token, posted.accessions, gone, clientOf(request));
         if (answer === null)

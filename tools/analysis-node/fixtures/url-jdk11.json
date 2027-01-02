@@ -1,0 +1,302 @@
+{
+  "about": "What the AnalysisService made of each address of url-cases.ts, served on 127.0.0.1: its own AnalysisHelper (analysis-service 9b147e1's source compiled afresh, with analysis-core 74e3ffe's InputUtils and the service's WEB-INF/lib) on JDK 11.0.33, UTF-8 the default charset, a 6 GB heap (with 2 GB, at-limit and past-limit were an OutOfMemoryError, a 500; the process took 5.6 GB), asked as operations 9, 10, 15 and 16 ask (getUserDataFromURL, getFileNameFromURL) or as 19 asks (getAnalysisResultFromURL, its text kept): `status` Java's answer (200 the content read), `thrown` the exception's class, `digest` the input's MD5 (identifiers) or the text's SHA-256 (import), `hung` still fetching after 20 s. The four bodies that break after a 200 (reset-mid-body, bad-chunk, chunked-early, import-reset-mid-body) were measured later with a 2 GB heap, twice, the same lines, with cut-short, reset and not-http again, unchanged. Measured with tools/analysis-node/java-probes/UrlProbe.java.",
+  "cases": [
+    {
+      "case": "ok",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "ok"
+    },
+    {
+      "case": "octet-stream",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "octet"
+    },
+    {
+      "case": "untyped",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "untyped"
+    },
+    {
+      "case": "gzip-encoded",
+      "op": "identifiers",
+      "status": 400,
+      "thrown": "org.reactome.server.analysis.core.result.exception.DataFormatException"
+    },
+    {
+      "case": "latin1",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "21dd799fc7c313776b0d0ce5375c655a",
+      "fileName": "latin1"
+    },
+    {
+      "case": "utf16",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "35f5653b3e0a9df4719c66a0a330092b",
+      "fileName": "utf16"
+    },
+    {
+      "case": "redirect-301",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "301"
+    },
+    {
+      "case": "redirect-302",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "302"
+    },
+    {
+      "case": "redirect-303",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "303"
+    },
+    {
+      "case": "redirect-307",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "307"
+    },
+    {
+      "case": "redirect-308",
+      "op": "identifiers",
+      "status": 400,
+      "thrown": "org.reactome.server.analysis.core.result.exception.DataFormatException"
+    },
+    {
+      "case": "redirect-to-https",
+      "op": "identifiers",
+      "status": 400,
+      "thrown": "org.reactome.server.analysis.core.result.exception.DataFormatException"
+    },
+    {
+      "case": "redirect-loop",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "redirect-nowhere",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "redirect-nowhere"
+    },
+    {
+      "case": "status-400",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "status-404",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "status-410",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "status-500",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "status-503",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "empty",
+      "op": "identifiers",
+      "status": 400,
+      "thrown": "org.reactome.server.analysis.core.result.exception.DataFormatException"
+    },
+    {
+      "case": "no-content",
+      "op": "identifiers",
+      "status": 400,
+      "thrown": "org.reactome.server.analysis.core.result.exception.DataFormatException"
+    },
+    {
+      "case": "declared-large",
+      "op": "identifiers",
+      "status": 431,
+      "thrown": "org.reactome.server.analysis.core.result.exception.RequestEntityTooLargeException"
+    },
+    {
+      "case": "at-limit",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "5d74ea6faef91f4293950df2ba58eab7",
+      "fileName": "at-limit"
+    },
+    {
+      "case": "past-limit",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "478530e6de22a9f670bbd9965c1fd637",
+      "fileName": "past-limit"
+    },
+    {
+      "case": "stall",
+      "op": "identifiers",
+      "hung": true
+    },
+    {
+      "case": "never",
+      "op": "identifiers",
+      "hung": true
+    },
+    {
+      "case": "cut-short",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "cut"
+    },
+    {
+      "case": "reset",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "not-http",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "refused",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "reset-mid-body",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "bad-chunk",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "chunked-early",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "https-unsigned",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "ok"
+    },
+    {
+      "case": "file-name",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "ids.txt?x=1"
+    },
+    {
+      "case": "blank-around",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "ok"
+    },
+    {
+      "case": "upper-scheme",
+      "op": "identifiers",
+      "status": 200,
+      "digest": "240494aff2e0b8ffee35d0620cbbbfb2",
+      "fileName": "ok"
+    },
+    {
+      "case": "not-an-address",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "unknown-scheme",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "ftp",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "mailto",
+      "op": "identifiers",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "file",
+      "op": "identifiers",
+      "status": 500,
+      "thrown": "java.lang.ClassCastException"
+    },
+    {
+      "case": "import-json",
+      "op": "import",
+      "status": 200,
+      "digest": "5d9286c99b0eefa786016c64eb1442b0733c0d044658044a0a7b2e533098030b"
+    },
+    {
+      "case": "import-gzip",
+      "op": "import",
+      "status": 200,
+      "digest": "5d9286c99b0eefa786016c64eb1442b0733c0d044658044a0a7b2e533098030b"
+    },
+    {
+      "case": "import-404",
+      "op": "import",
+      "status": 422,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
+    },
+    {
+      "case": "import-empty",
+      "op": "import",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "import-reset-mid-body",
+      "op": "import",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    }
+  ]
+}

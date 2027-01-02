@@ -3,6 +3,9 @@
 // An address as the Java ContentService reads one it is given (spec 033
 // T023): JDK 11's own answers in fixtures/java-urls.json, written by
 // fixtures/UrlProbe.java on JDK 11 with the deployed service's commons-io.
+// It stays in content-node beside what it reads, though java-url.ts moved to
+// java-compat (spec 040 T040): its fixture was recorded from the
+// ContentService's classes, and it checks content-node's javaUrlEncode too.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,7 +15,7 @@ import {
   javaUrl,
   javaUrlDecode,
   registration,
-} from './java-url.ts';
+} from '../java-compat/java-url.ts';
 import { javaUrlEncode } from './psicquic-fetch.ts';
 
 interface JavaRow {

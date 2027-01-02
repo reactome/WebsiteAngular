@@ -60,15 +60,16 @@ import {
   type RefusalKind,
   answeredException,
   fetchUserAddress,
-} from './user-address-fetch.ts';
-import type * as AddressFetch from './user-address-fetch.ts';
+} from '../java-compat/user-address-fetch.ts';
+import type * as AddressFetch from '../java-compat/user-address-fetch.ts';
 
-vi.mock('./user-address-fetch.ts', async (importOriginal) => {
+vi.mock('../java-compat/user-address-fetch.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof AddressFetch>();
   return { ...actual, fetchUserAddress: vi.fn(actual.fetchUserAddress) };
 });
-const realFetch = (await vi.importActual<typeof AddressFetch>('./user-address-fetch.ts'))
-  .fetchUserAddress;
+const realFetch = (
+  await vi.importActual<typeof AddressFetch>('../java-compat/user-address-fetch.ts')
+).fetchUserAddress;
 // Counted, to show a custom service's answer is never read, clustered, scored
 // or written on the service's thread.
 vi.mock('./psicquic-mitab.ts', async (importOriginal) => {

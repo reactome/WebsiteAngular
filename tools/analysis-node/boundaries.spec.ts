@@ -33,6 +33,7 @@ const SHARED: Record<string, string[]> = {
   'result-summary': ['answers'],
   'found-summary': ['answers', 'result-summary'],
   'import-result': ['result-summary'],
+  'address-body': ['answers'],
 };
 
 /** What the specs share (a data file built from a model), which no module of the service imports. */

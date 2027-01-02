@@ -345,7 +345,7 @@ as the fixed Java, except for the declared differences. "Task" names the
     answer, the caller's 400 (declared).
 - **The upload (18)** (T039c), as ImporterController.getPostFile and
   `getAnalysisStoredResult(MultipartFile, request)` read it (import-file.ts), then as 17;
-  T040's 19 reads a fetched body the same way.
+  19 reads a fetched body the same way (T040).
   - The form's first `file` part: none, Spring's 400; empty, 415 (UnsupportedMediaType,
     no message). The form read as 7, 8, 13 and 14 read theirs.
   - Tika 2.0.0 names the file's type, taken as a substring: `application/zip`, the zip's
@@ -366,6 +366,41 @@ as the fixed Java, except for the declared differences. "Task" names the
     StackOverflowError (its 500), read.
   - Measured on JDK 11 with the service's own AnalysisHelper on 85 synthetic files
     (`fixtures/upload-jdk11.json`).
+- **The operations by address (9, 10, 15, 16, 19)** (T040), as IdentifiersController,
+  MappingController and ImporterController's `/url` mappings and AnalysisHelper's
+  `getUserDataFromURL`, `getFileNameFromURL` and `getAnalysisResultFromURL` answer them
+  (`address-body.ts`, fetching with java-compat's `user-address-fetch.ts`, as content-node
+  fetches an upload's address).
+  - Spring binds the text/plain body (the address; missing, its 400) and the parameters
+    first, then the address is fetched once; what it gives is read as 5, 6, 11 and 12 read
+    posted text (UTF-8 whatever its type, charset or Content-Encoding, with no Tika check)
+    or, for 19, as 18 reads its file. 9 and 10's summary names the address's file, as
+    java.net.URL reads it after its last `/` or `\`, its query dropped (`AnalysisSummary`);
+    none, a text summary. The same text gets the same token as when it is posted.
+  - As Java: an address java.net.URL does not take, or whose name does not resolve, 422
+    (no message); one declaring more than 50 MB, 431 (no message).
+  - The bounds (FR-025, declared): http and https only, and public addresses only, at
+    every redirect and on the address connected to, else 400 before any connection (a
+    name resolving to an address that is not public is told as one that does not
+    resolve, 422); `ANALYSIS_FETCH_ALLOWLIST` names addresses with their ports allowed
+    all the same, for a test run's fixture server alone, empty by default; certificates
+    checked; at most five redirects, 308 and across schemes included; one deadline over
+    the fetch, `ANALYSIS_FETCH_TIMEOUT_MS` (30 s), then 504; the size counted while
+    reading, past 50 MB 431; `ANALYSIS_FETCH_RATE_PER_MINUTE` fetches a minute from one
+    client (10), then 429 with `Retry-After`; one fetch at a time from a client
+    (`ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT`), then 429, and three from all
+    (`ANALYSIS_FETCHES_AT_ONCE`), then 503, each with `Retry-After: 5`. The address's
+    own failure: its answer of 400 to 499 is 400, of 500 or more 502, and no connection,
+    a connection reset or closed early, a body that breaks after its headers, an answer
+    that is not HTTP, a certificate refused or too many redirects 502. Java answers each
+    422 before the headers and 415 for a body that breaks after a 200 (an IOException
+    while reading; a Content-Length body ended by a close it reads as far as it came),
+    waits without limit, reads any size without a Content-Length, trusts any
+    certificate, and reads a `file:` address before failing (500). An address JDK 11's
+    openConnection refuses (a `\` in the user-info) is Java's 422, here too; an
+    internationalised host is fetched by its punycode (declared).
+  - Measured on JDK 11 with the service's own AnalysisHelper on 47 addresses served on
+    127.0.0.1 (`fixtures/url-jdk11.json`, `java-probes/UrlProbe.java`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at
@@ -384,6 +419,7 @@ as the fixed Java, except for the declared differences. "Task" names the
   - A caller's wrong input is 4xx (FR-024).
   - Token errors are 400, 404 or 410.
   - For operations 9, 10, 15, 16 and 19, the host's 4xx is 400 (the caller's address is
-    wrong), its failure or 5xx is 502, and no answer in time is 504 (FR-025).
+    wrong), its failure or 5xx is 502, and no answer in time is 504 (FR-025). An address
+    Java does not take, or whose name does not resolve, stays Java's 422.
   - The body is Java's error envelope.
   - Each status that differs from today's Java is a declared difference (T043).

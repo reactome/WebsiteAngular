@@ -486,6 +486,15 @@ services:
       - ANALYSIS_RESULTS_FOLDER=/tokens
       # The folder's bound in bytes: unset, Java's checker's 2.5 GB.
       - ANALYSIS_RESULTS_BOUND=${ANALYSIS_NODE_RESULTS_BOUND:-}
+      # The test-only allowlist of fetches by address (spec 040 T040): empty,
+      # so only public addresses are fetched, unless a replay names its
+      # fixture server (127.0.0.1:<port>) for a test run.
+      - ANALYSIS_FETCH_ALLOWLIST=${ANALYSIS_NODE_FETCH_ALLOWLIST:-}
+      # Fetches by address a minute, and at once, from one client: unset, 10
+      # and 1. The replay sends every case as one client, so its run (T045)
+      # raises both.
+      - ANALYSIS_FETCH_RATE_PER_MINUTE=${ANALYSIS_NODE_FETCH_RATE_PER_MINUTE:-}
+      - ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT=${ANALYSIS_NODE_FETCHES_AT_ONCE_PER_CLIENT:-}
     # The same limit as analysis-java's by default; the slot gives every
     # analysis service the same one (research R9).
     mem_limit: ${ANALYSIS_NODE_MEM_LIMIT:-4g}

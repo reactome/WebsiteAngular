@@ -18,19 +18,26 @@ import { scanModule } from '../browser-safe.ts';
  * readers of Java's charsets, case table and Tika's magics read their
  * snapshots with node:fs; the decoders, the upload reader and the analysis
  * token's spellings use Buffer; and Spring's text body, Boolean binding and
- * Tomcat's parameters read through those (spec 040 T032a, T033c).
+ * Tomcat's parameters read through those (spec 040 T032a, T033c). The
+ * fetch of an address a caller gave and java.net.URL's reading of one,
+ * moved here from content-node for the analysis service to share (spec 040
+ * T040), resolve names and connect, and decode with Buffer; and the
+ * services' rate by client reads an IPv6 address with node:net.
  */
 const NODE = new Set([
   'analysis-token',
+  'client-rate',
   'java-decoding',
   'java-charsets',
   'java-multibyte',
   'java-case',
+  'java-url',
   'spring-text',
   'spring-binding',
   'servlet-parameters',
   'multipart',
   'tika-sniff',
+  'user-address-fetch',
 ]);
 
 const BUILT_IN = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));

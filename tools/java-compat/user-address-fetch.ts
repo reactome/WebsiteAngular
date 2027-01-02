@@ -28,7 +28,9 @@
  *   Host header, TLS's server name (SNI) and the certificate's check are all
  *   the name's, not the address's. A literal address, in any notation the
  *   URL parser normalises (`http://2130706433/` is 127.0.0.1), is checked
- *   after normalisation.
+ *   after normalisation. A caller may name addresses, each with its port,
+ *   allowed all the same (`allowlist`): the analysis service's test-only
+ *   setting, empty by default, for the replay's fixture server.
  * - **Redirects followed here**, at most five, each checked as the first
  *   address is. Java follows up to twenty, of 300, 301, 302, 303 and 307,
  *   never from one scheme to the other; node follows those and 308, between
@@ -101,7 +103,10 @@ export const REFUSAL_REASONS: Record<RefusalKind, string> = {
  * the same failure, as its toString, where Java fails the same way: an
  * answer of 400 or more, a name that does not resolve, a connection refused.
  * A custom PSICQUIC token's read writes it into its 500 (T022), and a
- * failure only node has its `publicReason`.
+ * failure only node has its `publicReason`. `answered` is the status of an
+ * answer of 400 or more (`kind` `answered`), which the analysis service
+ * tells apart (spec 040 T040: the address's 4xx the caller's 400, its 5xx a
+ * 502); null for any other failure.
  */
 export class AddressRefusal extends Error {
   readonly status: 422 | 431;
@@ -109,12 +114,14 @@ export class AddressRefusal extends Error {
   readonly kind: RefusalKind;
   readonly javaMessage: string | null;
   readonly javaException: string | null;
+  readonly answered: number | null;
   constructor(
     status: 422 | 431,
     kind: RefusalKind,
     detail: string,
     cause?: unknown,
-    javaException?: string
+    javaException?: string,
+    answered?: number
   ) {
     super(detail, cause === undefined ? undefined : { cause });
     this.status = status;
@@ -122,6 +129,7 @@ export class AddressRefusal extends Error {
     this.reason = status === 422 ? 'UNPROCESSABLE_ENTITY' : 'REQUEST_HEADER_FIELDS_TOO_LARGE';
     this.javaMessage = status === 422 ? null : 'Requested entity is too large';
     this.javaException = javaException ?? null;
+    this.answered = answered ?? null;
   }
 
   /** The failure as a visitor may be told it: its kind, no detail. */
@@ -261,6 +269,15 @@ export interface FetchOptions {
    * nothing does; no setting or request reaches it.
    */
   testOnly?: { loopback?: boolean; ca?: string; repin?: (checked: Resolved[]) => Resolved[] };
+  /**
+   * Addresses that are not public the fetch may connect to all the same,
+   * each with its port as a URL's host writes it (`127.0.0.1:8080`,
+   * `[::1]:8080`): the analysis service's test-only allowlist (spec 040
+   * T040, `ANALYSIS_FETCH_ALLOWLIST`), empty unless a test run names the
+   * replay's fixture server. Matched on the address connected to, at every
+   * hop, so a name is allowed only where every address it resolves to is.
+   */
+  allowlist?: readonly string[];
   /** The caller's own end: a visitor gone. The fetch stops at once, `cancelled`. */
   signal?: AbortSignal;
 }
@@ -405,9 +422,17 @@ export function publicAddress(address: string): boolean {
   return six !== null && publicIpv6(six);
 }
 
-/** Whether this fetch may connect to an address: a public one, or the spec's loopback. */
-function allowed(address: string, options: FetchOptions): boolean {
-  return publicAddress(address) || (options.testOnly?.loopback === true && address === '127.0.0.1');
+/**
+ * Whether this fetch may connect to an address at a port: a public one, the
+ * spec's loopback, or one the allowlist names with that port.
+ */
+function allowed(address: string, port: number, options: FetchOptions): boolean {
+  const host = isIPv6(address) ? `[${address}]` : address;
+  return (
+    publicAddress(address) ||
+    (options.testOnly?.loopback === true && address === '127.0.0.1') ||
+    (options.allowlist?.includes(`${host}:${String(port)}`) ?? false)
+  );
 }
 
 /**
@@ -441,12 +466,14 @@ class OwnFailure extends Error {}
  */
 async function checkedAddresses(
   host: string,
+  port: number,
   options: FetchOptions,
   deadline: Deadline
 ): Promise<Resolved[]> {
   const literal = isIP(host);
   if (literal) {
-    if (!allowed(host, options)) throw unreadable('not public', `${host} is not a public address`);
+    if (!allowed(host, port, options))
+      throw unreadable('not public', `${host} is not a public address`);
     return [{ address: host, family: literal }];
   }
   // The fetch's deadline ends a lookup that does not end itself.
@@ -466,7 +493,7 @@ async function checkedAddresses(
       `java.net.UnknownHostException: ${host}`
     );
   });
-  const refused = found.find((one) => !allowed(one.address, options));
+  const refused = found.find((one) => !allowed(one.address, port, options));
   // A name that resolves inside is told as one that does not resolve: telling them
   // apart would map the service's own network (its private zones, its neighbours' names).
   if (refused)
@@ -485,10 +512,10 @@ async function checkedAddresses(
  * handed to the socket and before it connects, so that nothing, not even a
  * TLS greeting, is sent to an address that was not checked.
  */
-function pinned(addresses: Resolved[], options: FetchOptions): LookupFunction {
+function pinned(addresses: Resolved[], port: number, options: FetchOptions): LookupFunction {
   return (name, lookupOptions, callback) => {
     const [first] = addresses;
-    const refused = addresses.find((one) => !allowed(one.address, options));
+    const refused = addresses.find((one) => !allowed(one.address, port, options));
     if (refused)
       callback(
         unreadable(
@@ -511,7 +538,8 @@ async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise
   const { signal } = deadline;
   // A literal IPv6 host is written in brackets in a URL, and bare elsewhere.
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
-  const addresses = await checkedAddresses(host, options, deadline);
+  const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+  const addresses = await checkedAddresses(host, port, options, deadline);
   // The lookup may have ended after the deadline (a family answered, the
   // other cancelled by it): the fetch is refused already, so no connection.
   if (signal.aborted) throw unreadable('timed out', 'timed out');
@@ -525,7 +553,7 @@ async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise
       // Only the Host header: no user name or password, as Java sends none,
       // and no Accept-Encoding, so the body comes as it is.
       headers: { host: url.host },
-      lookup: pinned(pinnedTo, options),
+      lookup: pinned(pinnedTo, port, options),
       agent: false as const,
       signal,
     };
@@ -601,11 +629,13 @@ async function fetchWithin(
     if (status >= 400) {
       response.destroy();
       // Java names the address as it was given, or as a redirect gave it.
-      throw unreadable(
+      throw new AddressRefusal(
+        422,
         'answered',
         `answered ${status}`,
         undefined,
-        answeredException(status, hop === 0 ? address : url.href)
+        answeredException(status, hop === 0 ? address : url.href),
+        status
       );
     }
     const declared = Number(response.headers['content-length']);

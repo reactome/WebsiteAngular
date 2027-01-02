@@ -1253,6 +1253,38 @@ describe("the caller's own end", () => {
   });
 });
 
+describe('the allowlist (spec 040 T040)', () => {
+  it('reaches an address it names at that port, by the address or by a name, and no other', async () => {
+    const allowed = await serve((_request, response) => response.end('allowed'));
+    const other = await serve((_request, response) => response.end('should never be read'));
+    const options: FetchOptions = {
+      timeoutMs: 2_000,
+      maxBytes: 1_000,
+      resolve: LOCAL.resolve,
+      allowlist: [`127.0.0.1:${String(allowed.port)}`],
+    };
+    const port = String(allowed.port);
+    expect(String(await fetchUserAddress(`http://127.0.0.1:${port}/`, options))).toBe('allowed');
+    // A name: checked when resolved, and again as the connection's lookup hands it over.
+    expect(String(await fetchUserAddress(`http://files.test:${port}/`, options))).toBe('allowed');
+    // The same address at another port, and another loopback address: refused, unconnected.
+    const elsewhere = await forbidden();
+    for (const address of [
+      `http://127.0.0.1:${String(other.port)}/`,
+      `http://127.0.0.2:${String(elsewhere.port)}/`,
+    ])
+      expect((await refusal(address, options)).kind).toBe('not public');
+    expect([other.connections(), elsewhere.connections()]).toEqual([0, 0]);
+  });
+
+  it('matches an https address with no port at 443', async () => {
+    // Nothing listens on [::1]:443 here: allowed, the connection is refused; at 80, not allowed.
+    const options: FetchOptions = { timeoutMs: 2_000, maxBytes: 1_000, allowlist: ['[::1]:443'] };
+    expect((await refusal('https://[::1]/', options)).kind).not.toBe('not public');
+    expect((await refusal('http://[::1]/', options)).kind).toBe('not public');
+  });
+});
+
 describe('the spec-only allowances', () => {
   it('are named by no module but this one and its spec', () => {
     const tools = path.join(import.meta.dirname, '..');
@@ -1271,8 +1303,8 @@ describe('the spec-only allowances', () => {
     };
     walk(tools);
     expect(naming.sort()).toEqual([
-      'content-node/user-address-fetch.spec.ts',
-      'content-node/user-address-fetch.ts',
+      'java-compat/user-address-fetch.spec.ts',
+      'java-compat/user-address-fetch.ts',
     ]);
   });
 });
