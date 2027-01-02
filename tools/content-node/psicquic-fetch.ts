@@ -32,7 +32,7 @@
 import { MitabError, type MitabInteraction, readMitab } from './psicquic-mitab.ts';
 import { registryService } from './psicquic.ts';
 import { settings } from './settings.ts';
-import { fetchFailure } from './user-address-fetch.ts';
+import { fetchFailure } from '../java-compat/user-address-fetch.ts';
 
 /** The statuses a PSICQUIC failure is answered with: Java's 500, or the server's 502, 503 or 504. */
 export type FailureStatus = 500 | 502 | 503 | 504;

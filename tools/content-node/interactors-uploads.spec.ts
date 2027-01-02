@@ -52,12 +52,16 @@ import {
 } from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import { type Holding, endHolds, holdWorkers, until } from './spec-support.ts';
-import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
-import type * as AddressFetch from './user-address-fetch.ts';
+import {
+  AddressRefusal,
+  type FetchOptions,
+  fetchUserAddress,
+} from '../java-compat/user-address-fetch.ts';
+import type * as AddressFetch from '../java-compat/user-address-fetch.ts';
 import type * as Store from './custom-interactors-store.ts';
 import { consumesProblem } from '../java-compat/spring-text.ts';
 
-vi.mock('./user-address-fetch.ts', async (importOriginal) => {
+vi.mock('../java-compat/user-address-fetch.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof AddressFetch>();
   return { ...actual, fetchUserAddress: vi.fn(actual.fetchUserAddress) };
 });

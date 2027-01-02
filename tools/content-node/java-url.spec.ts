@@ -12,7 +12,7 @@ import {
   javaUrl,
   javaUrlDecode,
   registration,
-} from './java-url.ts';
+} from '../java-compat/java-url.ts';
 import { javaUrlEncode } from './psicquic-fetch.ts';
 
 interface JavaRow {

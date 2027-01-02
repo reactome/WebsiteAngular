@@ -207,8 +207,12 @@ import {
   fileNameOf,
   javaUrl,
   registration,
-} from './java-url.ts';
-import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-address-fetch.ts';
+} from '../java-compat/java-url.ts';
+import {
+  AddressRefusal,
+  REFUSAL_REASONS,
+  fetchUserAddress,
+} from '../java-compat/user-address-fetch.ts';
 import {
   consumesProblem,
   plainText,

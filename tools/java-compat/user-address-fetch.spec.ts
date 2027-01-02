@@ -1271,8 +1271,8 @@ describe('the spec-only allowances', () => {
     };
     walk(tools);
     expect(naming.sort()).toEqual([
-      'content-node/user-address-fetch.spec.ts',
-      'content-node/user-address-fetch.ts',
+      'java-compat/user-address-fetch.spec.ts',
+      'java-compat/user-address-fetch.ts',
     ]);
   });
 });
