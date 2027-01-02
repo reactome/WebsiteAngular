@@ -1,5 +1,5 @@
 {
-  "about": "Spec 040 T038 (#1589's review): a species comparison's identifiers in the data file's order (`file`), those with no human projection (`notFound`), and the orders JDK 11 gives them with analysis-core 74e3ffe's AnalysisIdentifier: `input`, the HashSet getSyntheticUserData fills, as EnrichmentAnalysis.analyse walks it; `operation25`, HierarchiesData's notFound HashSet filled in that walk and read back as Kryo 5.3.0 rebuilds it.",
+  "about": "Spec 040 T038 (#1589's review): a species comparison's identifiers in the data file's order (`file`), those with no human projection (`notFound`), and the orders JDK 11 gives them with analysis-core 74e3ffe's AnalysisIdentifier: `input`, the HashSet getSyntheticUserData fills, as EnrichmentAnalysis.analyse walks it; `operation25`, HierarchiesData's notFound HashSet filled in that walk and read back as Kryo 5.3.0 rebuilds it. Measured with tools/analysis-node/java-probes/ComparisonOrderProbe.java, given `file` and `notFound`.",
   "file": [
     "Q1Y501",
     "Q7B874",

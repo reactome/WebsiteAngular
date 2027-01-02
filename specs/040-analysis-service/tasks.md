@@ -10,6 +10,10 @@
   its author, briefed with the code, not the author's conclusions.
 - Each test or check is seen failing first: the fix undone, or the code mutated.
 - This file is ticked with the PR number in the same pull request.
+- What a ticked task leaves owed (a /simplify pass's "Left", a review's "owed to") names
+  the open task that holds it, in that task's text too, in the same pull request; where
+  none fits, a new task with a letter. Three periodic reviews in a row (1 Jan 2027 b and
+  c, 2 Jan 2027) found owed work in ticked tasks that no open task held.
 - **Where the pull requests go.**
   - In this repository, pull requests go into `v100` unless marked **(main)**: a change
     that alters no behaviour may go to `main` and reach `v100` by the regular merge.
@@ -38,7 +42,7 @@
   review of that day (c); T036a and T036b on 1 Jan 2027, when T036
   was split (#1586): its done-criterion's corpus cases need the fixed Java and T045; T037a
   and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason; T033j on
-  2 Jan 2027, by #1594's review.
+  2 Jan 2027, by #1594's review; T033k on 2 Jan 2027, by the periodic review of that day.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -2082,7 +2086,35 @@ answering 501 first.
     end) is also made at its `tools/java-compat` path on `v100`, in a pull request of its
     own, and the merge of `v100` into `main` takes the `java-compat` copy.
 
+  - also on `v100` alone (the periodic review of 2 Jan 2027): `jacksonUtf8`, moved from
+    content-node's `interactors-custom-endpoints.ts` to `java-compat/java-json.ts` by
+    #1592 (a move, `check-move.mjs` clean), and `tika-sniff.ts`' window exported as
+    `SNIFFED_BYTES` by #1593. Both go to `main` with the rest;
+  - the extraction is not a move `check-move.mjs` confirms: at `ddc42b08` it reports
+    content-node's `visitorGone` missing and `clientKey`, `ClientRate`, `MINUTE_MS`,
+    `callerGone` and `Leaving` added (`Rate` became `ClientRate`, giving seconds, not an
+    answer; `clientOf(request)` became `clientKey(realIp)`; `visitorGone` `callerGone`,
+    the same body). Its evidence is content-node's specs passing unchanged, and each
+    reshaped piece read against the old.
+
   Seen failing: none needed for a move; content-node's specs pass unchanged on `main`.
+
+- [ ] T033k **(main)** Java's UTF-8 bytes of a lone surrogate, once, in `tools/java-compat`
+      (the periodic review of 2 Jan 2027, A-L1). `String.getBytes(UTF_8)` and Java's
+      writers make a lone surrogate `?`; that rule is written four times, one of them new
+      in #1592:
+  - content-node's `psicquic-fetch.ts` `javaUrlEncode` (a regex of lone surrogates, `?`),
+    `report.ts` `wellFormed` (the same regex), and `custom-interactors-store.ts`
+    `javaBytes`' UTF-8 branch (`/\p{Surrogate}/gu`, the same units);
+  - analysis-node's `answers.ts` `LONE_SURROGATE` (#1592, `analysisError`), on `v100`;
+  - and `String.getBytes` for a charset of single bytes twice: `multipart.ts`
+    `narrowBytes` and `javaBytes`' other branch.
+
+  One `javaWellFormed` (a lone surrogate `?`) and one `javaNarrowBytes` in java-compat's
+  `java-strings.ts`, with a spec over every lone and paired surrogate at both ends of a
+  text; content-node's copies take them on `main`, then analysis-node's after the sync.
+  Seen failing: the spec with the helper's regex dropping its lookbehind (a low surrogate
+  after a high one made `?`).
 
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
@@ -2785,7 +2817,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       A 24th mutant, a species past the safe range narrowed to 32 bits, survived, and
       `4295016188` (2^32 + 48892) is now a 404 case that catches it. Left, as they reach
       into `identifiers-endpoints.ts`: one binder for the Integer, Double and Boolean
-      parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400.
+      parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400
+      (held by T053's known list since the periodic review of 2 Jan 2027).
       The reviewer's "possible bug" (25's order for a comparison) was dismissed here as
       B-L1; #1589's review showed it computable (below).
     - **#1589's review** (1 Jan 2027, of `90d863e9`; one medium finding, fixed; each fix's
@@ -2797,7 +2830,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
         55–118) walks, adding each miss to `HierarchiesData`'s `notFound`, another HashSet
         that Kryo rebuilds; the walk's order also breaks the ties of every set the analysis
         fills. `comparedIdentifiers` now fills a `JavaHashMap` in the entities' order and
-        gives its keys. Measured: `Order.java` runs analysis-core's own `AnalysisIdentifier`
+        gives its keys. Measured: `Order.java` (committed by the periodic review of 2 Jan 2027
+        as `java-probes/ComparisonOrderProbe.java`, which gives the fixture's two orders again)
+        runs analysis-core's own `AnalysisIdentifier`
         (copied, less its `ExternalIdentifier` constructor, whose classes it would pull in;
         equals and hashCode unchanged) in JDK 11's own HashSets: 60 accession-like ids in a
         file order, a third not found, give `fixtures/comparison-order-jdk11.json`'s input
@@ -3018,7 +3053,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     The answers fixture caught one slip in it (the samples' table numbered per resource).
     Left: checking a held import's text again (Java checks every request too), one
     escape pass in `jacksonUtf8`, the summary type's union, a helper for species and
-    reactions.
+    reactions (all held by T053's known list since the periodic review of 2 Jan 2027).
   - **Register:** the import rows labelled T039b; three added (a member given twice, deep
     nesting under an ignored member with text after it, a database id past 2^53); "a text
     nested past the stack" taken out of the NullPointerException row (Jackson refuses
@@ -3051,7 +3086,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       mapping-endpoints.spec.ts. Its mutants now caught: nonNullJson, `json()` and
       `resourceJson` writing by `javaJson` or JSON.stringify.
     - **Mutants left:** the 503 (analyses not started) now tested. A null server passed
-      to `importedResult` is not read by any operation yet (T041's `result.json` will).
+      to `importedResult` is not read by any operation yet (T041's `result.json` will; T041
+      holds the case since the periodic review of 2 Jan 2027).
       A reaction met again taking a new row is equivalent: every read answers reactions by
       their database ids, and the row's stId is answered nowhere.
     - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: all 31
@@ -3127,7 +3163,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     member's CRC chained over its chunks; the specs' zip and bomb from
     `upload-cases.ts`. Left: one helper for the four upload steps operations 7, 8, 13, 14
     and 18 share (`readForm`, the missing file, the unreadable form), which touches two
-    other families.
+    other families (held by T053's known list since the periodic review of 2 Jan 2027).
   - **Timing and memory**: T047's item (#1593).
   - **#1593's review** (2 Jan 2027, of `5fd53608`; each finding reproduced, each new test
     seen failing first):
@@ -3244,7 +3280,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     Left: `AddressRefusal`'s positional constructor (an options object would touch
     content-node's callers), one helper for the settings' defaults, and the handlers'
     body-binding-fetch sequence (folding the body into the fetch would change the order
-    of the errors).
+    of the errors); all held by T053's known list since the periodic review of 2 Jan 2027.
   - **Register** (as first opened; #1594's review added two, below): nine rows (another scheme; not public; a certificate; no answer in time;
     past 50 MB without a Content-Length; redirects; the address's 4xx and 5xx; its other
     failures; the rate), and the upload's file-name row names 9 and 10: the section 41,
@@ -3305,6 +3341,10 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     `species-*` follow-ups): its stored summary holds `species`, and `warnings` null;
     `ExternalAnalysisSummary` (analysis-core `74e3ffe`) has no `species` field, so what
     `result.json` writes for a comparison is to be read from it, not assumed.
+  - An import's `server` (#1592's review, a mutant left): `importedResult` keeps
+    `getServerName`'s, which no operation answers until `result.json` does. A case with
+    a server, and one with none (null), each answered as Java's `ExternalAnalysisSummary`
+    writes it; the null-server mutant then caught (the periodic review of 2 Jan 2027).
 - [ ] T042 [US3] The service's OpenAPI description, with the same 39 operations,
       parameters and notes as Java's. It is generated in `projects/contract` as the
       ContentService's, and served where the site's API page reads it. Seen failing: the
@@ -3321,6 +3361,12 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     ContentService (`stringContentType`, with T030b's rule for `charset` and `Charset`);
     analysis-node's `text()` always writes `text/plain;charset=UTF-8` (the periodic review
     of 31 Dec 2026, b, #1564).
+
+  - every row of the register's Node section that says "for T043 to confirm": 36 of its
+    43 on 2 Jan 2027 (the periodic review of that day lists them), each confirmed,
+    reworded or taken out, and the words "for T043 to confirm" then dropped. Each row's
+    operations are read against the registry: #1594 added 9, 10, 15, 16 and 19 under
+    rules whose rows did not name them until that review.
 
   Number notation is not a row: T033 requires Java's. Status "spec only". The
   register's spec passes.
@@ -3516,6 +3562,21 @@ decision with its date and reasons.
     were pushed once per resource (done in #1586); real release-99 data is estimated at
     about a third of that. If it does not pass, de-duplicating as the records are made
     (stamps per pathway, as the entities' counts are kept) is the option noted.
+  - **Owed** (the periodic review of 2 Jan 2027, B-M1): **the main thread's holds added
+    up.** Each item above times one request. An import by upload or by address (18, 19)
+    runs T039c's read, T039a's read and check and T039b's store in a row, and none of them
+    was measured together at the size the bounds allow: a 41 MB import (T039b's synthetic
+    16 MB one, its pathways three times; a 7 MB gzip) held the main thread 1.75 s to read
+    and check, then, after one await, 1.4-1.6 s to store and encode (10 MB), three runs,
+    one process, no server (`scratchpad`, not kept). The store grew faster than the text:
+    0.25-0.35 s at 16 MB, 1.1-1.3 s at 41 MB. The gateway admits `ANALYSIS_LIMIT` (4)
+    such requests at once, beside posted texts of 50 MB (5.0-5.8 s each, #1594's item),
+    so `/health` (`curl -m 5`) and every token read, which the gateway passes straight
+    through, wait behind several holds in a row. Measure `ANALYSIS_LIMIT` of the
+    heaviest main-thread requests at once (50 MB texts to 5 and 11, a 41 MB import to 18
+    and 19) with a token read's latency and the health probe beside them; if they do not
+    pass, the parser and the import's read, check and store move to the worker, as an
+    analysis did.
   - The raw tables go in `specs/040-analysis-service/measurements/` (counts and timings
     only). If T045 recorded "not at parity", only today's Java's and the fixed Java's
     values are kept, for the record.
@@ -3684,6 +3745,19 @@ decision with its date and reasons.
     (their java-compat home is T033i's). And #1587's /simplify "Left: `averages`' loop as
     written, and `values` checked and converted in two passes, as the counters are"
     (T037a), to look at with the rest (#1588's review).
+  - Known already (the periodic review of 2 Jan 2027, A-L2): what the /simplify passes of
+    #1589, #1592, #1593 and #1594 left, recorded in the ticked T038, T039b, T039c and T040
+    and held by no open task until now: one binder for the Integer, Double and Boolean
+    parameters 3–10 and 20 share, and one catch for the pool's 503 and the page's 400
+    (T038); checking a held import's text again, which operations 17–19 do on every
+    request, as Java does (`checkImport` before `held`): whether a repeat of a text held
+    and checked may skip the check, or the note is to say why not; one escape pass in
+    `jacksonUtf8`, the stored summary's `type` a union of
+    Java's `AnalysisType`s rather than a string, and one helper for an import's species
+    and reactions (T039b); one helper for the upload steps operations 7, 8, 13, 14 and 18
+    share (`readForm`, the missing file, the unreadable form; T039c); `AddressRefusal`'s
+    positional constructor, one helper for the settings' defaults, and the handlers'
+    body, binding and fetch sequence of 9, 10, 15, 16 and 19 (T040).
 - [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
       `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
       2026, A-L2); `main`'s inline walk lacks that review's rules until then. Since #1585
@@ -3735,7 +3809,15 @@ decided.
 - **T043:** one style for this service's own messages, before T043 declares them. Raised
   by the periodic review of 31 Dec 2026 (c); the reviews of 1 Jan 2027 and 1 Jan 2027 (b)
   list the messages added since. The recommendation: Java's form, a sentence with a
-  capital and a full stop.
+  capital and a full stop. The periodic review of 2 Jan 2027 adds T039 and T040's: the
+  import's refusals, which start with the member's name in quotes (`'<member>' in the
+import cannot be read as …`, `'<name>' in … is not a main resource`), "The file inflates past 50 MB, the most this
+  service reads", "The file holds more than 10000 gzip members, …", "The address is not a
+  public address", "… is neither http nor https", "The address answered 404", "The
+  address failed: unreachable", "The address did not answer in time", and the three
+  fetch bounds' ("More than 10 fetches by address a minute; try again shortly"). None
+  ends with a full stop; the upload's and the fetch's start with a capital, the import's
+  refusals with a quote.
 - **T033d:** whether its second half (the String, Boolean and Double helpers in
   java-compat, used by content-node too) is wanted (the periodic reviews of 31 Dec 2026,
   c, and 1 Jan 2027).
@@ -3746,6 +3828,15 @@ decided.
   names main identifiers; T037a keeps today's rule for interactors, one value per submitted
   identifier and accession, so an identifier found as two accessions counts twice, and
   two submitted identifiers found as one accession count once each (#1587).
+- **T040:** whether the fetches by address' bounds suit scripted callers behind one
+  address (an institute's proxy, a pipeline): ten a minute and one at a time from a
+  client, three at once from all. Java had none. A client's second fetch while its first
+  is under way is refused (429) by the service, where the gateway in front of it, with
+  room in its lane or its queue (`PER_CLIENT` 8), would have let it wait its turn: the
+  bound could be the gateway's, queued, rather than the service's, refused (the periodic
+  review of 2 Jan 2027, C-L2). Each is a setting (compose passes the
+  rate, the per-client bound and, since the periodic review of 2 Jan 2027, the bound for
+  all), and each is a register row "for T043 to confirm".
 - **The specs' wall-clock budgets** (not this spec's alone): the timing recommendation of
   the periodic review of 31 Dec 2026 (b), its topic E, for the budgets a loaded host
   overran at pre-push.
@@ -3794,6 +3885,8 @@ decided.
   - T039 in parts: T039a (#1590), then T039b (operation 17), then T039c (operation 18),
     one open at a time; T040's operation 19 reads the fetched file as T039c does.
   - T033j on `main` any time after T040 (#1594), before `v100` is merged into `main`.
+  - T033k on `main` any time, one open at a time with T033d's second half, T033f, T033h,
+    T033i and T033j; its analysis-node half on `v100` after the sync.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;

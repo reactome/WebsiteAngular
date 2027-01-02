@@ -495,6 +495,11 @@ services:
       # raises both.
       - ANALYSIS_FETCH_RATE_PER_MINUTE=${ANALYSIS_NODE_FETCH_RATE_PER_MINUTE:-}
       - ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT=${ANALYSIS_NODE_FETCHES_AT_ONCE_PER_CLIENT:-}
+      # Fetches by address at once from all clients: unset, 3, below the
+      # gateway's ANALYSIS_LIMIT (4), so that fetches cannot hold every
+      # analysis's place. Nothing links the two: lowering ANALYSIS_LIMIT,
+      # lower ANALYSIS_NODE_FETCHES_AT_ONCE with it.
+      - ANALYSIS_FETCHES_AT_ONCE=${ANALYSIS_NODE_FETCHES_AT_ONCE:-}
     # The same limit as analysis-java's by default; the slot gives every
     # analysis service the same one (research R9).
     mem_limit: ${ANALYSIS_NODE_MEM_LIMIT:-4g}

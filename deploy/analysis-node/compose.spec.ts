@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { settings } from '../../tools/analysis-node/settings.ts';
 
 /**
  * The Node AnalysisService and its own gateway as compose runs them (spec 040
@@ -221,6 +222,18 @@ describe('the Node AnalysisService and its gateway in compose', () => {
       expect(node.environment?.[name]).toBe('');
       expect(config({ [slot]: '1000' }).services[NODE]?.environment?.[name]).toBe('1000');
     }
+  });
+
+  it('keeps the fetches by address at once below the gateway’s analyses at once (T040)', () => {
+    // So that fetches cannot hold every analysis's place (the periodic review of 2 Jan 2027):
+    // the service's own default below the gateway's, and a slot of its own (nothing links the
+    // two: lowering ANALYSIS_LIMIT, lower ANALYSIS_NODE_FETCHES_AT_ONCE with it).
+    delete process.env['ANALYSIS_FETCHES_AT_ONCE'];
+    expect(node.environment?.['ANALYSIS_FETCHES_AT_ONCE']).toBe('');
+    expect(settings.fetchesAtOnce()).toBeLessThan(Number(gateway.environment?.['ANALYSIS_LIMIT']));
+    const lowered = config({ ANALYSIS_LIMIT: '2', ANALYSIS_NODE_FETCHES_AT_ONCE: '1' }).services;
+    expect(lowered[NODE]?.environment?.['ANALYSIS_FETCHES_AT_ONCE']).toBe('1');
+    expect(lowered[GATEWAY]?.environment?.['ANALYSIS_LIMIT']).toBe('2');
   });
 
   it('dates and reads tokens in the zone the Java AnalysisService did (T033c)', () => {
