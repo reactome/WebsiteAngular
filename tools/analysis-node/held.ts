@@ -29,10 +29,7 @@ const unusable = (failure: unknown) =>
  * does not hold is its `TokenRefused` (400, 404 or 410); any other failure is
  * the service's own, and the result stays held.
  */
-export async function readStored(
-  results: ResultStore,
-  token: string
-): Promise<StoredResult | undefined> {
+async function readStored(results: ResultStore, token: string): Promise<StoredResult | undefined> {
   try {
     return decodeStored(await results.read(token));
   } catch (failure) {

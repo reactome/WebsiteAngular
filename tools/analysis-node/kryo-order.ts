@@ -58,7 +58,7 @@ const kryoMap = <K>(saved: K[], hash: (key: K) => number) =>
  * `computeIfAbsent`, then the set's `add`), read back as Kryo reads it: each
  * key, in the rebuilt map's order, with its elements in the rebuilt set's.
  */
-export function kryoMapSet<K, V>(
+function kryoMapSet<K, V>(
   pairs: Iterable<readonly [K, V]>,
   keyHash: (key: K) => number,
   valueHash: (value: V) => number
