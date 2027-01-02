@@ -196,6 +196,40 @@ describe('an import stored as Java stores it, and read by every token operation'
     expect(got.expressionSummary).toMatchObject({ min: 0.5, max: 1.5 });
   });
 
+  it('finds an identifier met again in time linear in the entities, however many share its id', () => {
+    // Java's check looks at entity 1 alone, so it takes a pathway whose entities all share one id
+    // with values of their own (#1592's review). Each entity's values are read a few times, not
+    // once for every earlier row of that id: counted through a proxy, not timed.
+    const n = 2000;
+    const doc = JSON.parse(textOf(caseNamed('expression'))) as {
+      pathways: { data: { entities: unknown[] } }[];
+    };
+    const [first] = doc.pathways;
+    if (!first) throw new Error('no pathway');
+    first.data.entities = Array.from({ length: n }, (_, k) => ({
+      id: 'A',
+      exp: [k / n, 0.5],
+      mapsTo: [{ resource: 'UNIPROT', id: 'P1' }],
+    }));
+    const checked = checkImport(JSON.stringify(doc), 99);
+    if (!('result' in checked)) throw new Error(checked.messages.join('\n'));
+    let reads = 0;
+    const counted = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        get: (on, key, receiver) => {
+          reads += 1;
+          return Reflect.get(on, key, receiver) as unknown;
+        },
+      });
+    const entities = checked.result.pathways?.[0]?.data?.entities ?? [];
+    entities.forEach((entity, k) => {
+      if (entity?.exp) entities[k] = { ...entity, exp: counted(entity.exp) };
+    });
+    const s = importedResult(checked.result, 99, null);
+    expect(s.identifiers.filter((id) => id === 'A')).toHaveLength(n);
+    expect(reads).toBeLessThan(20 * n);
+  });
+
   it('keeps the statistics the file gives, bit for bit, where they disagree with what was found', () => {
     const s = stored(textOf(caseNamed('numbers')));
     const [total] = s.pathways[0]?.counters ?? [];

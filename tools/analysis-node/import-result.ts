@@ -469,9 +469,15 @@ function mainOf(name: string | null, where: string) {
   return r;
 }
 
-/** Two rows of values the same as Java's lists are equal: each value's bits (NaN, -0), null too. */
-const sameValues = (a: readonly (number | null)[], b: readonly (number | null)[]) =>
-  a.length === b.length && a.every((v, k) => Object.is(v, b[k]));
+/**
+ * A row of values as a key: equal for two rows whose values are the same
+ * (`Object.is`: -0 apart from 0, null kept), as a double's shortest text
+ * names it exactly. A key, not a walk of the id's earlier rows, so the rows
+ * are found in time linear in the entities (#1592's review: one id given
+ * thousands of entities is taken by Java's check).
+ */
+const valuesKey = (exp: readonly (number | null)[]) =>
+  exp.map((v) => (v === null ? 'null' : Object.is(v, -0) ? '-0' : String(v))).join(',');
 
 /**
  * `new AnalysisStoredResult(token, result)` of an import its check took, in
@@ -489,18 +495,19 @@ export function importedResult(x: External, release: number, server: string | nu
   // A submitted identifier's row: one for each id and values met.
   const identifiers: string[] = [];
   const rowValues: (number | null)[][] = [];
-  const rowsById = new Map<string, number[]>();
+  const rows = new Map<string, number>();
   const rowOf = (found: string | null, exp: readonly (number | null)[] | null, where: string) => {
     const id = need(found, where);
     const values = need(exp, `values of ${where}`);
-    const rows = rowsById.get(id) ?? [];
-    const row = rows.find((r) => sameValues(rowValues[r] ?? [], values));
-    if (row !== undefined) return row;
-    rows.push(identifiers.length);
-    rowsById.set(id, rows);
-    identifiers.push(id);
-    rowValues.push([...values]);
-    return identifiers.length - 1;
+    const key = `${id}\u0000${valuesKey(values)}`;
+    let row = rows.get(key);
+    if (row === undefined) {
+      row = identifiers.length;
+      rows.set(key, row);
+      identifiers.push(id);
+      rowValues.push([...values]);
+    }
+    return row;
   };
   const samples: [number, string][] = [];
   // A mapped identifier's row in `samples`, one table over every resource.
