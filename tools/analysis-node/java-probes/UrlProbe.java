@@ -39,6 +39,10 @@ import java.util.concurrent.TimeoutException;
  * logback configuration that logs to standard error, the cases on standard input as
  * {@code url-cases.ts serve} writes them (operation, name and address, tab-separated). No request
  * leaves 127.0.0.1 but what a case names; nothing is stored.
+ *
+ * <p>A WEB-INF built at these commits is the one T005a's image unpacks at /webapp
+ * (deploy/analysis/Dockerfile, at its default commits: analysis-service 9b147e1, analysis-core
+ * 74e3ffe).
  */
 public class UrlProbe {
     static final ObjectMapper WRITE = new ObjectMapper();

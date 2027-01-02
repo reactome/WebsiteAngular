@@ -212,16 +212,23 @@ tools/analysis-node/                    # Story 3, on v100
 ├── stored-result.ts, result-summary.ts # a result's stored form; filterPathways, getResultSummary and the token reads' answers (T033b, T034)
 ├── found-summary.ts                    # FoundEntities, FoundInteractors, getFoundReactions (T035, T036a)
 ├── kryo-order.ts, expression.ts       # leaves: a pathway's maps as Kryo reads them back; its expression averages (T037a)
+├── address-body.ts                     # a posted address fetched within its bounds, and its refusals (T040)
+├── import-json.ts, import-result.ts    # an import read as Jackson binds it, checked, and its stored form (T039a, T039b)
+├── import-file.ts                      # an uploaded or fetched import read as Java reads it: Tika, zip, gzip (T039c)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
+├── java-probes/                        # the Java programs the fixtures were measured with, and their cases (T038–T040)
 └── *.spec.ts
 
 tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
-                                        #   five browser-safe modules that core/ may import (T025;
-                                        #   java-numbers, T033d), and ten Node ones: java-decoding,
-                                        #   java-charsets, java-multibyte, java-case, spring-text,
-                                        #   spring-binding, servlet-parameters, multipart and
-                                        #   tika-sniff (T032a), and analysis-token (T033c)
+                                        #   browser-safe modules that core/ may import (T025;
+                                        #   java-numbers, T033d; java-hashmap; caller-gone, T040),
+                                        #   and thirteen Node ones: java-decoding, java-charsets,
+                                        #   java-multibyte, java-case, spring-text, spring-binding,
+                                        #   servlet-parameters, multipart and tika-sniff (T032a),
+                                        #   analysis-token (T033c), and the fetch of an address:
+                                        #   java-url, user-address-fetch and client-rate (T040, on
+                                        #   v100 only until T033j); boundaries.spec.ts's NODE is the list
 deploy/analysis-export/                 # Maven project + Dockerfile on analysis-core: its dump (n, p, k, routes,
                                         #   identifiers) for golden (T007); later the flat file (T027)
 deploy/analysis-node/Dockerfile

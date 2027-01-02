@@ -39,6 +39,10 @@ import java.security.MessageDigest;
  * UploadProbe <file>...}. The files: {@code node upload-cases.ts write <dir>}; the fixture:
  * {@code node upload-cases.ts fixture <fixture> <this program's output>}. No request to any service;
  * nothing is stored.
+ *
+ * <p>A WEB-INF built at these commits is the one T005a's image unpacks at /webapp
+ * (deploy/analysis/Dockerfile, at its default commits: analysis-service 9b147e1, analysis-core
+ * 74e3ffe).
  */
 public class UploadProbe {
     static final ObjectMapper WRITE = new ObjectMapper();
