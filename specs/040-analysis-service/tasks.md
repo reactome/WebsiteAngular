@@ -43,7 +43,7 @@
   was split (#1586): its done-criterion's corpus cases need the fixed Java and T045; T037a
   and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason; T033j on
   2 Jan 2027, by #1594's review; T033k on 2 Jan 2027, by the periodic review of that day; T041a and T041b on 2 Jan 2027,
-  when T041 was split (#1596).
+  when T041 was split (#1596); T029c on 2 Jan 2027, by #1596's review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -3089,8 +3089,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Mutants left:** the 503 (analyses not started) now tested. A null server passed
       to `importedResult` is not read by any operation yet (T041b's `result.json` will; T041,
       now T041b, holds the case since the periodic review of 2 Jan 2027).
-      A reaction met again taking a new row is equivalent: every read answers reactions by
-      their database ids, and the row's stId is answered nowhere.
+      A reaction met again taking a new row was equivalent then, not since T041a: operation
+      34 writes each pathway's reactions by stId, as the pathway gave them under each
+      resource (#1596's review, F1; the stored form's format 6).
     - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: all 31
       caught (the 27 above, those wiring and the 503's).
     - **The import key's charset:** Java's MD5 is of `json.getBytes()` (the JVM's default
@@ -3346,7 +3347,10 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
           reaches them as any other.
     - [ ] **T041b** `result.json` and `result.json.gz`, operations 37 and 38, with the
           two items below, the seen-failing `.gz` of another result, and the owed items
-          T041a leaves it (its record).
+          T041a leaves it (its record). `result.json`'s reactions are each pathway's own,
+          with the stId the pathway gave each under each resource (`getExternalReactions`:
+          the first met for a dbId across the pathway's resources, in the map's order), as
+          T041a's operation 34 writes them (#1596's review, F1).
   - A species comparison's result (T038) reaches the downloads too (the corpus's
     `species-*` follow-ups): its stored summary holds `species`, and `warnings` null;
     `ExternalAnalysisSummary` (analysis-core `74e3ffe`) has no `species` field, so what
@@ -3364,12 +3368,14 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Evidence, independent:** (1) real Java on unmodified classes: analysis-core
       `74e3ffe` and analysis-service `9b147e1`'s `DownloadHelper`, compiled unchanged, run
       on JDK 11 (11.0.33) with UTF-8 the default charset (the image's `LANG`; the image
-      itself not run), over eight imported results, each in a JVM of its own
-      (`SpeciesNodeFactory` keeps the first name it meets): seven synthetic
+      itself not run), over nine imported results, each in a JVM of its own
+      (`SpeciesNodeFactory` keeps the first name it meets): eight synthetic
       (`java-probes/download-cases.ts`: names with `,`, `"`, newlines, `\r`, non-ASCII, a
       pair and lone surrogates; `-0.0`, `4.9E-324`, the largest double, `1.0E-5`, `1.0E7`,
       `NaN`; an empty result, one with columns and no pathway; expression columns;
-      interactors on; identifiers whose hashes collide; a resource with no statistics)
+      interactors on; identifiers whose hashes collide; a resource with no statistics; a
+      reaction given another stId by another pathway and resource, `reactions`, added for
+      #1596's review)
       and the replay's demo, Java's own `result.json` of release 99
       (`fixtures/download-jdk11.json`, `java-probes/DownloadProbe.java`, which runs the
       import's check too: no message for any case). Each case's 17 files (34 and 35 for
@@ -3386,19 +3392,24 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Kept as Java writes it:** no escaping; TOTAL's mapped entities only where an
       interactor was found; a resource's row with every submitted identifier and every
       interactor; `includeDisease` not applied; an auxiliary resource (`EMBL`) answered as a resource.
-    - **Declared** (`documentation/declared-differences.md`, the Node section, 45 rows,
-      252 in all): a `Range` answered whole (Java's 206; read from Spring's source, not
+    - **Declared** (`documentation/declared-differences.md`, the Node section, 48 rows,
+      255 in all): a `Range` answered whole (Java's 206; read from Spring's source, not
       measured); a `{filename}` past 214 bytes 200 (Java's 500, measured on JDK 11: its
       temporary file's name past 255 bytes). A `resource` that names none is 400 (FR-024),
-      where Java writes the header alone: T023's row, whose list now names 34 and 35.
+      where Java writes the header alone: T023's row, whose list now names 34 and 35. Added
+      by #1596's review: B-L1's order (F3: the downloads and the token and mapping reads it
+      already touched, T031's decision); a tree bin's order, which Java does not fix (F2);
+      a percent-encoded literal part of a path, which Spring matches decoded (F4, T029c).
     - **Said plainly (B-L1):** an analysis's lists (submitted identifiers, mapped
       entities, reactions, and 35's rows) follow the order its pathways' maps were filled
       in, which the stored form does not keep; the demo shows Java's own two orders
       differing (above). The replay compares the lists as multisets, so T045 will not
-      count it. And a bucket of eight keys in a map of 64 buckets or more becomes a tree,
-      where Java orders keys that are not Comparable (an `Identifier`) by their identity
-      hash: no port can know that order. The cases are kept below it (measured: no tree
-      in any of their maps).
+      count it. And a bucket in a map of 64 buckets or more becomes a tree (JDK 11's
+      `HashMap`: on the ninth key by `put`, as a HashSet adds and Kryo reads back; on the
+      eighth by `computeIfAbsent`, as `MapSet` fills), where Java orders keys that are not
+      Comparable (an `Identifier`) by their identity hash: no port can know that order.
+      The cases are kept below it (measured: no tree in any of their maps); #1596's review
+      reached one through an import (declared, below).
     - **Seen failing:** on `v100` (063debde), every case of `download-endpoints.spec.ts`:
       operation 34 of an imported case was Spring's 404 (`application/json`). Then 16
       mutants, each from a kept copy, restored with `cp` and compared with `cmp`, all
@@ -3408,6 +3419,20 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       projection all in one bucket; 36 in the stored order; 34 unsorted; every pathway
       kept for a resource; no `Accept-Ranges`; no FR-024 400; a `{filename}` that may not
       be empty; no `Content-Length`.
+    - **#1596's review** (head 7945f482; its record is the pull request's comment). F1: an
+      import kept one stId per dbId for the whole file, where Java keeps each pathway's,
+      under each resource, the first it met there; reproduced (the `reactions` case, 3 of
+      its files differing), fixed in the import (a row per dbId and stId, one per dbId in
+      each pathway's resource) and in TOTAL's list (the first met for a dbId kept), the
+      stored form's `FORMAT` 6 so the held imports of 5 are discarded. F2–F4: the rows
+      above; the tree's threshold measured on JDK 11 (eight by `computeIfAbsent`, nine by
+      `put`). F5: a HEAD, a client gone while waiting to drain, and one taking the rest,
+      each tested on a response of `writeParts`' own shape. Mutants after the fixes, from
+      kept copies (`cp`, `cmp`): 21 caught, the 16 above and a HEAD written in parts, no
+      `close` while draining, no `destroyed` check, a dbId kept again in a resource, and
+      TOTAL's reactions by row; a reaction's and a pathway's `stId === ''` (their dbId
+      written) equivalent, as the import's check refuses an empty stId and the data file
+      has none.
     - **Memory and time:** the lines are answered as parts, never joined
       (`endpoint.ts`, `parts`; written as the client takes them): one copy of the file
       beside the decoded result. Measured under T047's item (below).
@@ -3420,6 +3445,13 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     - **Owed:** T041b, operations 37 and 38 (its items above), with `.gz`'s header bytes
       (Java's `GZIPOutputStream`: mtime 0, OS byte 0, to be measured) matched or declared;
       T047, the downloads' time on the main thread (its item).
+- [ ] T029c [US3] A percent-encoded literal part of a path (`/t%6Fken/T`,
+      `/download/T/p%61thways/TOTAL/a.csv`, `…/a%2Ecsv`), which Spring 5.3.24's
+      `PathPatternParser` matches decoded and analysis-node's `server.ts` matches as sent
+      (Spring's 404; #1596's review, F4, reproduced). Decide whether to match as Spring does
+      (the segments decoded as `pathDecoded` decodes a variable, before the routes' regular
+      expressions) or keep the declared row ("A literal part of an operation's path written
+      percent-encoded"); either way, a case for each family. Seen failing: `/t%6Fken/T` 404.
 - [ ] T042 [US3] The service's OpenAPI description, with the same 39 operations,
       parameters and notes as Java's. It is generated in `projects/contract` as the
       ContentService's, and served where the site's API page reads it. Seen failing: the
@@ -3970,7 +4002,8 @@ import cannot be read as …`, `'<name>' in … is not a main resource`), "The f
     `v100` or after the merge; T033e on `v100`, or after the `v100` merge (its note).
   - T039 in parts: T039a (#1590), then T039b (operation 17), then T039c (operation 18),
     one open at a time; T040's operation 19 reads the fetched file as T039c does.
-  - T041 in parts: T041a (#1596), then T041b.
+  - T041 in parts: T041a (#1596), then T041b. T029c any time before T045, one open at a
+    time with them.
   - T033j on `main` any time after T040 (#1594), before `v100` is merged into `main`.
   - T033k on `main` any time, one open at a time with T033d's second half, T033f, T033h,
     T033i and T033j; its analysis-node half on `v100` after the sync.

@@ -62,9 +62,11 @@ import { pathwayAverages } from './expression.ts';
  * the summary's `species`, a species comparison's, and warnings that may be
  * none (null), as a comparison's are; 5 (T039) an imported result: the
  * summary's `gsaToken` and `gsaMethod`, any of Java's `AnalysisType`s, and
- * the resource summary the file gave (`resourceSummary`).
+ * the resource summary the file gave (`resourceSummary`); 6 (T041a) an
+ * import's reactions with the stId each pathway gave them under each
+ * resource, where 5 kept the first the whole file gave a dbId.
  */
-const FORMAT = 5;
+export const FORMAT = 6;
 
 /** `AnalysisSummary` as Java saves it, without the token (the store gives it). */
 export interface StoredSummary {

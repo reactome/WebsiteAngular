@@ -130,9 +130,10 @@ const result = (parts: ResultParts) => ({
 
 /**
  * Strings whose hashCodes are equal in pairs (`Aa` and `BB`, `AaAa` and `BBBB`), so a
- * set's order shows the order they were added in. No bucket of any map reaches eight
- * (measured): in a table of 64 or more Java would make it a tree, which orders keys that
- * are not Comparable by their identity hash, an order no port can know.
+ * set's order shows the order they were added in. No bucket of any map becomes a tree
+ * (measured): in a table of 64 or more Java makes one of a bucket's ninth key by `put`, or
+ * its eighth by `computeIfAbsent` (`MapSet`'s fill), and a tree orders keys that are not
+ * Comparable by their identity hash, an order no port can know (declared).
  */
 const COLLIDING = ['Aa', 'BB', 'AaAa', 'BBBB', 'Bb'];
 
@@ -252,6 +253,28 @@ const CASES_BUILT: Record<string, unknown> = {
     notFound: [
       { id: 'Z1', exp: [NEGATIVE_ZERO, 1e-300, 4.9e-324] },
       { id: 'Z2', exp: [1e-5, 1e7, 1.7976931348623157e308] },
+    ],
+  }),
+  // A reaction's stId as each pathway and resource gave it (#1596's review, F1).
+  reactions: result({
+    pathways: [
+      pathway({
+        stId: 'R-HSA-100',
+        entities: [entity('P1', [['UNIPROT', 'P1']])],
+        reactions: [reaction(11, 'R-HSA-11', ['UNIPROT'])],
+        statistics: [statistics('TOTAL', { entitiesPValue: 0.001 }), statistics('UNIPROT')],
+      }),
+      pathway({
+        stId: 'R-HSA-200',
+        entities: [entity('P1', [['UNIPROT', 'P1']]), entity('E1', [['ENSEMBL', 'E1']])],
+        reactions: [
+          reaction(11, 'R-MMU-99911', ['UNIPROT']),
+          reaction(12, 'R-HSA-120', ['UNIPROT']),
+          reaction(12, 'R-HSA-121', ['ENSEMBL']),
+          reaction(11, 'R-HSA-119', ['UNIPROT', 'ENSEMBL']),
+        ],
+        statistics: [statistics('TOTAL'), statistics('UNIPROT'), statistics('ENSEMBL')],
+      }),
     ],
   }),
   empty: result({ pathways: [] }),

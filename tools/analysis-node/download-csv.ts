@@ -110,13 +110,16 @@ function row(result: StoredResult, pathway: StoredPathway, slot: number) {
   for (const [[resource], found] of interactors)
     if (all || resource === r)
       for (const [, accession] of found) accessions.add(result.names[accession] ?? '');
-  // getReactions(): a fresh HashSet of every resource's; a resource's, its set as read.
-  const reactionRows = all
-    ? hashSet(
-        reactions.flatMap(([, rows]) => rows),
-        (reaction) => longHash(result.reactions[reaction]?.[0] ?? 0)
-      )
-    : (reactions.find(([resource]) => resource === r)?.[1] ?? []);
+  // getReactions(): a fresh HashSet of every resource's, equal by dbId, the first met kept
+  // (an import may give one dbId another stId under another resource); a resource's, its set.
+  const dbIdOf = (reaction: number) => result.reactions[reaction]?.[0] ?? 0;
+  let reactionRows = reactions.find(([resource]) => resource === r)?.[1] ?? [];
+  if (all) {
+    const first = new Map<number, number>();
+    for (const [, rows] of reactions)
+      for (const row of rows) if (!first.has(dbIdOf(row))) first.set(dbIdOf(row), row);
+    reactionRows = hashSet(first.keys(), longHash).map((dbId) => first.get(dbId) ?? 0);
+  }
 
   const { interactors: withInteractors } = result.summary;
   const species = result.species[pathway.species];

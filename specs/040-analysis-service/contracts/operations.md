@@ -428,12 +428,13 @@ as the fixed Java, except for the declared differences. "Task" names the
     (`getFoundEntitiesMap`), with the resource for TOTAL. 36: the identifiers not found
     in operation 25's order, each with its values.
   - The orders are Java's hash sets' and maps' (kryo-order.ts). Measured on JDK 11 with
-    the service's own DownloadHelper over eight imported results, the replay's demo among
+    the service's own DownloadHelper over nine imported results, the replay's demo among
     them (`fixtures/download-jdk11.json`, `java-probes/DownloadProbe.java`): byte for byte.
     An analysis's lists follow the order its pathways' maps were filled in (B-L1): Java's
     own recorded download of the demo and its download of the demo's `result.json`
     imported differ in the order of 32 of 51 rows' submitted identifiers. The replay
-    compares such lists as multisets.
+    compares such lists as multisets (declared). A reaction's stId is the one its pathway
+    gave it under each resource (an import may give one dbId several).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

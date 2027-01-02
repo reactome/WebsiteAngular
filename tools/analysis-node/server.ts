@@ -88,12 +88,26 @@ function write(response: express.Response, answer: Answer) {
   response.send(Buffer.from(answer.body, 'utf8'));
 }
 
+/** What writeParts writes to: as much of Express's response as it uses. */
+export interface PartsResponse {
+  readonly req: { readonly method: string };
+  readonly destroyed: boolean;
+  setHeader(name: string, value: string): unknown;
+  write(chunk: string, encoding: 'utf8'): boolean;
+  cork(): void;
+  uncork(): void;
+  end(): unknown;
+  on(event: 'drain' | 'close', listener: () => void): unknown;
+  off(event: 'drain' | 'close', listener: () => void): unknown;
+}
+
 /**
  * A body in parts, as UTF-8: its length first (Java's file has one), then
- * each part as the client takes it (`drain`), none for a HEAD.
+ * each part as the client takes it (`drain`), none for a HEAD; a client
+ * gone meanwhile (`close`) is written no more.
  */
-async function writeParts(
-  response: express.Response,
+export async function writeParts(
+  response: PartsResponse,
   type: string | undefined,
   parts: readonly string[]
 ) {
@@ -117,7 +131,7 @@ async function writeParts(
 }
 
 /** When the client has taken what was written, or has gone. */
-const drained = (response: express.Response) =>
+const drained = (response: PartsResponse) =>
   new Promise<void>((resolve) => {
     const done = () => {
       response.off('drain', done);

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,7 +12,7 @@ import { readDataFile } from './data-file.ts';
 import { DOWNLOAD_CASES } from './java-probes/download-cases.ts';
 import { AnalysisPool } from './pool.ts';
 import { ResultStore } from './results.ts';
-import { app } from './server.ts';
+import { app, writeParts, type PartsResponse } from './server.ts';
 import { tokenFor, tokenNameAt } from '../java-compat/analysis-token.ts';
 
 /**
@@ -232,5 +233,70 @@ describe('operations 34-36', () => {
     } finally {
       await new Promise<void>((resolve) => bare.close(() => resolve()));
     }
+  });
+});
+
+/**
+ * A response as writeParts sees it, which takes `room` writes before it says
+ * to wait for `drain`; each write after it is destroyed is counted apart.
+ */
+class Response extends EventEmitter implements PartsResponse {
+  readonly req: { method: string };
+  destroyed = false;
+  written: string[] = [];
+  late = 0;
+  ended = false;
+  headers = new Map<string, string>();
+  room: number;
+  constructor(method: string, room = Infinity) {
+    super();
+    this.req = { method };
+    this.room = room;
+  }
+  setHeader(name: string, value: string) {
+    this.headers.set(name, value);
+  }
+  write(chunk: string) {
+    if (this.destroyed) this.late += 1;
+    else this.written.push(chunk);
+    this.room -= 1;
+    return this.room > 0;
+  }
+  cork() {}
+  uncork() {}
+  end() {
+    this.ended = true;
+  }
+}
+
+describe('a body written in parts (#1596 review, F5)', () => {
+  it('writes a HEAD its length and no part', async () => {
+    const response = new Response('HEAD');
+    await writeParts(response, 'text/csv;charset=UTF-8', ['é\n', 'b\n']);
+    expect([response.headers.get('Content-Length'), response.written, response.ended]).toEqual([
+      '5',
+      [],
+      true,
+    ]);
+  });
+
+  it('stops, and does not wait for ever, when the client goes while it waits to drain', async () => {
+    const response = new Response('GET', 1);
+    const writing = writeParts(response, undefined, ['a\n', 'b\n', 'c\n']);
+    // The first part fills the buffer; the client goes instead of taking it.
+    response.destroyed = true;
+    response.emit('close');
+    await writing;
+    expect([response.written, response.late, response.ended]).toEqual([['a\n'], 0, false]);
+    expect(response.listenerCount('drain') + response.listenerCount('close')).toBe(0);
+  });
+
+  it('goes on once the client has taken what was written', async () => {
+    const response = new Response('GET', 1);
+    const writing = writeParts(response, undefined, ['a\n', 'b\n']);
+    response.room = Infinity;
+    response.emit('drain');
+    await writing;
+    expect([response.written, response.ended]).toEqual([['a\n', 'b\n'], true]);
   });
 });

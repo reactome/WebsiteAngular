@@ -44,6 +44,7 @@ import {
 } from './import-json.ts';
 import { byCountDescending, normalised, TOTAL } from './result-summary.ts';
 import {
+  FORMAT,
   rowsOf,
   type StoredCounter,
   type StoredPathway,
@@ -526,7 +527,8 @@ export function importedResult(x: External, release: number, server: string | nu
   const names: string[] = [];
   const nameRow = rowsOf((name: string) => names.push(name));
   const reactions: [number, string][] = [];
-  const reactionRows = new Map<number, number>();
+  /** A reaction's row: one for each dbId and stId met. */
+  const reactionRows = new Map<string, number>();
   const species: { dbId: number; taxId: string; name: string }[] = [];
   const speciesRows = new Map<number, number>();
   const byResource = new JavaHashMap<string, number>();
@@ -596,17 +598,24 @@ export function importedResult(x: External, release: number, server: string | nu
         }
       }
     }
+    // A reaction as this pathway gives it under each resource: the first for its dbId there
+    // (`MapSet.add`, an AnalysisReaction equal by dbId), its stId its own (#1596's review, F1).
     const pairs: number[] = [];
     for (const f of need(data.reactions, 'list of reactions')) {
       const rxn = need(f, 'reaction');
       const dbId = need(rxn.dbId, 'reaction');
-      if (!reactionRows.has(dbId)) {
-        reactionRows.set(dbId, reactions.length);
-        reactions.push([dbId, need(rxn.stId, 'reaction stId')]);
+      const stId = need(rxn.stId, 'reaction stId');
+      const key = `${String(dbId)}\u0000${stId}`;
+      let row = reactionRows.get(key);
+      if (row === undefined) {
+        row = reactions.length;
+        reactionRows.set(key, row);
+        reactions.push([dbId, stId]);
       }
       for (const resource of need(rxn.resources, 'reaction resources')) {
         const r = mainOf(resource, 'a reaction');
-        pairs.push(r, reactionRows.get(dbId) ?? 0);
+        if (dbIds[r]?.has(dbId)) continue;
+        pairs.push(r, row);
         dbIds[r]?.add(dbId);
         all.dbIds.add(dbId);
       }
@@ -681,7 +690,7 @@ export function importedResult(x: External, release: number, server: string | nu
   }
   const type = need(analysisType(need(summary.type, 'summary type')), 'analysis type');
   return {
-    format: 5,
+    format: FORMAT,
     release,
     summary: {
       type,

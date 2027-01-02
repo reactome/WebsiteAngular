@@ -174,7 +174,7 @@ function handMade(
     0.5,
   ];
   return {
-    format: 5,
+    format: 6,
     resourceSummary: null,
     release: 99,
     summary: {
