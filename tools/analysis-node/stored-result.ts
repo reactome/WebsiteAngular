@@ -64,9 +64,11 @@ import { pathwayAverages } from './expression.ts';
  * summary's `gsaToken` and `gsaMethod`, any of Java's `AnalysisType`s, and
  * the resource summary the file gave (`resourceSummary`); 6 (T041a) an
  * import's reactions with the stId each pathway gave them under each
- * resource, where 5 kept the first the whole file gave a dbId.
+ * resource, where 5 kept the first the whole file gave a dbId; 7 (T041b) an
+ * import's counters in the order its file gives the resources, where 6 kept
+ * them by slot.
  */
-export const FORMAT = 6;
+export const FORMAT = 7;
 
 /** `AnalysisSummary` as Java saves it, without the token (the store gives it). */
 export interface StoredSummary {
@@ -120,7 +122,11 @@ export interface StoredPathway {
   readonly species: number;
   readonly llp: boolean;
   readonly inDisease: boolean;
-  /** The pathway's counters, by slot ascending; the two TOTALs always first. */
+  /**
+   * The pathway's counters: the two TOTALs first, then its main resources',
+   * an analysis's by slot ascending, an import's in the order its file gives
+   * them (T041b: Java's HashMap is filled in that order).
+   */
   readonly counters: readonly StoredCounter[];
   /** Triples: a submitted identifier, the key's resource (`keyResources`), a `samples` row. */
   readonly found: readonly number[];

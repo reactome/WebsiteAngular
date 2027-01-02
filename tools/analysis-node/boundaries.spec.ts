@@ -33,6 +33,7 @@ const SHARED: Record<string, string[]> = {
   'result-summary': ['answers'],
   'found-summary': ['answers', 'result-summary'],
   'download-csv': ['answers', 'result-summary'],
+  'result-json': ['answers', 'result-summary'],
   'import-result': ['result-summary'],
   'address-body': ['answers'],
 };

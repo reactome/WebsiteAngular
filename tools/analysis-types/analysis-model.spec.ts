@@ -188,6 +188,10 @@ const typeProblems = (answers: Answer[]) => compileAnswers(answers, HEADER).map(
 const OPTIONAL_UNSEEN: Record<string, string> = {
   'AnalysisReportAccepted.status': 'absent from a pdf-export before its spec 002 T029',
   'AnalysisReportStatus.estimate': 'absent until past reports give an estimate',
+  // Measured on Java's own classes (spec 040 T041b, analysis-node/fixtures/result-json-jdk11.json).
+  'AnalysisStoredResult.warnings': "absent from a species comparison's result.json",
+  'AnalysisStoredSummary.sampleName': "absent from a species comparison's result.json",
+  'AnalysisStoredSummary.server': 'absent where Java could not read the request URL',
 };
 
 /** The optional fields no recorded answer leaves out. */

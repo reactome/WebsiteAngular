@@ -435,6 +435,32 @@ as the fixed Java, except for the declared differences. "Task" names the
     imported differ in the order of 32 of 51 rows' submitted identifiers. The replay
     compares such lists as multisets (declared). A reaction's stId is the one its pathway
     gave it under each resource (an import may give one dbId several).
+- **The result files (37 and 38)** (T041b), as DownloadController (analysis-service
+  `9b147e1`) writes analysis-core `74e3ffe`'s `ExternalAnalysisResult` of the stored
+  result (result-json.ts), the summary's `version` the service's release:
+  - 37, `result.json`: `importableOnly` bound as the token reads bind it (Spring's 400
+    for one it cannot convert; after the token, a blank one, Java's 500, 400: declared);
+    the token's 400, 404 or 410; then Spring's converter's JSON, `application/json`:
+    WebConfig's mapper, a null member left out, every surrogate an escape. Under
+    `importableOnly` an auxiliary resource's findings are left out, a pathway with no
+    entity left is dropped, the TOTAL's statistics are the importable counter's, and the
+    identifiers found only through an auxiliary resource are added to those not found.
+  - 38, `result.json.gz`: Spring's 406 for an Accept that takes neither
+    `application/x-gzip` nor `application/gzip`; `Content-Disposition: attachment;
+filename="result.json.gz"` on every answer, the token's refusals too (the controller
+    sets it first); the file `application/x-gzip;charset=UTF-8` whatever the Accept,
+    `Accept-Ranges: bytes`, its length, no `Content-Encoding` (recorded on beta). The text
+    is DownloadHelper's plain mapper's (a null member `null`, a surrogate pair its
+    character, a lone one `?`); its gzip header is Java's byte for byte (no time, XFL 0,
+    OS 0) and so is its trailer; the deflate stream is zlib's (declared).
+  - The members in Jackson's order; a species comparison's summary has no `species`, so
+    neither it nor its sample name or warnings (none) are written in 37 (`null` in 38);
+    a server the import had none for likewise. Each pathway's reactions with the stId it
+    gave each under each resource, the first met for a dbId; interactions shared per
+    accession; each pathway's statistics in its counters' HashMap order, an import's
+    filled in its file's order (the stored form's format 7). Measured on JDK 11 with
+    the service's own classes over 13 results (`fixtures/result-json-jdk11.json`,
+    `java-probes/ResultJsonProbe.java`): byte for byte, 38 decompressed.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

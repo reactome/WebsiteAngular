@@ -5,11 +5,12 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readData } from './core/data.ts';
 import type { DataState } from './data-state.ts';
 import { readDataFile } from './data-file.ts';
-import { DOWNLOAD_CASES } from './java-probes/download-cases.ts';
+import { DOWNLOAD_CASES, demoResult } from './java-probes/download-cases.ts';
 import { AnalysisPool } from './pool.ts';
 import { ResultStore } from './results.ts';
 import { app, writeParts, type PartsResponse } from './server.ts';
@@ -228,11 +229,178 @@ describe('operations 34-36', () => {
         '/pathways/TOTAL/x.csv',
         '/entities/found/TOTAL/x.csv',
         '/entities/notfound/x.csv',
+        '/result.json',
+        '/result.json.gz',
       ])
         expect([file, (await fetch(at + file)).status]).toEqual([file, 503]);
     } finally {
       await new Promise<void>((resolve) => bare.close(() => resolve()));
     }
+  });
+});
+
+/** T041b's fixture: Java's files of each case (result-json.spec.ts). */
+const RESULTS = (
+  JSON.parse(readFileSync(join(__dirname, 'fixtures', 'result-json-jdk11.json'), 'utf8')) as {
+    cases: Record<string, string>[];
+  }
+).cases;
+/**
+ * Java's file of a case, as this service answers it over HTTP: the summary's
+ * token the one the import minted, and its server the one asked (the probe's
+ * `TOKEN` and `http://localhost`).
+ */
+const javaResult = (name: string, file: string, token: string) => {
+  const measured = RESULTS.find((c) => c['case'] === name)?.[file] ?? '';
+  const text =
+    file === 'result.json.gz'
+      ? gunzipSync(Buffer.from(measured, 'base64')).toString('utf8')
+      : measured;
+  return text
+    .replace('{"summary":{"token":"TOKEN",', `{"summary":{"token":${JSON.stringify(token)},`)
+    .replace('"server":"http://localhost",', `"server":"${base.replace(/:\d+$/, '')}",`);
+};
+
+describe('operations 37 and 38', () => {
+  it("answers an imported result's files as Java writes them, under Java's headers", async () => {
+    for (const name of ['plain', 'text', 'interactors', 'statistics', 'demo']) {
+      const token =
+        name === 'demo'
+          ? await posted('/import/', demoResult(), 'application/json')
+          : await imported(name);
+      for (const query of ['', '?importableOnly=true', '?importableOnly=false']) {
+        const answer = await ask(`/download/${token}/result.json${query}`);
+        const expected = Buffer.from(javaResult(name, 'result.json', token), 'utf8');
+        expect([name, query, answer.status, answer.type]).toEqual([
+          name,
+          query,
+          200,
+          'application/json;charset=UTF-8',
+        ]);
+        expect(answer.body.equals(expected)).toBe(true);
+        expect(answer.headers.get('content-length')).toBe(String(expected.length));
+        expect(answer.headers.get('content-disposition')).toBeNull();
+      }
+      const gz = await ask(`/download/${token}/result.json.gz`);
+      expect([name, gz.status, gz.type]).toEqual([name, 200, 'application/x-gzip;charset=UTF-8']);
+      expect(gunzipSync(gz.body).toString('utf8')).toBe(javaResult(name, 'result.json.gz', token));
+      expect(gz.body.subarray(0, 10).toString('hex')).toBe('1f8b0800000000000000');
+      expect(gz.headers.get('content-length')).toBe(String(gz.body.length));
+      expect(gz.headers.get('content-disposition')).toBe('attachment; filename="result.json.gz"');
+      expect(gz.headers.get('accept-ranges')).toBe('bytes');
+      expect(gz.headers.get('content-encoding')).toBeNull();
+    }
+  });
+
+  it("answers each token's own .gz, not another result's", async () => {
+    const tokens = [await imported('plain'), await imported('numbers'), await imported('text')];
+    for (const [at, name] of ['plain', 'numbers', 'text'].entries()) {
+      const token = tokens[at] ?? '';
+      const gz = await ask(`/download/${token}/result.json.gz`);
+      expect([name, gunzipSync(gz.body).toString('utf8')]).toEqual([
+        name,
+        javaResult(name, 'result.json.gz', token),
+      ]);
+    }
+  });
+
+  it("answers a species comparison's files without its species, sample name or warnings", async () => {
+    const comparing = await ask('/species/homoSapiens/48892');
+    const token = (JSON.parse(comparing.body.toString('utf8')) as { summary: { token: string } })
+      .summary.token;
+    const server = base.replace(/:\d+$/, '');
+    const json = (await ask(`/download/${token}/result.json`)).body.toString('utf8');
+    expect(json).toMatch(
+      new RegExp(
+        `^\\{"summary":\\{"token":"${token}","version":99,"projection":false,"interactors":false,` +
+          `"type":"SPECIES_COMPARISON","server":"${server}","includeDisease":true\\},` +
+          '"expressionSummary":\\{"columnNames":\\[\\]\\},"pathways":\\[\\{.*\\],"notFound":\\[.*\\]\\}$'
+      )
+    );
+    expect(json).not.toContain('warnings');
+    const text = gunzipSync((await ask(`/download/${token}/result.json.gz`)).body).toString('utf8');
+    expect(text).toContain(
+      `"type":"SPECIES_COMPARISON","sampleName":null,"server":"${server}","includeDisease":true,"gsaToken":null,"gsaMethod":null},"expressionSummary":{"columnNames":[],"min":null,"max":null}`
+    );
+    expect(text.endsWith(',"warnings":null}')).toBe(true);
+  });
+
+  it("writes an analysis's file in both forms alike, 38's nulls aside", async () => {
+    const token = await posted('/identifiers/', 'P00001\nP00002\nNOPE1\nQ00005', 'text/plain');
+    const json = JSON.parse(
+      (await ask(`/download/${token}/result.json`)).body.toString('utf8')
+    ) as { pathways: unknown[] };
+    const gz = await ask(`/download/${token}/result.json.gz`);
+    const withoutNulls = JSON.stringify(
+      JSON.parse(gunzipSync(gz.body).toString('utf8')),
+      (_, v: unknown) => (v === null ? undefined : v)
+    );
+    expect(JSON.stringify(json)).toBe(withoutNulls);
+    expect(json.pathways.length).toBeGreaterThan(0);
+  });
+
+  it('answers a HEAD with the length alone', async () => {
+    const token = await imported('plain');
+    for (const file of ['result.json', 'result.json.gz']) {
+      const full = await ask(`/download/${token}/${file}`);
+      const head = await ask(`/download/${token}/${file}`, { method: 'HEAD' });
+      expect([file, head.status, head.body.length]).toEqual([file, 200, 0]);
+      expect(head.headers.get('content-length')).toBe(String(full.body.length));
+    }
+  });
+
+  it('binds importableOnly as Spring does: one it cannot convert 400, a blank one 400 after the token (declared)', async () => {
+    const token = await imported('plain');
+    expect((await ask(`/download/${token}/result.json?importableOnly=maybe`)).status).toBe(400);
+    expect(
+      (await ask(`/download/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/result.json?importableOnly=maybe`)).status
+    ).toBe(400);
+    expect(
+      (await ask(`/download/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/result.json?importableOnly=%20`)).status
+    ).toBe(404);
+    expect((await ask(`/download/${token}/result.json?importableOnly=%20`)).status).toBe(400);
+    expect((await ask(`/download/${token}/result.json?importableOnly=`)).status).toBe(200);
+  });
+
+  it('is 400 undecodable, 404 older than 7 days, 410 within them; 38 names its attachment on each', async () => {
+    const recent = tokenFor(tokenNameAt(new Date(Date.now() - 86_400_000), 1));
+    for (const file of ['result.json', 'result.json.gz']) {
+      const attachment = file.endsWith('.gz') ? 'attachment; filename="result.json.gz"' : null;
+      for (const [token, status] of [
+        ['%21%21%21%21', 400],
+        ['MjAyMDAxMDEwMDAwMDBfMQ%3D%3D', 404],
+        [recent, 410],
+      ] as const) {
+        const answer = await ask(`/download/${token}/${file}`);
+        expect([file, answer.status, answer.type]).toEqual([
+          file,
+          status,
+          'application/json;charset=UTF-8',
+        ]);
+        expect(answer.headers.get('content-disposition')).toBe(attachment);
+      }
+    }
+  });
+
+  it('negotiates the Accept as Spring does: 38 takes either gzip type, and is x-gzip whatever it asked', async () => {
+    const token = await imported('plain');
+    for (const accept of ['application/gzip', 'application/x-gzip', '*/*']) {
+      const answer = await ask(`/download/${token}/result.json.gz`, { headers: { accept } });
+      expect([accept, answer.status, answer.type]).toEqual([
+        accept,
+        200,
+        'application/x-gzip;charset=UTF-8',
+      ]);
+    }
+    expect(
+      (await ask(`/download/${token}/result.json.gz`, { headers: { accept: 'application/json' } }))
+        .status
+    ).toBe(406);
+    expect(
+      (await ask(`/download/${token}/result.json`, { headers: { accept: 'text/csv' } })).status
+    ).toBe(406);
+    expect((await ask(`/download/${token}/result.json/`)).status).toBe(200);
+    expect((await ask(`/download/${token}/result.jsonx`)).status).toBe(404);
   });
 });
 

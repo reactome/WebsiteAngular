@@ -82,6 +82,11 @@ function write(response: express.Response, answer: Answer) {
   for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
   if (answer.parts)
     return void writeParts(response, answer.type, answer.parts).catch(() => response.destroy());
+  if (answer.bytes) {
+    if (answer.type) response.setHeader('Content-Type', answer.type);
+    const { buffer, byteOffset, byteLength } = answer.bytes;
+    return void response.send(Buffer.from(buffer, byteOffset, byteLength));
+  }
   if (answer.body === undefined) return void response.end();
   if (answer.type) response.setHeader('Content-Type', answer.type);
   // Bytes, which Express sends without writing its own charset into the type.
@@ -168,7 +173,8 @@ async function answer(
     )
   )
     return write(response, springError(request, 415));
-  if (!acceptable(request.get('accept'), endpoint.produces))
+  const accept = request.get('accept');
+  if (![endpoint.produces, ...(endpoint.alsoProduces ?? [])].some((p) => acceptable(accept, p)))
     return write(response, springError(request, 406));
   if (state.kind !== 'ready')
     return write(response, {

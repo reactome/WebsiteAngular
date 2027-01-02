@@ -35,5 +35,7 @@
   "POST /AnalysisService/token/{token}/reactions/pathways",
   "GET /AnalysisService/download/{token}/pathways/{resource}/{filename}.csv",
   "GET /AnalysisService/download/{token}/entities/found/{resource}/{filename}.csv",
-  "GET /AnalysisService/download/{token}/entities/notfound/{filename}.csv"
+  "GET /AnalysisService/download/{token}/entities/notfound/{filename}.csv",
+  "GET /AnalysisService/download/{token}/result.json",
+  "GET /AnalysisService/download/{token}/result.json.gz"
 ]

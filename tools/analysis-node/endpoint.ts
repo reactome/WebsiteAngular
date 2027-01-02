@@ -21,6 +21,8 @@ export interface Answer {
    * joined (a download's lines, T041a), so a large body is held once.
    */
   parts?: readonly string[];
+  /** The body as bytes, in place of `body` (a compressed download, T041b). */
+  bytes?: Uint8Array;
   headers?: Record<string, string>;
 }
 
@@ -59,6 +61,8 @@ export interface Endpoint {
   consumes?: readonly (readonly [type: string, subtype: string])[];
   /** The one type Java's mapping produces, which the request's Accept is negotiated against first. */
   produces: readonly [type: string, subtype: string];
+  /** Further types the mapping produces, any of which the Accept may take instead (operation 38's). */
+  alsoProduces?: readonly (readonly [type: string, subtype: string])[];
   /** An upload's fields the handler reads (body.ts's readForm); absent, none. */
   fields?: readonly string[];
   handler: Handler;

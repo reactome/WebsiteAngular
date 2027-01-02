@@ -6,7 +6,10 @@
  *
  * - `node download-cases.ts write <dir>` writes each case to `<dir>/<name>.json`;
  * - `node download-cases.ts fixture <fixture> <probe output>` writes the fixture:
- *   what the probe said Java wrote for each case and download.
+ *   what the probe said Java wrote for each case and download;
+ * - `node download-cases.ts result-fixture <fixture> <probe output>` writes T041b's
+ *   (fixtures/result-json-jdk11.json): what ResultJsonProbe.java said Java wrote
+ *   for each case, and each of RESULT_VARIANTS, as operations 37 and 38.
  *
  * A number the JSON must spell as Java's reader takes it (`-0.0`, which
  * `JSON.stringify` writes `0`) is a placeholder string until the text is made.
@@ -277,6 +280,41 @@ const CASES_BUILT: Record<string, unknown> = {
       }),
     ],
   }),
+  // Statistics in the file's order, ENSEMBL's and CHEBI's one bucket of Java's HashMap (T041b);
+  // a resource given twice, its last values at its first place.
+  statistics: result({
+    pathways: [
+      pathway({
+        stId: 'R-HSA-1000',
+        entities: [
+          entity('C1', [['CHEBI', 'CHEBI:1']]),
+          entity('E1', [['ENSEMBL', 'E1']]),
+          entity('P1', [['UNIPROT', 'P1']]),
+        ],
+        reactions: [
+          reaction(101, 'R-HSA-101', ['CHEBI']),
+          reaction(102, 'R-HSA-102', ['ENSEMBL', 'CHEBI']),
+        ],
+        statistics: [
+          statistics('TOTAL'),
+          statistics('CHEBI', { entitiesPValue: 0.3 }),
+          statistics('UNIPROT'),
+          statistics('ENSEMBL', { entitiesPValue: 0.2 }),
+        ],
+      }),
+      pathway({
+        stId: 'R-HSA-1001',
+        entities: [entity('E1', [['ENSEMBL', 'E1']]), entity('C1', [['CHEBI', 'CHEBI:1']])],
+        reactions: [reaction(102, 'R-HSA-102', ['ENSEMBL', 'CHEBI'])],
+        statistics: [
+          statistics('TOTAL', { entitiesPValue: 0.5 }),
+          statistics('ENSEMBL', { entitiesPValue: 0.5 }),
+          statistics('CHEBI'),
+          statistics('ENSEMBL', { entitiesPValue: 0.04 }),
+        ],
+      }),
+    ],
+  }),
   empty: result({ pathways: [] }),
   'empty-columns': result({
     columns: ['x', 'y'],
@@ -395,6 +433,30 @@ const ABOUT =
   'surrogate its encoder wrote `?`), or `thrown: ` the exception. Measured with ' +
   'tools/analysis-node/java-probes/DownloadProbe.java.';
 
+const IMPORTABLE = 'result.json?importableOnly=true';
+/** What T041b's fixture holds for an importableOnly file the same as `result.json`. */
+export const SAME = '= result.json';
+
+/** The variants ResultJsonProbe.java makes of a case (T041b): `[case, variant]`. */
+export const RESULT_VARIANTS = [
+  ['plain', 'server-null'],
+  ['plain', 'comparison'],
+  ['interactors', 'aux'],
+] as const;
+
+const RESULT_ABOUT =
+  "Spec 040 T041b: synthetic imports (java-probes/download-cases.ts) and the replay demo (Java's own " +
+  'result.json of release 99, `demo`), each made an AnalysisStoredResult by analysis-core 74e3ffe ' +
+  '(its classes compiled unchanged), saved and read back by Kryo 5.3.0 (ResultDataUtils), then ' +
+  "written as analysis-service 9b147e1's DownloadController answers it, on JDK 11 with UTF-8 the " +
+  "default charset: `result.json` operation 37 (WebConfig's NON_NULL mapper, Jackson 2.13.4.2's " +
+  "UTF-8 generator, as Spring's converter writes it), with `?importableOnly=true` too; " +
+  "(where it is the same, `= result.json`); `result.json.gz` operation 38, DownloadHelper.getExternalResultsGZIP's file, as base64 (DownloadHelper " +
+  "compiled unchanged). A `case/variant` is made by the probe: `server-null` the import's server null, " +
+  "`comparison` the stored summary a species comparison's and its warnings null, `aux` what an " +
+  'analysis finds through EMBL, an auxiliary resource, added to the first pathway. Measured with ' +
+  'tools/analysis-node/java-probes/ResultJsonProbe.java.';
+
 const [mode, path, probeOutput] = process.argv.slice(2);
 // Run, not imported (the spec imports the cases).
 const run = import.meta.filename === process.argv[1];
@@ -402,10 +464,14 @@ if (run && mode === 'write' && path) {
   mkdirSync(path, { recursive: true });
   for (const [name, text] of Object.entries({ ...DOWNLOAD_CASES, demo: demoResult() }))
     writeFileSync(join(path, `${name}.json`), text);
-} else if (run && mode === 'fixture' && path && probeOutput) {
+} else if (run && (mode === 'fixture' || mode === 'result-fixture') && path && probeOutput) {
   const cases = readFileSync(probeOutput, 'utf8')
     .split('\n')
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line) as unknown);
-  writeFileSync(path, `${JSON.stringify({ about: ABOUT, cases }, null, 2)}\n`);
+  const about = mode === 'fixture' ? ABOUT : RESULT_ABOUT;
+  // An importableOnly file the same as the other is written as the name of it.
+  for (const c of cases as Record<string, unknown>[])
+    if (c[IMPORTABLE] !== undefined && c[IMPORTABLE] === c['result.json']) c[IMPORTABLE] = SAME;
+  writeFileSync(path, `${JSON.stringify({ about, cases }, null, 2)}\n`);
 }

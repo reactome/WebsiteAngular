@@ -329,11 +329,12 @@ describe('the bytes', () => {
   it('refuses what is not a stored result of this format', () => {
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
     // Formats 1 (before T036's interactors), 2 (before T037's values), 3 (before T038's
-    // species comparison), 4 (before T039's imports) and 5 (an import's reactions one stId a
-    // dbId, before T041a) are not read: their held results are discarded.
-    for (const format of [1, 2, 3, 4, 5])
+    // species comparison), 4 (before T039's imports), 5 (an import's reactions one stId a
+    // dbId, before T041a) and 6 (an import's counters by slot, before T041b) are not read:
+    // their held results are discarded.
+    for (const format of [1, 2, 3, 4, 5, 6])
       expect(() => decodeStored(bytes({ ...made(['P00001']), format }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 7 }))).toThrow();
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 8 }))).toThrow();
     // An import's resource summary is a list, or none (an analysis's).
     expect(() => decodeStored(bytes({ ...made(['P00001']), resourceSummary: 'x' }))).toThrow(
       NotStored
