@@ -3142,7 +3142,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       member and passed by a byte of the next (zlib's bound cannot be 0).
     - **Register:** two rows (the members' bound; Java's overflow); the section 32, the
       total 239.
-- [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
+- [x] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
   - Against the fixture server: a host that answers 404 is 400; one that answers 500 is
@@ -3154,6 +3154,85 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     out of the runs whose allowlist names the fixture (T008's `--except`).
   - Seen failing: each rule removed in turn (the loopback case connects with the
     allowlist empty; the timeout case hangs past the gateway's limit).
+  - **Done** (#1594). content-node's fetch of an address (`user-address-fetch.ts`) and
+    java.net.URL's reading (`java-url.ts`) moved to `tools/java-compat`, which both images
+    copy (a move alone, its own commit: `scripts/check-move.mjs` against `origin/v100`, 72
+    declarations moved, nothing changed, missing, added or rebound). Then:
+    - `address-body.ts` (analysis-node, shared, above `answers`): the address as
+      java.net.URL takes it (not, Java's 422), the rate, then one fetch within the
+      fetch's bounds (http and https, public addresses at every hop and on the address
+      connected to, certificates checked, five redirects, one deadline, the size counted
+      while reading, the caller's going away stopping it). Its refusals: a literal address
+      not public or another scheme 400 before any connection; a name resolving inside, or
+      not resolving, Java's 422 (so the service's network cannot be mapped); the address's
+      4xx 400, its 5xx 502, its other failures 502, the deadline 504; past 50 MB Java's 431. Operations 9 and 10 (`identifiers-endpoints.ts`), 15 and 16
+      (`mapping-endpoints.ts`) bind their parameters first, then fetch, and read the
+      content as posted text; 9 and 10's summary names the address's file
+      (`getFileNameFromURL`); 19 (`import-endpoints.ts`) reads it as 18 reads its file,
+      `readImportFile(body, UPLOAD_LIMIT)`.
+    - Settings: `ANALYSIS_FETCH_TIMEOUT_MS` (30 s), `ANALYSIS_FETCH_RATE_PER_MINUTE` (10)
+      and `ANALYSIS_FETCH_ALLOWLIST`, addresses with their ports (`127.0.0.1:4391`),
+      empty by default and in compose unless `ANALYSIS_NODE_FETCH_ALLOWLIST` names the
+      replay's fixture (T009, T045); one it cannot read is `settings`, not ready. The
+      fetch's new `allowlist` option matches the address connected to and its port, at
+      every hop.
+    - The rate by client is content-node's, moved into `java-compat/client-rate.ts`
+      (`ClientRate`, `clientKey`), and the caller's end into `java-compat/caller-gone.ts`;
+      content-node's uploads and token reads use both (their specs unchanged and passing).
+  - **Evidence, independent:** `java-probes/UrlProbe.java` runs the service's own
+    AnalysisHelper (analysis-service `9b147e1`'s source compiled afresh, analysis-core
+    `74e3ffe`'s InputUtils, the service's WEB-INF/lib) on JDK 11 against 43 addresses of
+    `java-probes/url-cases.ts`'s servers on 127.0.0.1 (`fixtures/url-jdk11.json`; run twice,
+    the same lines): ok, octet-stream and untyped content, gzip Content-Encoding (read as
+    it is, the parser's 400), Latin-1 and UTF-16 bodies (read as UTF-8), 301/302/303/307
+    followed, 308 and to https not followed (the redirect's empty body, 400), a loop 422,
+    a 301 with no Location (its body read), 400/404/410/500/503 each 422, empty and 204
+    400, a Content-Length past 50 MB 431, 50 MB and 50 MB + 1 without one both read
+    (needing more than a 2 GB heap: at 2 GB an OutOfMemoryError, its 500; the process
+    5.6 GB at 6 GB), a stalled body and no answer still fetching after 20 s, a body cut
+    short read as far as it came (200), a reset, a server not speaking HTTP and a refused
+    connection 422, an unsigned certificate read, the file name with its query, blanks
+    around the address trimmed, `HTTP:` taken, no address and an unknown scheme 422,
+    `ftp:` and `mailto:` 422, `file:` read then its ClassCastException (500); for 19, JSON
+    and gzip read to the same text, 404 422, empty 415. `url-endpoints.spec.ts` asks each
+    of the Node service through operations 15 and 19: Java's status or the declared one,
+    and for each read the same text (the input's MD5, the import's SHA-256). And
+    `getFileNameFromURL` with `AnalysisSummary`, measured: `/?` an
+    ArrayIndexOutOfBoundsException, a NUL commons-io's IllegalArgumentException (both
+    500; here 400, the upload's row). Recordings: `operations.json` has Java answering 10, 15, 16 and 19 with 200 (9 is not recorded); not compared here, the addresses they fetched not being recorded.
+  - **Circular:** the case servers and their addresses are mine; the declared statuses, the
+    allowlist, the rate and the timeout are the rule's, checked against this code only.
+  - **Seen failing:** on `origin/v100`'s three endpoint modules, operation 9 with an
+    address serving `P00001 Q00005 NOPE` got Spring's 404; with the change, the same token
+    and answer, byte for byte, as operation 5 for the text. So did 53 of the spec's 54
+    cases then (10 as 6, 15 and 16 as 11 and 12, 19 as 17 gzipped or not, the fixture's
+    cases, the envelope, the empty allowlist's 400 with no connection, the rate, the
+    timeout).
+  - **Mutants**, from kept copies, restored with `cp`, compared with `cmp`, after the
+    simplify pass: 30 of 30 caught. Three first survived and got tests: the URL parser's
+    check (an address java.net.URL takes with a space in its host, 422 before any lookup),
+    the allowlist checked again at the connection's lookup (a name resolving to an
+    allowed address, in `user-address-fetch.spec.ts`), and the caller already gone
+    (`caller-gone.spec.ts`). The others: a 4xx as 502, a literal address not public as
+    422, a name resolving inside as 400, the deadline as 502, the size as 413, a name not
+    resolving as 400, another scheme as 422, no rate, no allowlist passed, no caller's
+    signal, no java.net.URL check, the rate by no client, the size off by one, no file
+    name, 10 and 16 not projected, fetching before binding (9 and 15), 19 read as text,
+    the allowlist without its port, the answered status dropped, the rate off by one, an
+    IPv6 client not by its /64, the timeout's default, the allowlist without a port,
+    uncanonical or taken when bad.
+  - **/simplify** (one reviewer): the caller's end shared with content-node
+    (`caller-gone.ts`, with its check of a connection closed already) rather than a fifth
+    copy; the answered status in one expression; the rate's limit read from `ClientRate`.
+    Left: `AddressRefusal`'s positional constructor (an options object would touch
+    content-node's callers), one helper for the settings' defaults, and the handlers'
+    body-binding-fetch sequence (folding the body into the fetch would change the order
+    of the errors).
+  - **Register:** nine rows (another scheme; not public; a certificate; no answer in time;
+    past 50 MB without a Content-Length; redirects; the address's 4xx and 5xx; its other
+    failures; the rate), and the upload's file-name row names 9 and 10: the section 41,
+    the total 248.
+  - **Timing and memory**: T047's item (#1594).
 - [ ] T041 [US3] Downloads: operations 34–38 (CSV columns and quoting as Java writes
       them; `result.json` and `.gz` equal to the token's answer). The harness compares
       CSV rows and decompressed JSON. Seen failing: a CSV with a different column order;
@@ -3342,6 +3421,17 @@ decision with its date and reasons.
     the 10,000-member bound. Then the text is operation 17's (the item above). With
     `ANALYSIS_LIMIT` uploads at once each may hold its 50 MB body and 50 MB inflated, and
     its text: measure against the container's limit.
+  - **Owed** (#1594, T040): the fetches by address. Over HTTP, one fresh server per run,
+    five runs, the fixture's data file, the content from a server on 127.0.0.1
+    (`scratchpad`, not kept): a small list 0.05-0.06 s (peak RSS 146 MB, 143 idle); an
+    import gzipped 0.05-0.06 s; 50 MB + 1 without a Content-Length refused (431) in
+    0.28-0.30 s, peak RSS 266 MB; 50 MB (two identifiers and line feeds) 5.2-5.8 s
+    through operation 9 or 15, **peak RSS 1.6-1.7 GB**. That is the posted text's cost,
+    not the fetch's: the same 50 MB posted to operation 5 or 11 (three runs each) took 5.0-5.5 s at 1.6-1.7
+    GB. It holds the main thread (the parser runs there), past the health check's 5 s, and
+    `ANALYSIS_LIMIT` of them at once would pass the container's 4 GB. Java needed more than
+    a 2 GB heap for the same text (T040's record). Measure on real large submissions; the
+    parser may have to run in the worker, or hold less per line.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
     on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
     others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;

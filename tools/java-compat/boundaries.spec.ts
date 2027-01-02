@@ -21,10 +21,12 @@ import { scanModule } from '../browser-safe.ts';
  * Tomcat's parameters read through those (spec 040 T032a, T033c). The
  * fetch of an address a caller gave and java.net.URL's reading of one,
  * moved here from content-node for the analysis service to share (spec 040
- * T040), resolve names and connect, and decode with Buffer.
+ * T040), resolve names and connect, and decode with Buffer; and the
+ * services' rate by client reads an IPv6 address with node:net.
  */
 const NODE = new Set([
   'analysis-token',
+  'client-rate',
   'java-decoding',
   'java-charsets',
   'java-multibyte',

@@ -2,7 +2,8 @@
  * The `mapping` family (spec 040 T031, contracts/operations.md 11-14): what
  * the AnalysisService's MappingController (analysis-service `9b147e1`)
  * answers for identifiers posted as text or uploaded as a file, mapped as
- * they are or projected to human. The two by address (15, 16) are T040's.
+ * they are or projected to human; and by address (15, 16, T040), the
+ * content fetched (address-body.ts) after the flags are bound.
  *
  * Each runs as Java's does, in the order Spring resolves its arguments and
  * the controller then runs:
@@ -24,6 +25,7 @@
  * servletParameters) and, for an upload, its fields first.
  */
 import { analysisError, json, springError } from './answers.ts';
+import { addressBody } from './address-body.ts';
 import { acceptedFile, fileText, readForm, textBody, unreadableForm } from './body.ts';
 import { mapIdentifiers, speciesRow } from './core/mapping.ts';
 import { parseSubmission, SubmissionError } from './core/parse.ts';
@@ -113,6 +115,19 @@ const fromUpload =
     return mapping(request, data, fileText(file), projection, options);
   };
 
+/** The content at a posted address mapped (15, 16): `getUserDataFromURL`, without Tika's check. */
+const fromAddress =
+  (projection: boolean) =>
+  async (request: Request, { data }: Service): Promise<Answer> => {
+    const address = textBody(request);
+    if (typeof address !== 'string') return address;
+    const options = flags(request);
+    if ('status' in options) return options;
+    const body = await addressBody(request, address);
+    if (!Buffer.isBuffer(body)) return body;
+    return mapping(request, data, fileText(body), projection, options);
+  };
+
 export const mappingEndpoints: Endpoint[] = [
   {
     path: '/AnalysisService/mapping/',
@@ -143,5 +158,19 @@ export const mappingEndpoints: Endpoint[] = [
     fields: FIELDS,
     produces: JSON_TYPE,
     handler: fromUpload(true),
+  },
+  {
+    path: '/AnalysisService/mapping/url',
+    method: 'post',
+    consumes: [TEXT],
+    produces: JSON_TYPE,
+    handler: fromAddress(false),
+  },
+  {
+    path: '/AnalysisService/mapping/url/projection',
+    method: 'post',
+    consumes: [TEXT],
+    produces: JSON_TYPE,
+    handler: fromAddress(true),
   },
 ];

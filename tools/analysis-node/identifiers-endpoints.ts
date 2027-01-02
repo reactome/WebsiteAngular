@@ -6,7 +6,8 @@
  * posted as text (5, 6) or uploaded as a file (7, 8), each analysed by the
  * worker pool (T032), kept in the results folder (T033a) and answered through
  * result-summary.ts; the `projection` routes projected to human, the others
- * in every species. The two by address (9, 10) are T040's.
+ * in every species; and by address (9, 10, T040), the content fetched
+ * (address-body.ts), its file name in the summary.
  *
  * In the order Spring and the controller run:
  *
@@ -20,10 +21,14 @@
  *    or converted to null. An upload's fields come before the query's
  *    values, as DefaultMultipartHttpServletRequest gives them;
  * 2. `getUserData`: an uploaded file Tika does not call text, an empty one
- *    among them, 415 (no message); the parser's errors, 400 (T030);
+ *    among them, 415 (no message); the parser's errors, 400 (T030). By
+ *    address, `getUserDataFromURL`: the content fetched (address-body.ts,
+ *    its refusals), read as an upload is, without Tika's check;
  * 3. `getSpeciesList` (species-list.ts): a database id past a Long, Java's
  *    500, is the caller's 400 here (declared);
- * 4. the upload's file name (`getOriginalFilename`, then the summary's
+ * 4. the upload's file name (`getOriginalFilename`, or by address
+ *    `getFileNameFromURL`, the address's file as java.net.URL reads it after
+ *    its last `/` or `\\`; then the summary's
  *    `split("\\?")[0]`): one holding a NUL, or made of `?` alone, Java's 500,
  *    is the caller's 400 here (declared); a flag that trims to nothing,
  *    Spring's null `Boolean`, which Java unboxes into its 500: here Spring's
@@ -53,6 +58,7 @@
  * A pool that cannot take the analysis is the service's 503.
  */
 import { analysisError, jsonAnswer, springError } from './answers.ts';
+import { addressBody } from './address-body.ts';
 import { acceptedFile, fileText, readForm, textBody, unreadableForm } from './body.ts';
 import { HUMAN, speciesRow } from './core/mapping.ts';
 import {
@@ -76,6 +82,7 @@ import {
   springText,
 } from './spring.ts';
 import { storedResult, type StoredSummary } from './stored-result.ts';
+import { javaUrl } from '../java-compat/java-url.ts';
 import { originalFilename } from '../java-compat/multipart.ts';
 import { javaSplit } from '../java-compat/java-strings.ts';
 import { springIntegerWithDefault } from '../java-compat/spring-binding.ts';
@@ -304,6 +311,24 @@ const fromUpload =
     return analysed(request, service, operation, input, bound);
   };
 
+/**
+ * The content at a posted address analysed (9, 10): Spring binds the
+ * parameters, then `getUserDataFromURL` fetches and reads it, and the
+ * summary takes `getFileNameFromURL`'s name (none, a text summary).
+ */
+const fromAddress =
+  (operation: Operation) =>
+  async (request: Request, service: Service): Promise<Answer> => {
+    const address = textBody(request);
+    if (typeof address !== 'string') return address;
+    const bound = parameters(request, operation.species);
+    if ('status' in bound) return bound;
+    const body = await addressBody(request, address);
+    if (!Buffer.isBuffer(body)) return body;
+    const input = { text: fileText(body), fileName: javaUrl(address)?.file ?? '' };
+    return analysed(request, service, operation, input, bound);
+  };
+
 const JSON_ANSWER = { produces: JSON_TYPE } as const;
 const POSTED = { method: 'post', consumes: [TEXT], ...JSON_ANSWER } as const;
 const UPLOADED = {
@@ -343,5 +368,15 @@ export const identifiersEndpoints: Endpoint[] = [
     path: '/AnalysisService/identifiers/form/projection',
     ...UPLOADED,
     handler: fromUpload({ projection: true, species: false }),
+  },
+  {
+    path: '/AnalysisService/identifiers/url',
+    ...POSTED,
+    handler: fromAddress({ projection: false, species: true }),
+  },
+  {
+    path: '/AnalysisService/identifiers/url/projection',
+    ...POSTED,
+    handler: fromAddress({ projection: true, species: false }),
   },
 ];

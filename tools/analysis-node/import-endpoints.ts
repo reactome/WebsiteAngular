@@ -7,7 +7,9 @@
  * own, which every token operation reads; and the upload (18, T039c):
  * ImporterController.getPostFile, the form's `file` part read as
  * `getAnalysisStoredResult(MultipartFile, request)` reads it
- * (import-file.ts), then as 17's text. The one by address (19) is T040's.
+ * (import-file.ts), then as 17's text; and by address (19, T040):
+ * ImporterController.getPostURL, the content fetched (address-body.ts) and
+ * read as the upload's file is.
  *
  * In the order Java runs:
  *
@@ -37,6 +39,7 @@
  * caller's 400 (documentation/declared-differences.md).
  */
 import { analysisError, jsonAnswer, springError, UPLOAD_LIMIT } from './answers.ts';
+import { addressBody } from './address-body.ts';
 import { readForm, textBody, unreadableForm } from './body.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { held } from './held.ts';
@@ -82,8 +85,21 @@ async function getPostFile(request: Request, service: Service): Promise<Answer> 
   if (form.unreadable !== undefined) return unreadableForm(form.unreadable);
   // MultipartFile.isEmpty: Java's 415 before it reads anything (the reading would refuse it too).
   if (form.file.length === 0) return analysisError(415, []);
+  return importedFile(request, service, form.file);
+}
+
+/** Operation 19: the result at a posted address, fetched, then read as 18's file. */
+async function getPostURL(request: Request, service: Service): Promise<Answer> {
+  const address = textBody(request);
+  if (typeof address !== 'string') return address;
+  const body = await addressBody(request, address);
+  return Buffer.isBuffer(body) ? importedFile(request, service, body) : body;
+}
+
+/** `getAnalysisStoredResult(InputStream, request)`: a file read (import-file.ts), then as 17's text. */
+async function importedFile(request: Request, service: Service, file: Buffer): Promise<Answer> {
   // What a compressed file inflates to is bounded at the upload limit (declared).
-  const read = readImportFile(form.file, UPLOAD_LIMIT);
+  const read = readImportFile(file, UPLOAD_LIMIT);
   if ('text' in read) return imported(request, service, read.text);
   switch (read.refused) {
     case 'unsupported':
@@ -118,5 +134,12 @@ export const importEndpoints: Endpoint[] = [
     consumes: [['multipart', 'form-data']],
     produces: ['application', 'json'],
     handler: getPostFile,
+  },
+  {
+    path: '/AnalysisService/import/url',
+    method: 'post',
+    consumes: [['text', 'plain']],
+    produces: ['application', 'json'],
+    handler: getPostURL,
   },
 ];

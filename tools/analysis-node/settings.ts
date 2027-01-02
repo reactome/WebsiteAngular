@@ -5,6 +5,7 @@
  * ` 99 ` are not 99. One that is set but not such a number is a problem the
  * service reports (`problem`), never quietly replaced by a default.
  */
+import { isIP } from 'node:net';
 
 /** A setting's whole number above 0; undefined when unset or empty; 'bad' when set to anything else. */
 function wholeNumber(name: string, max = Number.MAX_SAFE_INTEGER): number | undefined | 'bad' {
@@ -20,6 +21,31 @@ const release = () => wholeNumber('ANALYSIS_RELEASE');
 /** Java's checker's bound on its folder (analysis-service's WebConfig: 2.5 GB). */
 const RESULTS_BOUND = 2_684_354_560;
 const resultsBound = () => wholeNumber('ANALYSIS_RESULTS_BOUND');
+/** The longest a fetch by address may take, redirects and body included (spec 040 T040). */
+const FETCH_TIMEOUT_MS = 30_000;
+const fetchTimeout = () => wholeNumber('ANALYSIS_FETCH_TIMEOUT_MS');
+/** Fetches by address a minute from one client, as content-node's uploads. */
+const FETCH_RATE = 10;
+const fetchRate = () => wholeNumber('ANALYSIS_FETCH_RATE_PER_MINUTE');
+
+/**
+ * ANALYSIS_FETCH_ALLOWLIST's entries, each an IP address and its port as a
+ * URL's host writes them (`127.0.0.1:8080`, `[::1]:8080`), comma-separated,
+ * in the form the fetch compares (the URL parser's, under a scheme with no
+ * default port, so that 80 is kept); 'bad' for an entry that is not one.
+ */
+function fetchAllowlist(): string[] | 'bad' {
+  const given = (process.env['ANALYSIS_FETCH_ALLOWLIST'] ?? '').trim();
+  if (given === '') return [];
+  const entries: string[] = [];
+  for (const entry of given.split(',').map((one) => one.trim())) {
+    const url = URL.canParse(`x://${entry}/`) ? new URL(`x://${entry}/`) : null;
+    const address = url?.hostname.replace(/^\[(.*)\]$/, '$1') ?? '';
+    if (!url || url.port === '' || !isIP(address) || url.host !== entry.toLowerCase()) return 'bad';
+    entries.push(url.host);
+  }
+  return entries;
+}
 
 export const settings = {
   /**
@@ -63,11 +89,36 @@ export const settings = {
     const given = resultsBound();
     return typeof given === 'number' ? given : RESULTS_BOUND;
   },
+  /** The longest a fetch by address may take (operations 9, 10, 15, 16, 19), ANALYSIS_FETCH_TIMEOUT_MS: 30 s unless set. */
+  fetchTimeoutMs: (): number => {
+    const given = fetchTimeout();
+    return typeof given === 'number' ? given : FETCH_TIMEOUT_MS;
+  },
+  /** Fetches by address a minute from one client, ANALYSIS_FETCH_RATE_PER_MINUTE: 10 unless set. */
+  fetchRatePerMinute: (): number => {
+    const given = fetchRate();
+    return typeof given === 'number' ? given : FETCH_RATE;
+  },
+  /**
+   * The addresses, not public, a fetch by address may reach all the same,
+   * ANALYSIS_FETCH_ALLOWLIST: for the replay's fixture server alone, on a
+   * test run (spec 040 T009, T045), and empty by default, as in any
+   * deployment; one it cannot read leaves it empty (`problem` says so).
+   */
+  fetchAllowlist: (): string[] => {
+    const given = fetchAllowlist();
+    return given === 'bad' ? [] : given;
+  },
   /** A setting given a value it cannot take, in words; undefined when there is none. */
   problem: (): string | undefined => {
     if (release() === 'bad') return 'ANALYSIS_RELEASE is not a release number';
     if (port() === 'bad') return 'ANALYSIS_NODE_PORT is not a port number';
     if (resultsBound() === 'bad') return 'ANALYSIS_RESULTS_BOUND is not a number of bytes';
+    if (fetchTimeout() === 'bad')
+      return 'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds';
+    if (fetchRate() === 'bad') return 'ANALYSIS_FETCH_RATE_PER_MINUTE is not a number';
+    if (fetchAllowlist() === 'bad')
+      return 'ANALYSIS_FETCH_ALLOWLIST is not a list of addresses with their ports';
     return undefined;
   },
 };
