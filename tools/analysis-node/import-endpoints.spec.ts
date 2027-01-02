@@ -12,6 +12,7 @@ import { readDataFile } from './data-file.ts';
 import { foundAllAnswer, foundAllListAnswer, foundEntitiesAnswer } from './found-summary.ts';
 import { foundInteractorsAnswer, foundReactionsAnswer } from './found-summary.ts';
 import { NotImportable } from './import-json.ts';
+import { bomb } from './java-probes/upload-cases.ts';
 import { checkImport, importedResult } from './import-result.ts';
 import { analysisError, type RawJson } from './answers.ts';
 import { jacksonUtf8 } from '../java-compat/java-json.ts';
@@ -55,6 +56,18 @@ interface Case {
   answers?: Record<string, unknown>;
 }
 const CASES = fixture<{ cases: Case[] }>('import-jdk11.json').cases;
+/** An upload as Java's AnalysisHelper read it (import-file.spec.ts): the text it imports, or none. */
+interface Upload {
+  case: string;
+  base64: string;
+  length?: number;
+  text?: string;
+}
+/** UnsupportedMediaTypeException, as the service's resolver writes it. */
+const UNSUPPORTED = {
+  status: 415,
+  body: `${JSON.stringify({ code: 415, reason: 'Unsupported Media Type', messages: [] })}\n`,
+};
 const textOf = (c: Case) => (c.file ? readFileSync(join(ROOT, c.file), 'utf8') : (c.text ?? ''));
 const caseNamed = (name: string) => {
   const found = CASES.find((c) => c.case === name);
@@ -261,7 +274,7 @@ describe("an imported text's surrogates, written as Java writes them", () => {
   });
 });
 
-describe('operation 17 over HTTP', () => {
+describe('operations 17 and 18 over HTTP', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'analysis-node-import-'));
   let server: Server;
   let results: ResultStore;
@@ -280,6 +293,17 @@ describe('operation 17 over HTTP', () => {
     return { status: response.status, body: await response.text() };
   };
   const tokenOf = (body: string) => (JSON.parse(body) as { token: string }).token;
+  /** Operation 18: `file` the form's file part, as a browser sends it. */
+  const upload = async (file: Buffer | null, name = 'file') => {
+    const form = new FormData();
+    if (file) form.append(name, new Blob([new Uint8Array(file)]), 'result.json.gz');
+    else form.append('other', 'no file here');
+    const response = await fetch(`${base}/AnalysisService/import/form`, {
+      method: 'POST',
+      body: form,
+    });
+    return { status: response.status, body: await response.text() };
+  };
 
   beforeAll(async () => {
     const source = await readDataFile(
@@ -304,13 +328,8 @@ describe('operation 17 over HTTP', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  it("answers Java's summary under a new token, which every token operation reads", async () => {
-    const c = caseNamed('expression');
-    const json = textOf(c);
-    const imported = await post(json);
-    expect(imported.status).toBe(200);
-    const token = tokenOf(imported.body);
-    expect(JSON.parse(imported.body)).toEqual({ ...(c.answers?.['summary'] as object), token });
+  /** Every token operation's answer for the token, against Java's for the case. */
+  const expectJavaReads = async (token: string, c: Case) => {
     const java = c.answers ?? {};
     const withToken = (answer: unknown) =>
       JSON.parse(JSON.stringify(answer).replaceAll('"TOKEN"', JSON.stringify(token))) as unknown;
@@ -349,6 +368,29 @@ describe('operation 17 over HTTP', () => {
       expect([path, answer.status]).toEqual([path, 200]);
       expect([path, JSON.parse(answer.body)]).toEqual([path, expected]);
     }
+  };
+
+  it("answers Java's summary under a new token, which every token operation reads", async () => {
+    const c = caseNamed('expression');
+    const json = textOf(c);
+    const imported = await post(json);
+    expect(imported.status).toBe(200);
+    const token = tokenOf(imported.body);
+    expect(JSON.parse(imported.body)).toEqual({ ...(c.answers?.['summary'] as object), token });
+    await expectJavaReads(token, c);
+  });
+
+  it('imports a gzipped upload as operation 17 imports its text: the token, the summary, every read', async () => {
+    // Not posted before this: the upload stores it.
+    const c = caseNamed('interactor-duplicates');
+    const json = textOf(c);
+    const uploaded = await upload(gzipSync(json));
+    expect(uploaded.status).toBe(200);
+    const token = tokenOf(uploaded.body);
+    const posted = await post(json);
+    expect(posted).toEqual(uploaded);
+    expect(JSON.parse(uploaded.body)).toEqual({ ...(c.answers?.['summary'] as object), token });
+    await expectJavaReads(token, c);
   });
 
   it("writes an import's surrogates and control characters as Java's answers do, byte for byte", async () => {
@@ -433,5 +475,62 @@ describe('operation 17 over HTTP', () => {
     expect((await post('', 'application/json')).status).toBe(400);
     const malformed = await post('{', 'application/json');
     expect(malformed.status).toBe(400);
+  });
+
+  it('reads each measured upload as Java read it, then answers as operation 17 answers that text', async () => {
+    const uploads = fixture<{ cases: Upload[] }>('upload-jdk11.json').cases;
+    for (const u of uploads) {
+      const uploaded = await upload(Buffer.from(u.base64, 'base64'));
+      // Java's 415, and its 500 on a zip entry's name not UTF-8 (declared): 415.
+      if (u.length === undefined) expect([u.case, uploaded]).toEqual([u.case, UNSUPPORTED]);
+      else if (u.text !== undefined)
+        expect([u.case, uploaded]).toEqual([u.case, await post(u.text, 'text/plain')]);
+    }
+  });
+
+  it("answers an upload's file as Java does: none, Spring's 400; empty, 415; the check's messages", async () => {
+    const none = await upload(null);
+    expect(none.status).toBe(400);
+    expect(await upload(Buffer.alloc(0))).toEqual(UNSUPPORTED);
+    // A part named otherwise is no file.
+    expect((await upload(gzipSync('{}'), 'upload')).status).toBe(400);
+    const missing = await upload(gzipSync(textOf(caseNamed('missing-version'))));
+    expect(missing).toEqual(await post(textOf(caseNamed('missing-version'))));
+    expect(missing.status).toBe(400);
+    // A field's encoded name in a charset this cannot read as Java does (GBK's 84 cut short):
+    // node's own 415 (declared), after Spring's 400 for a missing file.
+    const raw = async (file: string) => {
+      const body = Buffer.from(
+        '--b\r\nContent-Disposition: form-data; name="=?GBK?B?hA==?="\r\n\r\nnote\r\n' +
+          file +
+          '--b--\r\n',
+        'latin1'
+      );
+      const response = await fetch(`${base}/AnalysisService/import/form`, {
+        method: 'POST',
+        body,
+        headers: { 'content-type': 'multipart/form-data; boundary=b' },
+      });
+      return { status: response.status, body: await response.text() };
+    };
+    expect((await raw('')).status).toBe(400);
+    const gbk = await raw(
+      '--b\r\nContent-Disposition: form-data; name="file"; filename="r.json"\r\n\r\n{}\r\n'
+    );
+    expect(gbk.status).toBe(415);
+    expect(JSON.parse(gbk.body)).toMatchObject({
+      messages: ['This service cannot read a form field in GBK'],
+    });
+  });
+
+  it('refuses an upload inflating past 50 MB with a 413, where Java reads it all (declared)', async () => {
+    // 64 MiB of spaces, not finished: refused before its end is reached.
+    const answer = await upload(bomb(64, 0x20, false));
+    expect(answer.status).toBe(413);
+    expect(JSON.parse(answer.body)).toEqual({
+      code: 413,
+      reason: 'Payload Too Large',
+      messages: ['The file inflates past 50 MB, the most this service reads'],
+    });
   });
 });

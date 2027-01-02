@@ -66,7 +66,8 @@ interface Compiled {
 type Tree = Compiled | { and: Tree[] } | { or: Tree[] } | { min: number; of: Tree[] };
 
 const OCTET_STREAM = 'application/octet-stream';
-const MIN_LENGTH = 64 * 1024;
+/** What Tika reads of a file: its first 64 KiB (MimeTypes.getMinLength). */
+export const SNIFFED_BYTES = 64 * 1024;
 
 /**
  * Tika's regular expressions, as Java reads them, in JavaScript's terms:
@@ -589,7 +590,7 @@ export function hasXmlRoot(data: Uint8Array): boolean {
 
 /** The type Tika's detector names for these bytes. */
 export function sniffedType(content: Uint8Array): string {
-  const data = content.subarray(0, MIN_LENGTH);
+  const data = content.subarray(0, SNIFFED_BYTES);
   if (data.length === 0) return OCTET_STREAM;
   const list = magicList();
   const first = list.find((magic) => holds(magic.tree, data));
