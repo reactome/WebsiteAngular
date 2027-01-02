@@ -44,9 +44,10 @@ import java.util.*;
  * on JDK 11: {@code java -cp '<classes>:<jackson jars>:<WEB-INF/lib>/*:.' ImportProbe <file.json>...}.
  * No request to any service; a result is saved to a temporary file and deleted.
  *
- * <p>A WEB-INF built at these commits is the one T005a's image unpacks at /webapp
- * (deploy/analysis/Dockerfile, at its default commits: analysis-service 9b147e1, analysis-core
- * 74e3ffe).
+ * <p>A WEB-INF built at these commits is the one in T005a's image, at
+ * /usr/local/tomcat/webapps/AnalysisService (deploy/analysis/Dockerfile, at its default commits:
+ * analysis-service 9b147e1, analysis-core 74e3ffe), less Aspose.Slides, which the image removes
+ * and no class these programs run uses.
  */
 public class ImportProbe {
     static final ObjectMapper READ = new ObjectMapper();

@@ -2817,7 +2817,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       A 24th mutant, a species past the safe range narrowed to 32 bits, survived, and
       `4295016188` (2^32 + 48892) is now a 404 case that catches it. Left, as they reach
       into `identifiers-endpoints.ts`: one binder for the Integer, Double and Boolean
-      parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400.
+      parameters 3–8 and 20 share, and one catch for the pool's 503 and the page's 400
+      (held by T053's known list since the periodic review of 2 Jan 2027).
       The reviewer's "possible bug" (25's order for a comparison) was dismissed here as
       B-L1; #1589's review showed it computable (below).
     - **#1589's review** (1 Jan 2027, of `90d863e9`; one medium finding, fixed; each fix's
@@ -3052,7 +3053,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     The answers fixture caught one slip in it (the samples' table numbered per resource).
     Left: checking a held import's text again (Java checks every request too), one
     escape pass in `jacksonUtf8`, the summary type's union, a helper for species and
-    reactions.
+    reactions (all held by T053's known list since the periodic review of 2 Jan 2027).
   - **Register:** the import rows labelled T039b; three added (a member given twice, deep
     nesting under an ignored member with text after it, a database id past 2^53); "a text
     nested past the stack" taken out of the NullPointerException row (Jackson refuses
@@ -3085,7 +3086,8 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       mapping-endpoints.spec.ts. Its mutants now caught: nonNullJson, `json()` and
       `resourceJson` writing by `javaJson` or JSON.stringify.
     - **Mutants left:** the 503 (analyses not started) now tested. A null server passed
-      to `importedResult` is not read by any operation yet (T041's `result.json` will).
+      to `importedResult` is not read by any operation yet (T041's `result.json` will; T041
+      holds the case since the periodic review of 2 Jan 2027).
       A reaction met again taking a new row is equivalent: every read answers reactions by
       their database ids, and the row's stId is answered nowhere.
     - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: all 31
@@ -3161,7 +3163,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     member's CRC chained over its chunks; the specs' zip and bomb from
     `upload-cases.ts`. Left: one helper for the four upload steps operations 7, 8, 13, 14
     and 18 share (`readForm`, the missing file, the unreadable form), which touches two
-    other families.
+    other families (held by T053's known list since the periodic review of 2 Jan 2027).
   - **Timing and memory**: T047's item (#1593).
   - **#1593's review** (2 Jan 2027, of `5fd53608`; each finding reproduced, each new test
     seen failing first):
@@ -3278,7 +3280,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     Left: `AddressRefusal`'s positional constructor (an options object would touch
     content-node's callers), one helper for the settings' defaults, and the handlers'
     body-binding-fetch sequence (folding the body into the fetch would change the order
-    of the errors).
+    of the errors); all held by T053's known list since the periodic review of 2 Jan 2027.
   - **Register** (as first opened; #1594's review added two, below): nine rows (another scheme; not public; a certificate; no answer in time;
     past 50 MB without a Content-Length; redirects; the address's 4xx and 5xx; its other
     failures; the rate), and the upload's file-name row names 9 and 10: the section 41,
@@ -3747,7 +3749,10 @@ decision with its date and reasons.
     #1589, #1592, #1593 and #1594 left, recorded in the ticked T038, T039b, T039c and T040
     and held by no open task until now: one binder for the Integer, Double and Boolean
     parameters 3–10 and 20 share, and one catch for the pool's 503 and the page's 400
-    (T038); one escape pass in `jacksonUtf8`, the stored summary's `type` a union of
+    (T038); checking a held import's text again, which operations 17–19 do on every
+    request, as Java does (`checkImport` before `held`): whether a repeat of a text held
+    and checked may skip the check, or the note is to say why not; one escape pass in
+    `jacksonUtf8`, the stored summary's `type` a union of
     Java's `AnalysisType`s rather than a string, and one helper for an import's species
     and reactions (T039b); one helper for the upload steps operations 7, 8, 13, 14 and 18
     share (`readForm`, the missing file, the unreadable form; T039c); `AddressRefusal`'s
@@ -3805,12 +3810,14 @@ decided.
   by the periodic review of 31 Dec 2026 (c); the reviews of 1 Jan 2027 and 1 Jan 2027 (b)
   list the messages added since. The recommendation: Java's form, a sentence with a
   capital and a full stop. The periodic review of 2 Jan 2027 adds T039 and T040's: the
-  import's refusals (naming a member), "The file inflates past 50 MB, the most this
+  import's refusals, which start with the member's name in quotes (`'<member>' in the
+import cannot be read as …`, `'<name>' in … is not a main resource`), "The file inflates past 50 MB, the most this
   service reads", "The file holds more than 10000 gzip members, …", "The address is not a
   public address", "… is neither http nor https", "The address answered 404", "The
   address failed: unreachable", "The address did not answer in time", and the three
-  fetch bounds' ("More than 10 fetches by address a minute; try again shortly"). Each
-  has its capital and none its full stop.
+  fetch bounds' ("More than 10 fetches by address a minute; try again shortly"). None
+  ends with a full stop; the upload's and the fetch's start with a capital, the import's
+  refusals with a quote.
 - **T033d:** whether its second half (the String, Boolean and Double helpers in
   java-compat, used by content-node too) is wanted (the periodic reviews of 31 Dec 2026,
   c, and 1 Jan 2027).

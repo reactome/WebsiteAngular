@@ -40,9 +40,10 @@ import java.util.concurrent.TimeoutException;
  * {@code url-cases.ts serve} writes them (operation, name and address, tab-separated). No request
  * leaves 127.0.0.1 but what a case names; nothing is stored.
  *
- * <p>A WEB-INF built at these commits is the one T005a's image unpacks at /webapp
- * (deploy/analysis/Dockerfile, at its default commits: analysis-service 9b147e1, analysis-core
- * 74e3ffe).
+ * <p>A WEB-INF built at these commits is the one in T005a's image, at
+ * /usr/local/tomcat/webapps/AnalysisService (deploy/analysis/Dockerfile, at its default commits:
+ * analysis-service 9b147e1, analysis-core 74e3ffe), less Aspose.Slides, which the image removes
+ * and no class these programs run uses.
  */
 public class UrlProbe {
     static final ObjectMapper WRITE = new ObjectMapper();

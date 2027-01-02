@@ -14,7 +14,7 @@
  * 1. the input: a text/plain body missing, or an upload's `file` part, is
  *    Spring's 400; the path's `{id}` decoded as Tomcat decodes it; then each
  *    parameter as Spring binds it, in the method's order: `interactors`,
- *    `species` (operations 3, 4, 5 and 7), `pageSize`, `page`, `sortBy`,
+ *    `species` (operations 3, 4, 5, 7 and 9), `pageSize`, `page`, `sortBy`,
  *    `order`, `resource`, `pValue` (1 by default), `includeDisease` (true by
  *    default), `min`, `max`, `importableOnly`; one Spring cannot convert is
  *    its 400; the Integers (`required = false`, no default) null when absent

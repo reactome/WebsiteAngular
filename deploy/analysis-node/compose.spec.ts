@@ -226,7 +226,8 @@ describe('the Node AnalysisService and its gateway in compose', () => {
 
   it('keeps the fetches by address at once below the gateway’s analyses at once (T040)', () => {
     // So that fetches cannot hold every analysis's place (the periodic review of 2 Jan 2027):
-    // the service's own default below the gateway's, and a slot to lower it with ANALYSIS_LIMIT.
+    // the service's own default below the gateway's, and a slot of its own (nothing links the
+    // two: lowering ANALYSIS_LIMIT, lower ANALYSIS_NODE_FETCHES_AT_ONCE with it).
     delete process.env['ANALYSIS_FETCHES_AT_ONCE'];
     expect(node.environment?.['ANALYSIS_FETCHES_AT_ONCE']).toBe('');
     expect(settings.fetchesAtOnce()).toBeLessThan(Number(gateway.environment?.['ANALYSIS_LIMIT']));
