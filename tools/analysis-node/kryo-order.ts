@@ -171,3 +171,15 @@ export function reactionsRead(result: StoredResult, pathway: StoredPathway): [nu
     (reaction) => longHash(result.reactions[reaction]?.[0] ?? 0)
   );
 }
+
+/**
+ * A pathway's `entitiesResult` as Kryo reads it back: the counter slots of its
+ * main resources (2 + r), a `HashMap<MainResource, Counter>` hashed by the
+ * resource's name, filled in the stored counters' order (an import's, the
+ * file's; an analysis's, the data file's, where Java's is its build's: B-L1).
+ */
+export function countersRead(result: StoredResult, pathway: StoredPathway): number[] {
+  const hash = (slot: number) => stringHash(result.resources[slot - 2]?.name ?? '');
+  const slots = pathway.counters.map((counter) => counter[0]).filter((slot) => slot >= 2);
+  return kryoMap(hashSet(slots, hash), hash);
+}

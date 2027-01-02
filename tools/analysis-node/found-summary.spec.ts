@@ -95,7 +95,7 @@ function stored(
     0.01,
   ];
   const result: StoredResult = {
-    format: 6,
+    format: 7,
     resourceSummary: null,
     release: 99,
     summary: {

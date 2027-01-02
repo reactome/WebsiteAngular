@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { get, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readData } from './core/data.ts';
 import type { DataState } from './data-state.ts';
 import { readDataFile } from './data-file.ts';
-import { DOWNLOAD_CASES } from './java-probes/download-cases.ts';
+import { DOWNLOAD_CASES, demoResult } from './java-probes/download-cases.ts';
 import { AnalysisPool } from './pool.ts';
 import { ResultStore } from './results.ts';
 import { app, writeParts, type PartsResponse } from './server.ts';
@@ -228,10 +229,306 @@ describe('operations 34-36', () => {
         '/pathways/TOTAL/x.csv',
         '/entities/found/TOTAL/x.csv',
         '/entities/notfound/x.csv',
+        '/result.json',
+        '/result.json.gz',
       ])
         expect([file, (await fetch(at + file)).status]).toEqual([file, 503]);
     } finally {
       await new Promise<void>((resolve) => bare.close(() => resolve()));
+    }
+  });
+});
+
+/** T041b's fixture: Java's files of each case (result-json.spec.ts). */
+const RESULTS = (
+  JSON.parse(readFileSync(join(__dirname, 'fixtures', 'result-json-jdk11.json'), 'utf8')) as {
+    cases: Record<string, string>[];
+  }
+).cases;
+/**
+ * Java's file of a case, as this service answers it over HTTP: the summary's
+ * token the one the import minted, and its server the one asked (the probe's
+ * `TOKEN` and `http://localhost`).
+ */
+const javaResult = (name: string, file: string, token: string) => {
+  const measured = RESULTS.find((c) => c['case'] === name)?.[file] ?? '';
+  const text =
+    file === 'result.json.gz'
+      ? gunzipSync(Buffer.from(measured, 'base64')).toString('utf8')
+      : measured;
+  return text
+    .replace('{"summary":{"token":"TOKEN",', `{"summary":{"token":${JSON.stringify(token)},`)
+    .replace('"server":"http://localhost",', `"server":"${base.replace(/:\d+$/, '')}",`);
+};
+
+describe('operations 37 and 38', () => {
+  it("answers an imported result's files as Java writes them, under Java's headers", async () => {
+    for (const name of ['plain', 'text', 'interactors', 'statistics', 'demo']) {
+      const token =
+        name === 'demo'
+          ? await posted('/import/', demoResult(), 'application/json')
+          : await imported(name);
+      for (const query of ['', '?importableOnly=true', '?importableOnly=false']) {
+        const answer = await ask(`/download/${token}/result.json${query}`);
+        const expected = Buffer.from(javaResult(name, 'result.json', token), 'utf8');
+        expect([name, query, answer.status, answer.type]).toEqual([
+          name,
+          query,
+          200,
+          'application/json;charset=UTF-8',
+        ]);
+        expect(answer.body.equals(expected)).toBe(true);
+        // Chunked, no length, as Java writes a JSON answer (recorded on beta).
+        expect(answer.headers.get('content-length')).toBeNull();
+        expect(answer.headers.get('transfer-encoding')).toBe('chunked');
+        expect(answer.headers.get('content-disposition')).toBeNull();
+      }
+      const gz = await ask(`/download/${token}/result.json.gz`);
+      expect([name, gz.status, gz.type]).toEqual([name, 200, 'application/x-gzip;charset=UTF-8']);
+      expect(gunzipSync(gz.body).toString('utf8')).toBe(javaResult(name, 'result.json.gz', token));
+      expect(gz.body.subarray(0, 10).toString('hex')).toBe('1f8b0800000000000000');
+      expect(gz.headers.get('content-length')).toBe(String(gz.body.length));
+      expect(gz.headers.get('content-disposition')).toBe('attachment; filename="result.json.gz"');
+      expect(gz.headers.get('accept-ranges')).toBe('bytes');
+      expect(gz.headers.get('content-encoding')).toBeNull();
+    }
+  });
+
+  it("answers each token's own .gz, not another result's", async () => {
+    const tokens = [await imported('plain'), await imported('numbers'), await imported('text')];
+    for (const [at, name] of ['plain', 'numbers', 'text'].entries()) {
+      const token = tokens[at] ?? '';
+      const gz = await ask(`/download/${token}/result.json.gz`);
+      expect([name, gunzipSync(gz.body).toString('utf8')]).toEqual([
+        name,
+        javaResult(name, 'result.json.gz', token),
+      ]);
+    }
+  });
+
+  it("answers a species comparison's files without its species, sample name or warnings", async () => {
+    const comparing = await ask('/species/homoSapiens/48892');
+    const token = (JSON.parse(comparing.body.toString('utf8')) as { summary: { token: string } })
+      .summary.token;
+    const server = base.replace(/:\d+$/, '');
+    const json = (await ask(`/download/${token}/result.json`)).body.toString('utf8');
+    expect(json).toMatch(
+      new RegExp(
+        `^\\{"summary":\\{"token":"${token}","version":99,"projection":false,"interactors":false,` +
+          `"type":"SPECIES_COMPARISON","server":"${server}","includeDisease":true\\},` +
+          '"expressionSummary":\\{"columnNames":\\[\\]\\},"pathways":\\[\\{.*\\],"notFound":\\[.*\\]\\}$'
+      )
+    );
+    expect(json).not.toContain('warnings');
+    const text = gunzipSync((await ask(`/download/${token}/result.json.gz`)).body).toString('utf8');
+    expect(text).toContain(
+      `"type":"SPECIES_COMPARISON","sampleName":null,"server":"${server}","includeDisease":true,"gsaToken":null,"gsaMethod":null},"expressionSummary":{"columnNames":[],"min":null,"max":null}`
+    );
+    expect(text.endsWith(',"warnings":null}')).toBe(true);
+  });
+
+  it("writes an analysis's file in both forms alike, 38's nulls aside", async () => {
+    const token = await posted('/identifiers/', 'P00001\nP00002\nNOPE1\nQ00005', 'text/plain');
+    const json = JSON.parse(
+      (await ask(`/download/${token}/result.json`)).body.toString('utf8')
+    ) as { pathways: unknown[] };
+    const gz = await ask(`/download/${token}/result.json.gz`);
+    const withoutNulls = JSON.stringify(
+      JSON.parse(gunzipSync(gz.body).toString('utf8')),
+      (_, v: unknown) => (v === null ? undefined : v)
+    );
+    expect(JSON.stringify(json)).toBe(withoutNulls);
+    expect(json.pathways.length).toBeGreaterThan(0);
+  });
+
+  it('answers a HEAD with no body: 38 with its length, 37 chunked without one', async () => {
+    const token = await imported('plain');
+    const gz = await ask(`/download/${token}/result.json.gz`);
+    const gzHead = await ask(`/download/${token}/result.json.gz`, { method: 'HEAD' });
+    expect([gzHead.status, gzHead.body.length]).toEqual([200, 0]);
+    expect(gzHead.headers.get('content-length')).toBe(String(gz.body.length));
+    const head = await ask(`/download/${token}/result.json`, { method: 'HEAD' });
+    expect([head.status, head.body.length, head.headers.get('content-length')]).toEqual([
+      200,
+      0,
+      null,
+    ]);
+    // A Range on 38 answered whole (declared).
+    const ranged = await ask(`/download/${token}/result.json.gz`, {
+      headers: { range: 'bytes=0-3' },
+    });
+    expect([ranged.status, ranged.body.equals(gz.body)]).toEqual([200, true]);
+  });
+
+  it('binds importableOnly as Spring does: one it cannot convert 400, a blank one 400 after the token (declared)', async () => {
+    const token = await imported('plain');
+    expect((await ask(`/download/${token}/result.json?importableOnly=maybe`)).status).toBe(400);
+    expect(
+      (await ask(`/download/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/result.json?importableOnly=maybe`)).status
+    ).toBe(400);
+    expect(
+      (await ask(`/download/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/result.json?importableOnly=%20`)).status
+    ).toBe(404);
+    expect((await ask(`/download/${token}/result.json?importableOnly=%20`)).status).toBe(400);
+    expect((await ask(`/download/${token}/result.json?importableOnly=`)).status).toBe(200);
+  });
+
+  it('is 400 undecodable, 404 older than 7 days, 410 within them; 38 names its attachment on each', async () => {
+    const recent = tokenFor(tokenNameAt(new Date(Date.now() - 86_400_000), 1));
+    for (const file of ['result.json', 'result.json.gz']) {
+      const attachment = file.endsWith('.gz') ? 'attachment; filename="result.json.gz"' : null;
+      for (const [token, status] of [
+        ['%21%21%21%21', 400],
+        ['MjAyMDAxMDEwMDAwMDBfMQ%3D%3D', 404],
+        [recent, 410],
+      ] as const) {
+        const answer = await ask(`/download/${token}/${file}`);
+        expect([file, answer.status, answer.type]).toEqual([
+          file,
+          status,
+          'application/json;charset=UTF-8',
+        ]);
+        expect(answer.headers.get('content-disposition')).toBe(attachment);
+      }
+    }
+  });
+
+  it('negotiates the Accept as Spring does: 38 takes either gzip type, and is x-gzip whatever it asked', async () => {
+    const token = await imported('plain');
+    for (const accept of ['application/gzip', 'application/x-gzip', '*/*']) {
+      const answer = await ask(`/download/${token}/result.json.gz`, { headers: { accept } });
+      expect([accept, answer.status, answer.type]).toEqual([
+        accept,
+        200,
+        'application/x-gzip;charset=UTF-8',
+      ]);
+    }
+    expect(
+      (await ask(`/download/${token}/result.json.gz`, { headers: { accept: 'application/json' } }))
+        .status
+    ).toBe(406);
+    expect(
+      (await ask(`/download/${token}/result.json`, { headers: { accept: 'text/csv' } })).status
+    ).toBe(406);
+    expect((await ask(`/download/${token}/result.json/`)).status).toBe(200);
+    expect((await ask(`/download/${token}/result.jsonx`)).status).toBe(404);
+  });
+});
+
+/**
+ * The review's import (#1597, F1): one pathway whose n interactors all
+ * interact, through one accession, with its one entity. Each interactor
+ * names the shared interaction in full, so the file writes n * n main
+ * identifiers, as Java's does: 200 KB imported (n = 2048) is a 138 MB file.
+ */
+function quadratic(n: number) {
+  const statistics = (resource: string) => ({
+    resource,
+    entitiesCount: 5,
+    entitiesFound: 1,
+    entitiesRatio: 0.5,
+    entitiesPValue: 0.01,
+    entitiesFDR: 0.02,
+    interactorsCount: 9,
+    interactorsFound: 1,
+    interactorsRatio: 0.3,
+    entitiesAndInteractorsCount: 5,
+    entitiesAndInteractorsFound: 1,
+    reactionsCount: 3,
+    reactionsFound: 1,
+    reactionsRatio: 0.25,
+    exp: [],
+  });
+  const p1 = [{ resource: 'UNIPROT', id: 'P1' }];
+  return JSON.stringify({
+    summary: {
+      token: 'X',
+      version: 99,
+      projection: false,
+      interactors: true,
+      type: 'OVERREPRESENTATION',
+      sampleName: 's',
+      includeDisease: true,
+    },
+    expressionSummary: { columnNames: [], min: null, max: null },
+    pathways: [
+      {
+        stId: 'R-HSA-1',
+        dbId: 1,
+        name: 'n',
+        species: { speciesID: 48887, taxID: '9606', name: 'Homo sapiens' },
+        llp: true,
+        inDisease: false,
+        data: {
+          entities: [{ id: 'P1', exp: [], mapsTo: p1 }],
+          interactors: Array.from({ length: n }, (_, i) => ({
+            id: `I${String(i)}`,
+            exp: [],
+            mapsTo: [{ id: 'Q1', interactsWith: p1 }],
+          })),
+          reactions: [{ resources: ['UNIPROT'], dbId: 1, stId: 'R-HSA-1' }],
+          statistics: [statistics('TOTAL'), statistics('UNIPROT')],
+        },
+      },
+    ],
+    notFound: [],
+    warnings: [],
+  });
+}
+
+/** The service's peak resident memory, sampled while `work` runs, over what it was before. */
+async function growth(work: () => Promise<unknown>) {
+  const before = process.memoryUsage().rss;
+  let peak = before;
+  const sample = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 5);
+  try {
+    await work();
+  } finally {
+    clearInterval(sample);
+  }
+  return Math.max(peak, process.memoryUsage().rss) - before;
+}
+
+/** The bytes of a download, counted as they come and let go (node:http, no buffering client). */
+const counted = (path: string) =>
+  new Promise<{ status: number; bytes: number }>((resolve, reject) => {
+    get(`${base}/AnalysisService${path}`, (response) => {
+      let bytes = 0;
+      response.on('data', (chunk: Buffer) => (bytes += chunk.length));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, bytes }));
+    }).on('error', reject);
+  });
+
+describe("a file far larger than its result (#1597's review, F1)", () => {
+  it('writes 2048 interactors of one accession (a 138 MB file) without holding it', async () => {
+    const token = await posted('/import/', quadratic(2048), 'application/json');
+    let json = { status: 0, bytes: 0 };
+    let gz = { status: 0, bytes: 0 };
+    const grew = [
+      await growth(async () => (json = await counted(`/download/${token}/result.json`))),
+      await growth(async () => (gz = await counted(`/download/${token}/result.json.gz`))),
+    ];
+    expect([json.status, gz.status]).toEqual([200, 200]);
+    // 138,545,271 bytes and the token's spelling: 2048 * 2048 main identifiers written.
+    expect(Math.round(json.bytes / 1_000_000)).toBe(139);
+    // Held whole, 37 grew the process by 482 MB. In parts it grows by 94 MB here, where the
+    // client reading it runs too (a server of its own: 12 MB, T047's item); 38 by 2 MB.
+    const mb = grew.map((b) => Math.round(b / 1_048_576));
+    expect(
+      mb.every((m) => m < 200),
+      `grew ${mb.join(' and ')} MB`
+    ).toBe(true);
+  }, 60_000);
+
+  it('refuses one past the limit (4096 interactors, a 587 MB file), 422 (declared; Java writes it)', async () => {
+    const token = await posted('/import/', quadratic(4096), 'application/json');
+    for (const file of ['result.json', 'result.json.gz']) {
+      const answer = await ask(`/download/${token}/${file}`);
+      expect([file, answer.status, answer.body.toString('utf8')]).toEqual([
+        file,
+        422,
+        '{"code":422,"reason":"Unprocessable Entity","messages":["The result is too large to write as one file: its interactions name 16777216 main identifiers, past 5000000"]}\n',
+      ]);
     }
   });
 });
@@ -270,6 +567,22 @@ class Response extends EventEmitter implements PartsResponse {
 }
 
 describe('a body written in parts (#1596 review, F5)', () => {
+  it('writes parts made as they are taken without a length, and lets other work run between them', async () => {
+    const response = new Response('GET');
+    const ran: number[] = [];
+    function* parts() {
+      for (let i = 0; i < 3; i += 1) {
+        setImmediate(() => ran.push(i));
+        yield 'x'.repeat(70_000);
+        ran.push(-1);
+      }
+    }
+    await writeParts(response, 'application/json;charset=UTF-8', parts());
+    expect([response.headers.has('Content-Length'), response.written.length]).toEqual([false, 3]);
+    // Each part's other work ran before the next part was made.
+    expect(ran).toEqual([0, -1, 1, -1, 2, -1]);
+  });
+
   it('writes a HEAD its length and no part', async () => {
     const response = new Response('HEAD');
     await writeParts(response, 'text/csv;charset=UTF-8', ['é\n', 'b\n']);

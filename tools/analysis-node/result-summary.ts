@@ -171,7 +171,7 @@ function speciesRows(result: StoredResult, species: readonly SpeciesRef[] | null
 }
 
 /** A pathway's counter in a slot; undefined where it has none (Java's missing Counter). */
-const counterOf = (pathway: StoredPathway, slot: number): StoredCounter | undefined =>
+export const counterOf = (pathway: StoredPathway, slot: number): StoredCounter | undefined =>
   pathway.counters.find((counter) => counter[C.slot] === slot);
 
 /**
@@ -180,8 +180,9 @@ const counterOf = (pathway: StoredPathway, slot: number): StoredCounter | undefi
  */
 type CountAt = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type DoubleAt = 9 | 10 | 11 | 12 | 13;
-const count = (counter: StoredCounter | undefined, at: CountAt): number => counter?.[at] ?? 0;
-const nullable = (counter: StoredCounter | undefined, at: DoubleAt): number | null =>
+export const count = (counter: StoredCounter | undefined, at: CountAt): number =>
+  counter?.[at] ?? 0;
+export const nullable = (counter: StoredCounter | undefined, at: DoubleAt): number | null =>
   counter?.[at] ?? null;
 
 /**
@@ -271,7 +272,7 @@ export const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a,
 
 /**
  * The main resources a pathway counts (`getResources`, its counters), each
- * once in the data file's order, as `[r, counter]`.
+ * once in the stored counters' order (an import's, its file's), as `[r, counter]`.
  */
 const mainCounters = (pathway: StoredPathway) =>
   pathway.counters.filter((counter) => counter[C.slot] >= 2);

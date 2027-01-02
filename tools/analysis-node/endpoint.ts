@@ -18,9 +18,13 @@ export interface Answer {
   body?: string;
   /**
    * The body in parts, in place of `body`, each written in turn and never
-   * joined (a download's lines, T041a), so a large body is held once.
+   * joined: a list (a download's lines, T041a), held once and its length
+   * written first; or parts made as they are taken (a result file, T041b),
+   * never held whole, written chunked without a length.
    */
-  parts?: readonly string[];
+  parts?: readonly string[] | Iterable<string>;
+  /** The body as bytes, in place of `body` (a compressed download, T041b). */
+  bytes?: Uint8Array;
   headers?: Record<string, string>;
 }
 
@@ -59,6 +63,8 @@ export interface Endpoint {
   consumes?: readonly (readonly [type: string, subtype: string])[];
   /** The one type Java's mapping produces, which the request's Accept is negotiated against first. */
   produces: readonly [type: string, subtype: string];
+  /** Further types the mapping produces, any of which the Accept may take instead (operation 38's). */
+  alsoProduces?: readonly (readonly [type: string, subtype: string])[];
   /** An upload's fields the handler reads (body.ts's readForm); absent, none. */
   fields?: readonly string[];
   handler: Handler;

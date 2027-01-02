@@ -82,6 +82,11 @@ function write(response: express.Response, answer: Answer) {
   for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
   if (answer.parts)
     return void writeParts(response, answer.type, answer.parts).catch(() => response.destroy());
+  if (answer.bytes) {
+    if (answer.type) response.setHeader('Content-Type', answer.type);
+    const { buffer, byteOffset, byteLength } = answer.bytes;
+    return void response.send(Buffer.from(buffer, byteOffset, byteLength));
+  }
   if (answer.body === undefined) return void response.end();
   if (answer.type) response.setHeader('Content-Type', answer.type);
   // Bytes, which Express sends without writing its own charset into the type.
@@ -101,32 +106,52 @@ export interface PartsResponse {
   off(event: 'drain' | 'close', listener: () => void): unknown;
 }
 
+/** How much is written before the service answers what else is waiting. */
+const YIELD_EVERY = 65_536;
+
 /**
- * A body in parts, as UTF-8: its length first (Java's file has one), then
- * each part as the client takes it (`drain`), none for a HEAD; a client
- * gone meanwhile (`close`) is written no more.
+ * A body in parts, as UTF-8: a list's length first (Java's file has one;
+ * parts made as they are taken have none, and go chunked, as Java writes a
+ * JSON answer), then each part as the client takes it (`drain`), none for a
+ * HEAD; a client gone meanwhile (`close`) is written no more. Every 64 KB or
+ * so the service answers what else is waiting (`setImmediate`), so a large
+ * body does not hold it.
  */
 export async function writeParts(
   response: PartsResponse,
   type: string | undefined,
-  parts: readonly string[]
+  parts: readonly string[] | Iterable<string>
 ) {
-  let length = 0;
-  for (const part of parts) length += Buffer.byteLength(part, 'utf8');
   if (type) response.setHeader('Content-Type', type);
-  response.setHeader('Content-Length', String(length));
+  // A list of lines is corked, so they go out in batches, not a write each. Parts made as
+  // they are taken are large already, and are not: a chunked response starts corked, and
+  // one more cork would hold back the `drain` it waits for.
+  const lines = Array.isArray(parts);
+  if (lines) {
+    let length = 0;
+    for (const part of parts as readonly string[]) length += Buffer.byteLength(part, 'utf8');
+    response.setHeader('Content-Length', String(length));
+  }
   if (response.req.method === 'HEAD') return void response.end();
-  // Corked, so the lines go out in batches, not a write each.
-  response.cork();
+  const cork = () => lines && response.cork();
+  const uncork = () => lines && response.uncork();
+  cork();
+  let since = 0;
   for (const part of parts) {
     if (response.destroyed) return;
+    since += part.length;
     if (!response.write(part, 'utf8')) {
-      response.uncork();
+      uncork();
       await drained(response);
-      response.cork();
+      cork();
+    } else if (since >= YIELD_EVERY) {
+      uncork();
+      await new Promise((resolve) => setImmediate(resolve));
+      cork();
     }
+    if (since >= YIELD_EVERY) since = 0;
   }
-  response.uncork();
+  uncork();
   response.end();
 }
 
@@ -168,7 +193,8 @@ async function answer(
     )
   )
     return write(response, springError(request, 415));
-  if (!acceptable(request.get('accept'), endpoint.produces))
+  const accept = request.get('accept');
+  if (![endpoint.produces, ...(endpoint.alsoProduces ?? [])].some((p) => acceptable(accept, p)))
     return write(response, springError(request, 406));
   if (state.kind !== 'ready')
     return write(response, {

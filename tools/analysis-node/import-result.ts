@@ -626,16 +626,23 @@ export function importedResult(x: External, release: number, server: string | nu
     for (const name of new Set(named)) byResource.set(name, (byResource.get(name) ?? 0) + 1);
 
     // The counters: the file's statistics, the last for a slot; the TOTAL's for both TOTALs.
+    // The resources' in the order the file first gives them, as Java's HashMap is filled
+    // (`entitiesResult`, whose order result.json's statistics follow, T041b).
     const bySlot: (Statistics | undefined)[] = [];
+    const met: number[] = [];
     for (const f of need(data.statistics, 'statistics')) {
       const st = need(f, 'statistics entry');
       const resource = need(st.resource, 'statistics resource');
       if (resource === TOTAL) bySlot[0] = bySlot[1] = st;
-      else bySlot[2 + mainOf(resource, 'statistics')] = st;
+      else {
+        const slot = 2 + mainOf(resource, 'statistics');
+        if (!bySlot[slot]) met.push(slot);
+        bySlot[slot] = st;
+      }
     }
     const countIn = <T>(slot: number, sets: Set<T>[], total: Set<T>) =>
       slot < 2 ? total.size : (sets[slot - 2]?.size ?? 0);
-    const slots = bySlot.flatMap((st, slot) => (st ? [slot] : []));
+    const slots = [...(bySlot[0] ? [0, 1] : []), ...met];
     const counters = slots.map((slot): StoredCounter => {
       const st = need(bySlot[slot], 'statistics');
       const n = (name: Exclude<keyof Statistics, 'resource' | 'exp'>) => need(st[name], name);

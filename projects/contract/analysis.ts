@@ -255,7 +255,8 @@ export interface AnalysisStoredResult {
   expressionSummary: AnalysisResult['expression'];
   pathways: AnalysisStoredPathway[];
   notFound: AnalysisStoredNotFound[];
-  warnings: string[];
+  /** None for a species comparison's, whose analysis has none (measured, spec 040 T041b). */
+  warnings?: string[];
 }
 
 /**
@@ -269,12 +270,14 @@ export interface AnalysisStoredSummary {
   projection: boolean;
   interactors: boolean;
   type: AnalysisType | string;
-  sampleName: string;
+  /** None for a species comparison's (measured, spec 040 T041b). */
+  sampleName?: string;
   /**
    * The server the analysis ran on. The recordings hold the public site's
-   * address in its place (tools/analysis-types/record.ts).
+   * address in its place (tools/analysis-types/record.ts). None where Java
+   * could not read the request's URL (measured, spec 040 T041b).
    */
-  server: string;
+  server?: string;
   includeDisease: boolean;
   /** Java's description has them, for a GSA result; no stored GSA result is recorded. */
   gsaMethod?: string;
