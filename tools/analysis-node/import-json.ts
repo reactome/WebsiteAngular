@@ -287,25 +287,27 @@ type Bound<S> = { readonly [K in keyof S]: S[K] extends Bind<infer T> ? T | null
  * An object of one of the classes: each of its members bound by its binder
  * in `members`; a member the class has not got refused, but the ignored ones.
  */
-export const object =
-  <S extends Record<string, Bind<unknown>>>(
-    members: S,
-    ignored: readonly string[] = []
-  ): Bind<Bound<S>> =>
-  (node, name) => {
+export const object = <S extends Record<string, Bind<unknown>>>(
+  members: S,
+  ignored: readonly string[] = []
+): Bind<Bound<S>> => {
+  // In the members' order, which checkStatistics' messages follow.
+  const entries = Object.entries(members);
+  return (node, name) => {
     if (node === null) return null;
     if (!isMembers(node)) return refuse(name, 'an object');
     for (const member of Object.keys(node))
       if (!Object.hasOwn(members, member) && !ignored.includes(member))
         refuse(member, `a member of ${name || 'the result'}`);
     const bound: Record<string, unknown> = {};
-    for (const [member, bind] of Object.entries(members)) {
+    for (const [member, bind] of entries) {
       const found = Object.hasOwn(node, member) ? node[member] : undefined;
       bound[member] = found === undefined ? null : bind(found, member);
     }
     // Each member of S is bound above by its own binder, which TypeScript cannot follow.
     return bound as Bound<S>;
   };
+};
 
 /**
  * The import's text read as `bind` (the root), or NotImportable: by

@@ -265,7 +265,7 @@ function comparator(result: StoredResult, query: SortQuery) {
 }
 
 /** A list sorted as `Collections.reverseOrder()` sorts it by count: descending, equal counts in place. */
-const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => b[1] - a[1]);
+export const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => b[1] - a[1]);
 
 /**
  * The main resources a pathway counts (`getResources`, its counters), each

@@ -239,7 +239,7 @@ export const C = {
 const AUX_KIND = 2;
 
 /** A table's row for each key, the key added (by `add`) the first time it is asked for. */
-function rowsOf<K>(add: (key: K) => void): (key: K) => number {
+export function rowsOf<K>(add: (key: K) => void): (key: K) => number {
   const rows = new Map<K, number>();
   return (key) => {
     let row = rows.get(key);

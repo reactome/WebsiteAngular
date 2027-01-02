@@ -42,8 +42,13 @@ import {
   readJson,
   text,
 } from './import-json.ts';
-import { normalised, TOTAL } from './result-summary.ts';
-import type { StoredCounter, StoredPathway, StoredResult } from './stored-result.ts';
+import { byCountDescending, normalised, TOTAL } from './result-summary.ts';
+import {
+  rowsOf,
+  type StoredCounter,
+  type StoredPathway,
+  type StoredResult,
+} from './stored-result.ts';
 
 /** `ResourceFactory.MAIN`: the resources an import may name (`getMainResource`). */
 const MAIN = ['UNIPROT', 'ENSEMBL', 'MIRBASE', 'CHEBI', 'IUPHAR', 'NCBI_NUCLEOTIDE'];
@@ -135,11 +140,20 @@ function need<T>(value: T | null | undefined, where: string): T {
 }
 
 /** `ResourceFactory.getMainResource`'s index in MAIN; -1 for none. */
-const mainIndex = (name: string) => MAIN.indexOf(normalised(name));
+const mainIndexes = new Map<string, number>();
+const mainIndex = (name: string) => {
+  let index = mainIndexes.get(name);
+  if (index === undefined) {
+    index = MAIN.indexOf(normalised(name));
+    // A handful of names in a real import; a file naming many more is not held on to.
+    if (mainIndexes.size < 1000) mainIndexes.set(name, index);
+  }
+  return index;
+};
 /** `isValidResource`: TOTAL, or one of MAIN (its null Java's NullPointerException). */
 const validResource = (name: string | null, where: string) => {
   const resource = need(name, where);
-  return resource === TOTAL || MAIN.includes(normalised(resource));
+  return resource === TOTAL || mainIndex(resource) >= 0;
 };
 
 /** `ExternalExpressionSummary.isValid`. */
@@ -209,9 +223,19 @@ function checkLoop(
   i: number,
   messages: string[]
 ): number {
-  const where = (n: number) => {
-    const at = `${what} ${String(n)} for pathway ${String(i)}`;
-    return { counted: `the ${at}`, isNull: at, outside: `of ${at}` };
+  const where = (n: number): Where => {
+    const at = () => `${what} ${String(n)} for pathway ${String(i)}`;
+    return {
+      get counted() {
+        return `the ${at()}`;
+      },
+      get isNull() {
+        return at();
+      },
+      get outside() {
+        return `of ${at()}`;
+      },
+    };
   };
   const count = countMessage(e, exp, where(j));
   if (count !== undefined) {
@@ -438,19 +462,6 @@ export function checkImport(
 const analysisType = (name: string) =>
   ANALYSIS_TYPES.find((t) => t.toLowerCase() === name.toLowerCase());
 
-/** A row for each key, the key added (by `add`) the first time it is asked for. */
-function table<K>(add: (key: K) => void) {
-  const rows = new Map<K, number>();
-  return (key: K) => {
-    let row = rows.get(key);
-    if (row === undefined) {
-      rows.set(key, (row = rows.size));
-      add(key);
-    }
-    return row;
-  };
-}
-
 /** A main resource Java keeps: its index in MAIN; NotImportable for none (Java keeps a null resource). */
 function mainOf(name: string | null, where: string) {
   const r = mainIndex(need(name, where));
@@ -458,9 +469,9 @@ function mainOf(name: string | null, where: string) {
   return r;
 }
 
-/** A row of values: Java's list, every value kept (null too). */
-const valuesKey = (exp: readonly (number | null)[]) =>
-  exp.map((v) => (v === null ? 'null' : Object.is(v, -0) ? '-0' : String(v))).join(',');
+/** Two rows of values the same as Java's lists are equal: each value's bits (NaN, -0), null too. */
+const sameValues = (a: readonly (number | null)[], b: readonly (number | null)[]) =>
+  a.length === b.length && a.every((v, k) => Object.is(v, b[k]));
 
 /**
  * `new AnalysisStoredResult(token, result)` of an import its check took, in
@@ -475,27 +486,38 @@ export function importedResult(x: External, release: number, server: string | nu
   );
   const columns = columnNames.length;
 
+  // A submitted identifier's row: one for each id and values met.
   const identifiers: string[] = [];
   const rowValues: (number | null)[][] = [];
-  const identifierRow = table<string>(() => undefined);
-  const rowOf = (id: string | null, exp: readonly (number | null)[] | null, where: string) => {
+  const rowsById = new Map<string, number[]>();
+  const rowOf = (found: string | null, exp: readonly (number | null)[] | null, where: string) => {
+    const id = need(found, where);
     const values = need(exp, `values of ${where}`);
-    const row = identifierRow(`${need(id, where)}\u0000${valuesKey(values)}`);
-    if (row === identifiers.length) {
-      identifiers.push(id ?? '');
-      rowValues.push([...values]);
+    const rows = rowsById.get(id) ?? [];
+    const row = rows.find((r) => sameValues(rowValues[r] ?? [], values));
+    if (row !== undefined) return row;
+    rows.push(identifiers.length);
+    rowsById.set(id, rows);
+    identifiers.push(id);
+    rowValues.push([...values]);
+    return identifiers.length - 1;
+  };
+  const samples: [number, string][] = [];
+  // A mapped identifier's row in `samples`, one table over every resource.
+  const sampleKeys = MAIN.map(() => new Map<string, number>());
+  const sampleRow = (r: number, id: string) => {
+    let row = sampleKeys[r]?.get(id);
+    if (row === undefined) {
+      row = samples.length;
+      sampleKeys[r]?.set(id, row);
+      samples.push([r, id]);
     }
     return row;
   };
-  const samples: [number, string][] = [];
-  const sampleRow = table<string>((key) => {
-    const at = key.indexOf('\u0000');
-    samples.push([Number(key.slice(0, at)), key.slice(at + 1)]);
-  });
   const keyResources: string[] = [];
-  const keyRow = table<number>((r) => keyResources.push(MAIN[r] ?? ''));
+  const keyRow = rowsOf((r: number) => keyResources.push(MAIN[r] ?? ''));
   const names: string[] = [];
-  const nameRow = table<string>((name) => names.push(name));
+  const nameRow = rowsOf((name: string) => names.push(name));
   const reactions: [number, string][] = [];
   const reactionRows = new Map<number, number>();
   const species: { dbId: number; taxId: string; name: string }[] = [];
@@ -515,28 +537,37 @@ export function importedResult(x: External, release: number, server: string | nu
         name: need(s.name, 'species name'),
       });
     }
-    // What the pathway found: per resource, its main ids and accessions (`foundTotal`), main ids, accessions, reactions.
+    // What the pathway found: per resource, its main ids and accessions (`foundTotal`), main
+    // ids, accessions, reactions; and over every resource (the TOTALs).
     const foundTotal = MAIN.map(() => new Set<string>());
     const mainIds = MAIN.map(() => new Set<string>());
     const accessions = MAIN.map(() => new Set<string>());
     const dbIds = MAIN.map(() => new Set<number>());
+    const all = {
+      mainIds: new Set<string>(),
+      accessions: new Set<string>(),
+      dbIds: new Set<number>(),
+    };
     const named: string[] = [];
 
-    const keys = new Map<string, number>();
+    // An entity met again under a resource keeps its first row (the first values).
+    const keys = MAIN.map(() => new Map<string, number>());
     const triples: number[] = [];
     for (const f of need(data.entities, 'list of entities')) {
       const entity = need(f, 'entity');
       const row = rowOf(entity.id, entity.exp, 'entity');
+      const id = identifiers[row] ?? '';
       for (const m of need(entity.mapsTo, 'mapping of an entity')) {
         const mi = need(m, 'mapping');
         named.push(need(mi.resource, 'mapping resource'));
         const r = mainOf(mi.resource, 'a mapping');
-        const id = need(mi.id, 'mapped identifier');
-        const key = `${String(r)}\u0000${entity.id ?? ''}`;
-        if (!keys.has(key)) keys.set(key, row);
-        triples.push(keys.get(key) ?? row, keyRow(r), sampleRow(`${String(r)}\u0000${id}`));
-        foundTotal[r]?.add(id);
-        mainIds[r]?.add(id);
+        const mapped = need(mi.id, 'mapped identifier');
+        const first = keys[r]?.get(id) ?? row;
+        keys[r]?.set(id, first);
+        triples.push(first, keyRow(r), sampleRow(r, mapped));
+        foundTotal[r]?.add(mapped);
+        mainIds[r]?.add(mapped);
+        all.mainIds.add(mapped);
       }
     }
     const quads: number[] = [];
@@ -554,6 +585,7 @@ export function importedResult(x: External, release: number, server: string | nu
           quads.push(nameRow(accession), r, nameRow(need(mi.id, 'interactsWith identifier')), own);
           foundTotal[r]?.add(accession);
           accessions[r]?.add(accession);
+          all.accessions.add(accession);
         }
       }
     }
@@ -569,6 +601,7 @@ export function importedResult(x: External, release: number, server: string | nu
         const r = mainOf(resource, 'a reaction');
         pairs.push(r, reactionRows.get(dbId) ?? 0);
         dbIds[r]?.add(dbId);
+        all.dbIds.add(dbId);
       }
     }
     // `getResources` of the file's pathway, the names as written, each counted once into the
@@ -577,19 +610,18 @@ export function importedResult(x: External, release: number, server: string | nu
     for (const name of new Set(named)) byResource.set(name, (byResource.get(name) ?? 0) + 1);
 
     // The counters: the file's statistics, the last for a slot; the TOTAL's for both TOTALs.
-    const bySlot = new Map<number, Statistics>();
+    const bySlot: (Statistics | undefined)[] = [];
     for (const f of need(data.statistics, 'statistics')) {
       const st = need(f, 'statistics entry');
       const resource = need(st.resource, 'statistics resource');
-      if (resource === TOTAL) [0, 1].forEach((slot) => bySlot.set(slot, st));
-      else bySlot.set(2 + mainOf(resource, 'statistics'), st);
+      if (resource === TOTAL) bySlot[0] = bySlot[1] = st;
+      else bySlot[2 + mainOf(resource, 'statistics')] = st;
     }
-    const union = <T>(sets: Set<T>[]) => new Set(sets.flatMap((set) => [...set])).size;
-    const countIn = (slot: number, sets: Set<string>[] | Set<number>[]) =>
-      slot < 2 ? union<string | number>(sets) : (sets[slot - 2]?.size ?? 0);
-    const slots = [...bySlot.keys()].sort((a, b) => a - b);
+    const countIn = <T>(slot: number, sets: Set<T>[], total: Set<T>) =>
+      slot < 2 ? total.size : (sets[slot - 2]?.size ?? 0);
+    const slots = bySlot.flatMap((st, slot) => (st ? [slot] : []));
     const counters = slots.map((slot): StoredCounter => {
-      const st = need(bySlot.get(slot), 'statistics');
+      const st = need(bySlot[slot], 'statistics');
       const n = (name: Exclude<keyof Statistics, 'resource' | 'exp'>) => need(st[name], name);
       const combined =
         slot < 2
@@ -598,13 +630,13 @@ export function importedResult(x: External, release: number, server: string | nu
       return [
         slot,
         n('entitiesCount'),
-        countIn(slot, mainIds),
+        countIn(slot, mainIds, all.mainIds),
         n('interactorsCount'),
-        countIn(slot, accessions),
+        countIn(slot, accessions, all.accessions),
         n('entitiesAndInteractorsCount'),
         combined,
         n('reactionsCount'),
-        countIn(slot, dbIds),
+        countIn(slot, dbIds, all.dbIds),
         n('entitiesRatio'),
         n('interactorsRatio'),
         n('reactionsRatio'),
@@ -626,7 +658,7 @@ export function importedResult(x: External, release: number, server: string | nu
       exp:
         columns === 0
           ? []
-          : slots.map((slot) => need(bySlot.get(slot)?.exp, 'exp').map((v) => need(v, 'average'))),
+          : slots.map((slot) => need(bySlot[slot]?.exp, 'exp').map((v) => need(v, 'average'))),
     };
   });
 
@@ -640,7 +672,7 @@ export function importedResult(x: External, release: number, server: string | nu
     seen.add(id);
     notFound.push(rowOf(id, nf.exp, 'identifier not found'));
   }
-  const type = analysisType(need(summary.type, 'summary type')) ?? '';
+  const type = need(analysisType(need(summary.type, 'summary type')), 'analysis type');
   return {
     format: 5,
     release,
@@ -670,6 +702,6 @@ export function importedResult(x: External, release: number, server: string | nu
     reactions,
     names,
     pathways,
-    resourceSummary: [...byResource.entries()].sort((a, b) => b[1] - a[1]),
+    resourceSummary: byCountDescending([...byResource.entries()]),
   };
 }
