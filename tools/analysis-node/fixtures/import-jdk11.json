@@ -1,5 +1,5 @@
 {
-  "about": "Spec 040 T039a and T039b: synthetic imports (ReactomeGSA's shape; two the replay corpus's own, by `file`) and what analysis-core 74e3ffe makes of them on JDK 11 (its classes compiled unchanged, jackson-databind 2.13.4.2): refused by Jackson (`refused`, the exception's class), the check's exception (`throws`), or its messages (`messages`, none for a result it takes); for one it takes, `new AnalysisStoredResult`'s exception (`construct`), or the token operations' answers once it is made, saved and read back by Kryo 5.3.0 (ResultDataUtils), written with NON_NULL (`answers`: `summary` the import's answer under the token `TOKEN`, `rN` operation N; `-UNIPROT`, `-uniprotkb` the resource asked for; 21-importable with importableOnly; 22 of 48887; 26 with pageSize 1; 27 bins of 100; 29-32 each pathway; a thrown exception by its name). Measured with tools/analysis-node/java-probes/ImportProbe.java.",
+  "about": "Spec 040 T039a and T039b: synthetic imports (ReactomeGSA's shape; two the replay corpus's own, by `file`) and what analysis-core 74e3ffe makes of them on JDK 11 (its classes compiled unchanged, jackson-databind 2.13.4.2): refused by Jackson (`refused`, the exception's class), the check's exception (`throws`), or its messages (`messages`, none for a result it takes); for one it takes, `new AnalysisStoredResult`'s exception (`construct`), or the token operations' answers once it is made, saved and read back by Kryo 5.3.0 (ResultDataUtils), written with NON_NULL (`answers`: `summary` the import's answer under the token `TOKEN`, `rN` operation N; `-UNIPROT`, `-uniprotkb` the resource asked for; 21-importable with importableOnly; 22 of 48887; 26 with pageSize 1; 27 bins of 100; 29-32 each pathway; a thrown exception by its name; `summaryText` and `r21Text` the summary and operation 21 as the UTF-8 generator Spring's converter uses writes them, every surrogate escaped). Measured with tools/analysis-node/java-probes/ImportProbe.java.",
   "cases": [
     {
       "case": "expression",
@@ -17,6 +17,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -202,6 +203,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -1675,6 +1677,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -1865,6 +1868,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":10,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":5,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"CHEBI\",\"pathways\":1,\"filtered\":2},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -3455,6 +3459,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -3521,6 +3526,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -3985,6 +3991,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -4170,6 +4177,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":0.0036000000000000003,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.009000000000000001,\"fdr\":0.018000000000000002,\"exp\":[0.0,0.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.027},\"inDisease\":true}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -5641,6 +5649,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -5679,6 +5688,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":0,\"pathways\":[],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":0},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":0}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -6043,6 +6053,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -6360,6 +6371,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":9,\"pathways\":[{\"stId\":\"R-HSA-1\",\"dbId\":1,\"name\":\"Pathway 1\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.001,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.003},\"inDisease\":false},{\"stId\":\"R-HSA-99\",\"dbId\":99,\"name\":\"Pathway 99\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":2,\"ratio\":0.002,\"pValue\":0.002,\"fdr\":0.004,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.006},\"inDisease\":false},{\"stId\":\"R-HSA-2\",\"dbId\":2,\"name\":\"Pathway 2\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.002,\"pValue\":0.002,\"fdr\":0.004,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.006},\"inDisease\":false},{\"stId\":\"R-HSA-3\",\"dbId\":3,\"name\":\"Pathway 3\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.003,\"pValue\":0.003,\"fdr\":0.006,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.009000000000000001},\"inDisease\":false},{\"stId\":\"R-HSA-4\",\"dbId\":4,\"name\":\"Pathway 4\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.004,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-5\",\"dbId\":5,\"name\":\"Pathway 5\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.005,\"pValue\":0.005,\"fdr\":0.01,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.015},\"inDisease\":false},{\"stId\":\"R-HSA-6\",\"dbId\":6,\"name\":\"Pathway 6\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.006,\"pValue\":0.006,\"fdr\":0.012,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.018000000000000002},\"inDisease\":false},{\"stId\":\"R-HSA-7\",\"dbId\":7,\"name\":\"Pathway 7\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.007,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false},{\"stId\":\"R-HSA-8\",\"dbId\":8,\"name\":\"Pathway 8\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":0.008,\"pValue\":0.008,\"fdr\":0.016,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.024},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":9,\"filtered\":9},{\"resource\":\"ENSEMBL\",\"pathways\":2,\"filtered\":2},{\"resource\":\"uniprot\",\"pathways\":2,\"filtered\":0},{\"resource\":\"IUPHAR\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":3},{\"resource\":\"MIRBASE\",\"pathways\":1,\"filtered\":1},{\"resource\":\"CHEBI\",\"pathways\":1,\"filtered\":1},{\"resource\":\"NCBI_NUCLEOTIDE\",\"pathways\":1,\"filtered\":1},{\"resource\":\"Ensembl\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":9,\"filtered\":9}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -8393,6 +8405,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -8578,6 +8591,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.5,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":2},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -9986,6 +10000,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -10171,6 +10186,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":4,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":3,\"interactorsTotal\":4,\"interactorsFound\":1,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.5,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":2},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -11716,6 +11732,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -11741,6 +11758,7 @@
           ],
           "speciesSummary": []
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":0,\"pathways\":[],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":0,\"filtered\":0}],\"speciesSummary\":[]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -12062,6 +12080,7 @@
           "gsaToken": "corpus-synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"GSA_REGULATION\",\"sampleName\":\"corpus GSA\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"corpus-synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -12160,6 +12179,7 @@
           ],
           "warnings": []
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"GSA_REGULATION\",\"sampleName\":\"corpus GSA\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"corpus-synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"group-a\",\"group-b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":0,\"pathwaysFound\":2,\"pathways\":[{\"stId\":\"R-HSA-3656237\",\"dbId\":3656237,\"name\":\"Defective EXT2 causes exostoses 2\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":16,\"found\":12,\"ratio\":9.718172983479105E-4,\"pValue\":1.1102230246251565E-16,\"fdr\":1.887379141862766E-15,\"exp\":[0.0,2.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":3,\"found\":3,\"ratio\":1.8389113644722325E-4},\"inDisease\":true},{\"stId\":\"R-HSA-3656253\",\"dbId\":3656253,\"name\":\"Defective EXT1 causes exostoses 1, TRPS2 and CHDS\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":16,\"found\":12,\"ratio\":9.718172983479105E-4,\"pValue\":1.1102230246251565E-16,\"fdr\":1.887379141862766E-15,\"exp\":[1.0,-2.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":3,\"found\":3,\"ratio\":1.8389113644722325E-4},\"inDisease\":true}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":2,\"filtered\":2},{\"resource\":\"UNIPROT\",\"pathways\":2,\"filtered\":2}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":2,\"filtered\":2}],\"warnings\":[]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -13731,6 +13751,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"corpus import\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -13825,6 +13846,7 @@
           ],
           "warnings": ["Missing header. Using a default one."]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"corpus import\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":0,\"pathwaysFound\":2,\"pathways\":[{\"stId\":\"R-HSA-3656237\",\"dbId\":3656237,\"name\":\"Defective EXT2 causes exostoses 2\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":16,\"found\":12,\"ratio\":9.718172983479105E-4,\"pValue\":1.1102230246251565E-16,\"fdr\":1.887379141862766E-15,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":3,\"found\":3,\"ratio\":1.8389113644722325E-4},\"inDisease\":true},{\"stId\":\"R-HSA-3656253\",\"dbId\":3656253,\"name\":\"Defective EXT1 causes exostoses 1, TRPS2 and CHDS\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":16,\"found\":12,\"ratio\":9.718172983479105E-4,\"pValue\":1.1102230246251565E-16,\"fdr\":1.887379141862766E-15,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":3,\"found\":3,\"ratio\":1.8389113644722325E-4},\"inDisease\":true}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":2,\"filtered\":2},{\"resource\":\"UNIPROT\",\"pathways\":2,\"filtered\":2}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":2,\"filtered\":2}],\"warnings\":[\"Missing header. Using a default one.\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -15388,6 +15410,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -15578,6 +15601,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":5,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":5,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"FOO\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": "NullPointerException",
         "r21-UNIPROT": "NullPointerException",
         "r22-UNIPROT": "NullPointerException",
@@ -16267,6 +16291,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -16452,6 +16477,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":5,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":5,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -18085,6 +18111,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -18270,6 +18297,7 @@
           ],
           "warnings": ["one", "two"]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"one\",\"two\"]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -19741,6 +19769,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -19807,6 +19836,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -20245,6 +20275,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -20311,6 +20342,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -20749,6 +20781,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -20816,6 +20849,7 @@
           ],
           "warnings": ["w", null]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"w\",null]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -21244,6 +21278,521 @@
       }
     },
     {
+      "case": "surrogates",
+      "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"x\\ud83d\\ude00y\\ud83d\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": null, \"gsaMethod\": \"m\\ude00\"}, \"expressionSummary\": {\"columnNames\": [], \"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"p\\ud83d\\ude00\\ude00\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P\\ud83d\\ude00\", \"exp\": [], \"mapsTo\": [{\"resource\": \"\\u001funiprot\", \"id\": \"P6\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}]}}], \"notFound\": [{\"id\": \"N\\ud83d\", \"exp\": []}], \"warnings\": [\"w\\ud83d\\ude00\", \"\\ud83d\"]}",
+      "messages": [],
+      "answers": {
+        "summary": {
+          "token": "TOKEN",
+          "projection": true,
+          "interactors": false,
+          "type": "OVERREPRESENTATION",
+          "sampleName": "x\ud83d\ude00y\ud83d",
+          "text": false,
+          "includeDisease": true,
+          "gsaMethod": "m\ude00"
+        },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"x\\uD83D\\uDE00y\\uD83D\",\"text\":false,\"includeDisease\":true,\"gsaMethod\":\"m\\uDE00\"}",
+        "r21": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "x\ud83d\ude00y\ud83d",
+            "text": false,
+            "includeDisease": true,
+            "gsaMethod": "m\ude00"
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "p\ud83d\ude00\ude00",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "\u001funiprot",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w\ud83d\ude00", "\ud83d"]
+        },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"x\\uD83D\\uDE00y\\uD83D\",\"text\":false,\"includeDisease\":true,\"gsaMethod\":\"m\\uDE00\"},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"p\\uD83D\\uDE00\\uDE00\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"\\u001Funiprot\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}],\"warnings\":[\"w\\uD83D\\uDE00\",\"\\uD83D\"]}",
+        "r21-importable": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "x\ud83d\ude00y\ud83d",
+            "text": false,
+            "includeDisease": true,
+            "gsaMethod": "m\ude00"
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "p\ud83d\ude00\ude00",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "TOTAL",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "\u001funiprot",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w\ud83d\ude00", "\ud83d"]
+        },
+        "r21-UNIPROT": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "x\ud83d\ude00y\ud83d",
+            "text": false,
+            "includeDisease": true,
+            "gsaMethod": "m\ude00"
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "p\ud83d\ude00\ude00",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "reactions": {
+                "resource": "UNIPROT",
+                "total": 5,
+                "found": 1,
+                "ratio": 0.0015
+              },
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "\u001funiprot",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w\ud83d\ude00", "\ud83d"]
+        },
+        "r22-UNIPROT": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "UNIPROT",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "disease": false
+            }
+          ]
+        },
+        "r21-uniprotkb": {
+          "summary": {
+            "token": "TOKEN",
+            "projection": true,
+            "interactors": false,
+            "type": "OVERREPRESENTATION",
+            "sampleName": "x\ud83d\ude00y\ud83d",
+            "text": false,
+            "includeDisease": true,
+            "gsaMethod": "m\ude00"
+          },
+          "expression": {
+            "columnNames": []
+          },
+          "identifiersNotFound": 1,
+          "pathwaysFound": 1,
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "name": "p\ud83d\ude00\ude00",
+              "species": {
+                "dbId": 48887,
+                "taxId": "9606",
+                "name": "Homo sapiens"
+              },
+              "llp": true,
+              "inDisease": false
+            }
+          ],
+          "resourceSummary": [
+            {
+              "resource": "TOTAL",
+              "pathways": 1,
+              "filtered": 1
+            },
+            {
+              "resource": "\u001funiprot",
+              "pathways": 1,
+              "filtered": 0
+            }
+          ],
+          "speciesSummary": [
+            {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens",
+              "pathways": 1,
+              "filtered": 1
+            }
+          ],
+          "warnings": ["w\ud83d\ude00", "\ud83d"]
+        },
+        "r22-uniprotkb": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "disease": false
+            }
+          ]
+        },
+        "r22": {
+          "type": "OVERREPRESENTATION",
+          "expressionSummary": {
+            "columnNames": []
+          },
+          "pathways": [
+            {
+              "stId": "R-HSA-300",
+              "dbId": 300,
+              "entities": {
+                "resource": "TOTAL",
+                "total": 10,
+                "found": 1,
+                "ratio": 0.0005,
+                "pValue": 0.0005,
+                "fdr": 0.001,
+                "exp": []
+              },
+              "disease": false
+            }
+          ]
+        },
+        "r24": [
+          {
+            "resource": "TOTAL",
+            "pathways": 1,
+            "filtered": 1
+          },
+          {
+            "resource": "\u001funiprot",
+            "pathways": 1,
+            "filtered": 1
+          }
+        ],
+        "r25": [
+          {
+            "id": "N\ud83d",
+            "exp": []
+          }
+        ],
+        "r27": [
+          {
+            "key": 0,
+            "value": 1
+          }
+        ],
+        "r23": [
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "p\ud83d\ude00\ude00",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "TOTAL",
+              "total": 10,
+              "found": 1,
+              "ratio": 0.0005,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": []
+            },
+            "reactions": {
+              "resource": "TOTAL",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          }
+        ],
+        "r28": [
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P\ud83d\ude00",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        ],
+        "r33": [3000],
+        "r23-UNIPROT": [
+          {
+            "stId": "R-HSA-300",
+            "dbId": 300,
+            "name": "p\ud83d\ude00\ude00",
+            "species": {
+              "dbId": 48887,
+              "taxId": "9606",
+              "name": "Homo sapiens"
+            },
+            "llp": true,
+            "entities": {
+              "resource": "UNIPROT",
+              "total": 10,
+              "found": 1,
+              "ratio": 0.0005,
+              "pValue": 0.0005,
+              "fdr": 0.001,
+              "exp": []
+            },
+            "reactions": {
+              "resource": "UNIPROT",
+              "total": 5,
+              "found": 1,
+              "ratio": 0.0015
+            },
+            "inDisease": false
+          }
+        ],
+        "r28-UNIPROT": [
+          {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P\ud83d\ude00",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        ],
+        "r33-UNIPROT": [3000],
+        "r26": {
+          "R-HSA-300": 1
+        },
+        "r30": {
+          "R-HSA-300": {
+            "identifiers": [
+              {
+                "id": "P\ud83d\ude00",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "found": 1,
+            "totalEntitiesCount": 1,
+            "resourceToMappedEntitiesCount": {
+              "UNIPROT": 1
+            }
+          }
+        },
+        "r31": {
+          "R-HSA-300": null
+        },
+        "r29": {
+          "R-HSA-300": {
+            "pathway": "R-HSA-300",
+            "entities": [
+              {
+                "id": "P\ud83d\ude00",
+                "exp": [],
+                "mapsTo": [
+                  {
+                    "resource": "UNIPROT",
+                    "ids": ["P6"]
+                  }
+                ]
+              }
+            ],
+            "interactors": [],
+            "resources": ["UNIPROT"],
+            "expNames": [],
+            "foundEntities": 1,
+            "foundInteractors": 0
+          }
+        },
+        "r32": {
+          "R-HSA-300": [3000]
+        }
+      }
+    },
+    {
       "case": "missing-columnNames",
       "text": "{\"summary\": {\"token\": \"X\", \"version\": 99, \"projection\": true, \"interactors\": false, \"type\": \"OVERREPRESENTATION\", \"sampleName\": \"synthetic\", \"server\": \"https://example.org\", \"includeDisease\": true, \"gsaToken\": null, \"gsaMethod\": null}, \"expressionSummary\": {\"min\": null, \"max\": null}, \"pathways\": [{\"stId\": \"R-HSA-300\", \"dbId\": 300, \"name\": \"Pathway three\", \"species\": {\"speciesID\": 48887, \"taxID\": \"9606\", \"name\": \"Homo sapiens\"}, \"llp\": true, \"inDisease\": false, \"data\": {\"entities\": [{\"id\": \"P6\", \"exp\": [], \"mapsTo\": [{\"resource\": \"UNIPROT\", \"id\": \"P6\"}]}], \"interactors\": [], \"reactions\": [{\"resources\": [\"UNIPROT\"], \"dbId\": 3000, \"stId\": \"R-HSA-3000\"}], \"statistics\": [{\"resource\": \"TOTAL\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}, {\"resource\": \"UNIPROT\", \"entitiesCount\": 10, \"entitiesFound\": 3, \"entitiesRatio\": 0.0005, \"entitiesPValue\": 0.0005, \"entitiesFDR\": 0.001, \"interactorsCount\": 4, \"interactorsFound\": 1, \"interactorsRatio\": 0.0002, \"entitiesAndInteractorsCount\": 14, \"entitiesAndInteractorsFound\": 4, \"reactionsCount\": 5, \"reactionsFound\": 2, \"reactionsRatio\": 0.0015, \"exp\": []}]}}], \"notFound\": [{\"id\": \"Z1\", \"exp\": []}]}",
       "messages": [],
@@ -21257,6 +21806,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -21321,6 +21871,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -21743,6 +22294,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": "NullPointerException",
         "r21-importable": "NullPointerException",
         "r21-UNIPROT": "NullPointerException",
@@ -21938,6 +22490,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -22003,6 +22556,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -22436,6 +22990,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -22502,6 +23057,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -22941,6 +23497,7 @@
           "gsaToken": "synthetic",
           "gsaMethod": "PADOG"
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -23125,6 +23682,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":true,\"type\":\"GSA_REGULATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true,\"gsaToken\":\"synthetic\",\"gsaMethod\":\"PADOG\"},\"expression\":{\"columnNames\":[\"a\",\"b\"],\"min\":-3.0,\"max\":3.0},\"identifiersNotFound\":2,\"pathwaysFound\":4,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":2.0E-4,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[1.0,1.0]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false},{\"stId\":\"R-HSA-100\",\"dbId\":100,\"name\":\"Pathway 100\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":6,\"ratio\":4.0E-4,\"curatedTotal\":10,\"curatedFound\":4,\"interactorsTotal\":4,\"interactorsFound\":2,\"pValue\":0.001,\"fdr\":0.002,\"exp\":[1.25,0.375]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":2,\"ratio\":0.003},\"inDisease\":true},{\"stId\":\"R-MMU-200\",\"dbId\":200,\"name\":\"Pathway 200\",\"species\":{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\"},\"llp\":false,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":2,\"ratio\":0.0016,\"curatedTotal\":10,\"curatedFound\":2,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.004,\"fdr\":0.008,\"exp\":[-1.375,2.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.012},\"inDisease\":false},{\"stId\":\"R-HSA-400\",\"dbId\":400,\"name\":\"Pathway 400\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":14,\"found\":1,\"ratio\":0.0028,\"curatedTotal\":10,\"curatedFound\":1,\"interactorsTotal\":4,\"interactorsFound\":0,\"pValue\":0.007,\"fdr\":0.014,\"exp\":[0.5,0.5]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.021},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":4,\"filtered\":4},{\"resource\":\"UNIPROT\",\"pathways\":3,\"filtered\":3},{\"resource\":\"chebi\",\"pathways\":1,\"filtered\":0},{\"resource\":\"ChEBI\",\"pathways\":1,\"filtered\":0}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":3,\"filtered\":3},{\"dbId\":48892,\"taxId\":\"10090\",\"name\":\"Mus musculus\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": {
           "summary": {
             "token": "TOKEN",
@@ -24593,6 +25151,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -24659,6 +25218,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"UNIPROT\",\"pathways\":1,\"filtered\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": "NullPointerException",
         "r21-UNIPROT": {
           "summary": {
@@ -25032,6 +25592,7 @@
           "text": false,
           "includeDisease": true
         },
+        "summaryText": "{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true}",
         "r21": {
           "summary": {
             "token": "TOKEN",
@@ -25097,6 +25658,7 @@
             }
           ]
         },
+        "r21Text": "{\"summary\":{\"token\":\"TOKEN\",\"projection\":true,\"interactors\":false,\"type\":\"OVERREPRESENTATION\",\"sampleName\":\"synthetic\",\"text\":false,\"includeDisease\":true},\"expression\":{\"columnNames\":[]},\"identifiersNotFound\":1,\"pathwaysFound\":1,\"pathways\":[{\"stId\":\"R-HSA-300\",\"dbId\":300,\"name\":\"Pathway three\",\"species\":{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\"},\"llp\":true,\"entities\":{\"resource\":\"TOTAL\",\"total\":10,\"found\":1,\"ratio\":5.0E-4,\"pValue\":5.0E-4,\"fdr\":0.001,\"exp\":[]},\"reactions\":{\"resource\":\"TOTAL\",\"total\":5,\"found\":1,\"ratio\":0.0015},\"inDisease\":false}],\"resourceSummary\":[{\"resource\":\"TOTAL\",\"pathways\":1,\"filtered\":1},{\"resource\":\"TOTAL\",\"pathways\":1}],\"speciesSummary\":[{\"dbId\":48887,\"taxId\":\"9606\",\"name\":\"Homo sapiens\",\"pathways\":1,\"filtered\":1}]}",
         "r21-importable": "NullPointerException",
         "r21-UNIPROT": "NullPointerException",
         "r22-UNIPROT": "NullPointerException",

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readData } from './core/data.ts';
+import { readData, type AnalysisData } from './core/data.ts';
 import type { DataState } from './data-state.ts';
 import { readDataFile } from './data-file.ts';
 import { foundAllAnswer, foundAllListAnswer, foundEntitiesAnswer } from './found-summary.ts';
@@ -82,7 +82,10 @@ function answers(s: StoredResult): Record<string, unknown> {
   const each = (f: (id: string) => unknown) => Object.fromEntries(ids.map((id) => [id, f(id)]));
   const out: Record<string, unknown> = {
     summary: P(summaryJson('TOKEN', s.summary)),
+    // The two as written, byte for byte: the surrogates' escapes, a resource's control character.
+    summaryText: summaryJson('TOKEN', s.summary).text,
     r21: P(resultAnswer('TOKEN', s, q('TOTAL', s.summary.includeDisease))),
+    r21Text: resultAnswer('TOKEN', s, q('TOTAL', s.summary.includeDisease)).text,
     'r21-importable': P(
       resultAnswer('TOKEN', s, { ...q('TOTAL', s.summary.includeDisease), importableOnly: true })
     ),
@@ -262,6 +265,7 @@ describe('operation 17 over HTTP', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'analysis-node-import-'));
   let server: Server;
   let results: ResultStore;
+  let data: AnalysisData;
   let base = '';
   const post = async (body: BodyInit, type = 'application/json') => {
     const response = await fetch(`${base}/AnalysisService/import/`, {
@@ -281,7 +285,7 @@ describe('operation 17 over HTTP', () => {
     const source = await readDataFile(
       join(ROOT, 'deploy/analysis-export/src/test/resources/fixture.flat')
     );
-    const data = readData(source, 99);
+    data = readData(source, 99);
     results = await ResultStore.open(mkdtempSync(join(scratch, 'results-')), 10_000_000);
     // An import analyses nothing: a pool asked to is this spec's failure.
     const pool = {
@@ -344,6 +348,41 @@ describe('operation 17 over HTTP', () => {
       const answer = await get(path, init);
       expect([path, answer.status]).toEqual([path, 200]);
       expect([path, JSON.parse(answer.body)]).toEqual([path, expected]);
+    }
+  });
+
+  it("writes an import's surrogates and control characters as Java's answers do, byte for byte", async () => {
+    const c = caseNamed('surrogates');
+    const java = c.answers ?? {};
+    const sent = await fetch(`${base}/AnalysisService/import/`, {
+      method: 'POST',
+      body: textOf(c),
+      headers: { 'content-type': 'application/json' },
+    });
+    const summary = Buffer.from(await sent.arrayBuffer()).toString('latin1');
+    const token = tokenOf(summary);
+    const withToken = (text: unknown) => String(text).replace('"TOKEN"', JSON.stringify(token));
+    // Java's bytes are ASCII: every surrogate an escape (jackson-databind 2.13.4.2, measured).
+    expect(summary).toBe(withToken(java['summaryText']));
+    const read = await fetch(`${base}/AnalysisService/token/${token}`);
+    expect(Buffer.from(await read.arrayBuffer()).toString('latin1')).toBe(
+      withToken(java['r21Text'])
+    );
+  });
+
+  it('is 503 for an import the check takes while the analyses are not started, as the other operations', async () => {
+    const bare = app(() => ({ kind: 'ready', data }) satisfies DataState).listen(0, '127.0.0.1');
+    await new Promise((resolve) => bare.once('listening', resolve));
+    try {
+      const at = `http://127.0.0.1:${String((bare.address() as AddressInfo).port)}`;
+      const response = await fetch(`${at}/AnalysisService/import/`, {
+        method: 'POST',
+        body: textOf(caseNamed('ora')),
+        headers: { 'content-type': 'application/json' },
+      });
+      expect(response.status).toBe(503);
+    } finally {
+      await new Promise<void>((resolve) => bare.close(() => resolve()));
     }
   });
 

@@ -1,4 +1,5 @@
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -30,9 +31,12 @@ import java.util.*;
  *   piece that is not analysis-core's own;
  * - then new AnalysisStoredResult(token, result), saved and read back by ResultDataUtils (Kryo), and
  *   the token operations' reads, written with NON_NULL as the service's Jackson writes them
- *   (spring.jackson.default-property-inclusion=non_null): {@code summary}, and {@code rN} operation N.
+ *   (spring.jackson.default-property-inclusion=non_null): {@code summary}, and {@code rN} operation N;
+ *   {@code summaryText} and {@code r21Text} the summary and operation 21's answer as the UTF-8
+ *   generator Spring's converter uses writes them (every surrogate escaped).
  *
- * One JSON line per file on standard output (the services' logs go to standard error).
+ * One JSON line per file on standard output (the services' logs go to standard error), every
+ * non-ASCII character escaped, so a lone surrogate in the file's text is kept.
  *
  * <p>Compile analysis-core 74e3ffe's src/main/java unchanged, then this, with JDK 17's
  * {@code javac --release 11} against the AnalysisService's dependencies (its built WEB-INF/lib) with
@@ -43,6 +47,19 @@ import java.util.*;
 public class ImportProbe {
     static final ObjectMapper READ = new ObjectMapper();
     static final ObjectMapper WRITE = new ObjectMapper().setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
+    /**
+     * A line on standard output, every non-ASCII character escaped (a backslash-u escape), so a lone
+     * surrogate reaches the fixture as it is: System.out would write it '?'.
+     */
+    static void emit(ObjectNode out) throws Exception {
+        System.out.println(WRITE.writer().with(JsonGenerator.Feature.ESCAPE_NON_ASCII).writeValueAsString(out));
+    }
+
+    /** A value as Spring's converter writes an answer: Jackson's UTF-8 generator's bytes, as text. */
+    static String written(Object value) throws Exception {
+        return new String(WRITE.writeValueAsBytes(value), StandardCharsets.UTF_8);
+    }
 
     static String thrown(Throwable e) {
         String m = e.getMessage();
@@ -68,7 +85,7 @@ public class ImportProbe {
                 out.put("parse", "ok");
             } catch (java.io.IOException e) {
                 out.put("parse", thrown(e));
-                System.out.println(WRITE.writeValueAsString(out));
+                emit(out);
                 continue;
             }
             try {
@@ -82,10 +99,10 @@ public class ImportProbe {
                 out.set("messages", WRITE.valueToTree(messages));
             } catch (Exception e) {
                 out.put("messages", thrown(e));
-                System.out.println(WRITE.writeValueAsString(out));
+                emit(out);
                 continue;
             }
-            if (!messages.isEmpty()) { System.out.println(WRITE.writeValueAsString(out)); continue; }
+            if (!messages.isEmpty()) { emit(out); continue; }
             AnalysisStoredResult asr;
             try {
                 result.getSummary().setServer("http://localhost");
@@ -93,17 +110,20 @@ public class ImportProbe {
                 out.put("construct", "ok");
             } catch (Exception e) {
                 out.put("construct", thrown(e));
-                System.out.println(WRITE.writeValueAsString(out));
+                emit(out);
                 continue;
             }
             out.set("summary", WRITE.valueToTree(asr.getSummary()));
+            out.put("summaryText", written(asr.getSummary()));
             File saved = File.createTempFile("import", ".bin");
             ResultDataUtils.kryoSerialisation(asr, saved.getPath());
             List<String> stIds = new ArrayList<>();
             for (PathwayNodeSummary p : ResultDataUtils.getAnalysisResult(saved.getPath()).getPathways()) stIds.add(p.getStId());
             try {
                 AnalysisStoredResult r = ResultDataUtils.getAnalysisResult(saved.getPath());
-                out.set("r21", WRITE.valueToTree(r.filterPathways(null, "TOTAL", 1d, r.getSummary().isIncludeDisease(), null, null, false).getResultSummary(null, "ASC", "TOTAL", null, null, false)));
+                Object r21 = r.filterPathways(null, "TOTAL", 1d, r.getSummary().isIncludeDisease(), null, null, false).getResultSummary(null, "ASC", "TOTAL", null, null, false);
+                out.set("r21", WRITE.valueToTree(r21));
+                out.put("r21Text", written(r21));
             } catch (Exception e) { out.put("r21", thrown(e)); }
             try {
                 AnalysisStoredResult r = ResultDataUtils.getAnalysisResult(saved.getPath());
@@ -180,7 +200,7 @@ public class ImportProbe {
             out.set("r29", found);
             out.set("r32", reactions);
             saved.delete();
-            System.out.println(WRITE.writeValueAsString(out));
+            emit(out);
         }
     }
 }
