@@ -190,7 +190,7 @@ import {
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
 import { callerGone } from '../java-compat/caller-gone.ts';
-import { ClientRate, clientKey } from '../java-compat/client-rate.ts';
+import { AtOnce, ClientRate, clientKey } from '../java-compat/client-rate.ts';
 import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { JavaAnswerFailure, entitiesJson } from './psicquic-answer.ts';
@@ -884,36 +884,6 @@ const dayRefusal = (request: Request, refused: DayRefusal): Answer => ({
 const REASONS = { 429: 'TOO_MANY_REQUESTS', 503: 'SERVICE_UNAVAILABLE' } as const;
 
 const dailyStored = new DailyStored();
-
-/** How many of something each client has under way at once. */
-class AtOnce {
-  readonly #clients = new Map<string, number>();
-
-  /** The client's under way now. */
-  of(client: string): number {
-    return this.#clients.get(client) ?? 0;
-  }
-
-  /** Every client's under way now. */
-  get total(): number {
-    let total = 0;
-    for (const now of this.#clients.values()) total += now;
-    return total;
-  }
-
-  /** One more of the client's counted, and what gives it up (once). */
-  enter(client: string): () => void {
-    this.#clients.set(client, this.of(client) + 1);
-    let left = false;
-    return () => {
-      if (left) return;
-      left = true;
-      const now = this.of(client) - 1;
-      if (now > 0) this.#clients.set(client, now);
-      else this.#clients.delete(client);
-    };
-  }
-}
 
 /** Each client's uploads under way (UPLOADS_AT_ONCE_PER_CLIENT). */
 const clientsUnderWay = new AtOnce();

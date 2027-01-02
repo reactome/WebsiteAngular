@@ -37,7 +37,8 @@
   review; T033h on 1 Jan 2027, by #1585's review; T033i on 1 Jan 2027, by the periodic
   review of that day (c); T036a and T036b on 1 Jan 2027, when T036
   was split (#1586): its done-criterion's corpus cases need the fixed Java and T045; T037a
-  and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason.
+  and T037b on 1 Jan 2027, when T037 was split (#1587), for the same reason; T033j on
+  2 Jan 2027, by #1594's review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -2068,6 +2069,21 @@ answering 501 first.
   them); then, after the sync, analysis-node's core and kryo-order.ts take them on
   `v100`. Seen failing: each helper's spec with the helper changed.
 
+- [ ] T033j **(main)** The fetch's home on `main` too (#1594's review, F4). T040 (#1594)
+      moved content-node's `user-address-fetch.ts` (with its spec) and `java-url.ts` to
+      `tools/java-compat` on `v100` alone (`71c410fc`, a move), and then took content-node's
+      rate by client (`ClientRate`, `clientKey`, `AtOnce`) and its caller's end
+      (`callerGone`) into `java-compat/client-rate.ts` and `caller-gone.ts`. On `main`:
+  - the same move, `scripts/check-move.mjs` confirming nothing changed, missing, added or
+    rebound; then the same extraction, content-node's uploads and token reads using it,
+    so that both branches have the same paths before `v100` is merged back;
+  - until this is done, a security fix to content-node's fetcher on `main`
+    (`tools/content-node/user-address-fetch.ts`, `java-url.ts`, the rate or the caller's
+    end) is also made at its `tools/java-compat` path on `v100`, in a pull request of its
+    own, and the merge of `v100` into `main` takes the `java-compat` copy.
+
+  Seen failing: none needed for a move; content-node's specs pass unchanged on `main`.
+
 - [ ] T033d [US3] **(main)** Spring's `Integer`, `String` and `Boolean` bindings in
       `tools/java-compat`, for T033b-2 (the periodic review of 31 Dec 2026, c, #1570):
   - A move, `scripts/check-move.mjs` confirming it: content-node's `java-text.ts`'s
@@ -3178,10 +3194,11 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       every hop.
     - The rate by client is content-node's, moved into `java-compat/client-rate.ts`
       (`ClientRate`, `clientKey`), and the caller's end into `java-compat/caller-gone.ts`;
-      content-node's uploads and token reads use both (their specs unchanged and passing).
+      content-node's uploads and token reads use both (their specs passing; two changed only
+      their import and `vi.mock` paths, in the move).
   - **Evidence, independent:** `java-probes/UrlProbe.java` runs the service's own
     AnalysisHelper (analysis-service `9b147e1`'s source compiled afresh, analysis-core
-    `74e3ffe`'s InputUtils, the service's WEB-INF/lib) on JDK 11 against 43 addresses of
+    `74e3ffe`'s InputUtils, the service's WEB-INF/lib) on JDK 11 against 43 addresses (47 since #1594's review) of
     `java-probes/url-cases.ts`'s servers on 127.0.0.1 (`fixtures/url-jdk11.json`; run twice,
     the same lines): ok, octet-stream and untyped content, gzip Content-Encoding (read as
     it is, the parser's 400), Latin-1 and UTF-16 bodies (read as UTF-8), 301/302/303/307
@@ -3189,9 +3206,9 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     a 301 with no Location (its body read), 400/404/410/500/503 each 422, empty and 204
     400, a Content-Length past 50 MB 431, 50 MB and 50 MB + 1 without one both read
     (needing more than a 2 GB heap: at 2 GB an OutOfMemoryError, its 500; the process
-    5.6 GB at 6 GB), a stalled body and no answer still fetching after 20 s, a body cut
-    short read as far as it came (200), a reset, a server not speaking HTTP and a refused
-    connection 422, an unsigned certificate read, the file name with its query, blanks
+    5.6 GB at 6 GB), a stalled body and no answer still fetching after 20 s, a
+    Content-Length body cut short by a normal close read as far as it came (200), a reset
+    before the headers, a server not speaking HTTP and a refused connection 422, an unsigned certificate read, the file name with its query, blanks
     around the address trimmed, `HTTP:` taken, no address and an unknown scheme 422,
     `ftp:` and `mailto:` 422, `file:` read then its ClassCastException (500); for 19, JSON
     and gzip read to the same text, 404 422, empty 415. `url-endpoints.spec.ts` asks each
@@ -3228,11 +3245,58 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     content-node's callers), one helper for the settings' defaults, and the handlers'
     body-binding-fetch sequence (folding the body into the fetch would change the order
     of the errors).
-  - **Register:** nine rows (another scheme; not public; a certificate; no answer in time;
+  - **Register** (as first opened; #1594's review added two, below): nine rows (another scheme; not public; a certificate; no answer in time;
     past 50 MB without a Content-Length; redirects; the address's 4xx and 5xx; its other
     failures; the rate), and the upload's file-name row names 9 and 10: the section 41,
     the total 248.
   - **Timing and memory**: T047's item (#1594).
+  - **Why on `v100`:** the analysis service exists only on `v100`, and its operations need
+    the fetch there; `main` had not touched the moved files since the branch point, so
+    the move was made where it is used, and T033j mirrors it on `main`.
+  - **#1594's review** (2 Jan 2027, of `ddc42b08`; each finding reproduced, each new test
+    seen failing first). It found no way past the fetch's checks: 39 literal forms of a
+    refused address, redirects checked again, the pinned lookup (so rebinding gains
+    nothing), HTTP_PROXY ignored, the rate's key not spoofable behind nginx, the one
+    deadline, the move clean, UrlProbe independent, 27 of 30 mutants caught.
+    - **F1, a register row wrong about Java:** a body that breaks after a `200` is Java's
+      IOException while reading, its 415, not a 422 or a short read: measured with
+      UrlProbe (a raw-socket server, a 2 GB heap, twice, the same lines) for a reset part
+      way through a Content-Length body, a chunk size that is no number, and a chunked
+      body closed before its last chunk, and for operation 19's reset; four cases added to
+      the fixture (47), the row corrected, Node's 502 kept as declared. Seen failing: the
+      four cases, expecting Java's 415, got 502 before the row declared them.
+    - **F2, one client could hold every analysis's place:** now one fetch at a time from a
+      client (`ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT`, 1, then 429) and three from all
+      (`ANALYSIS_FETCHES_AT_ONCE`, below the gateway's four, then 503), each with
+      `Retry-After: 5`, before the rate is counted, with content-node's `AtOnce` moved to
+      `java-compat/client-rate.ts` and used by both. A register row. Seen failing: the new
+      case with either bound removed, or a place never given back.
+    - **F3, the timeout's setting overflowed:** `AbortSignal.timeout(3e9)` fired after
+      1 ms, and `5e9` threw `ERR_OUT_OF_RANGE`, a 500 (both reproduced). Now at most
+      2,147,483,647 ms, anything past it a `settings` problem. Seen failing: the case with
+      the bound removed.
+    - **F4, the move on `v100` alone:** the note above, and T033j.
+    - **F5, the parity run and the rate:** T045's note; compose passes both settings.
+    - **F6, test gaps:** an https address with no port matched at 443 (a mutant taking 80
+      now caught). Dropping the metadata address's own line is an equivalent mutant:
+      169.254.0.0/16 refuses it already.
+    - **F7, two differences:** an address with a `\` in its authority
+      (`http://127.0.0.1\@example.org/`): the review read Java as fetching example.org,
+      but JDK 11's openConnection refuses a `\` in the user-info (MalformedURLException,
+      measured with java.net.URL alone, no connection), Java's 422; Node now answers the
+      same, before any connection (java-url.ts's `connectionRefusal`), so no row. Seen
+      failing: Node fetched the address before the backslash. An internationalised host:
+      a row (Node fetches its punycode; java.net.URL keeps the Unicode name, measured,
+      and its lookup fails, inferred).
+    - **F8:** the pull request's text corrected (content-node's two specs changed their
+      import and `vi.mock` paths); `java-url.spec.ts` stays in content-node, as its header
+      now says: its fixture was recorded from the ContentService's classes, and it checks
+      content-node's `javaUrlEncode`.
+    - **Mutants** of the fixes, from kept copies, restored with `cp`, `cmp`: 5 of 5 caught
+      (no per-client bound, no bound for all, a place never given back, the timeout
+      uncapped, https's default port 80).
+    - **Register:** two rows (fetches at once; an internationalised host), and the row of
+      a server's failures corrected: the section 43, the total 250.
 - [ ] T041 [US3] Downloads: operations 34–38 (CSV columns and quoting as Java writes
       them; `result.json` and `.gz` equal to the token's answer). The harness compares
       CSV rows and decompressed JSON. Seen failing: a CSV with a different column order;
@@ -3293,6 +3357,12 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       Java (FR-033). If Release100's data exists by then, the run is repeated on it, with
       the import inputs moved to version 100 and Release100's golden file (T009a), and an
       exporter refusal on it counts as "not at parity".
+  - **The fetches by address' bounds** (#1594's review, F5): the replay sends every case as
+    one client (no X-Real-IP), and the corpus has ten URL cases, the default rate. The Node
+    candidate for this run is started with `ANALYSIS_NODE_FETCH_RATE_PER_MINUTE` and
+    `ANALYSIS_NODE_FETCHES_AT_ONCE_PER_CLIENT` raised (compose passes them to
+    `ANALYSIS_FETCH_RATE_PER_MINUTE` and `ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT`), beside
+    the allowlist naming the fixture; T009's step likewise.
   - **Owed by T038** (#1589): with release 99's data file, the species comparison's
     synthetic identifiers (`comparedIdentifiers`) for human, mouse, plasmodium and yeast
     equal `corpus/inputs/identifiers/*.txt` (T007's dump of `getSyntheticUserData`), and the
@@ -3723,6 +3793,7 @@ decided.
     `v100` or after the merge; T033e on `v100`, or after the `v100` merge (its note).
   - T039 in parts: T039a (#1590), then T039b (operation 17), then T039c (operation 18),
     one open at a time; T040's operation 19 reads the fetched file as T039c does.
+  - T033j on `main` any time after T040 (#1594), before `v100` is merged into `main`.
   - T029a, then T029b, both before `v100` is merged into `main` (T029b's record). Done
     (#1558). T053a at that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;

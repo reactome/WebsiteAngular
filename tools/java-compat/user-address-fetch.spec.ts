@@ -1276,6 +1276,13 @@ describe('the allowlist (spec 040 T040)', () => {
       expect((await refusal(address, options)).kind).toBe('not public');
     expect([other.connections(), elsewhere.connections()]).toEqual([0, 0]);
   });
+
+  it('matches an https address with no port at 443', async () => {
+    // Nothing listens on [::1]:443 here: allowed, the connection is refused; at 80, not allowed.
+    const options: FetchOptions = { timeoutMs: 2_000, maxBytes: 1_000, allowlist: ['[::1]:443'] };
+    expect((await refusal('https://[::1]/', options)).kind).not.toBe('not public');
+    expect((await refusal('http://[::1]/', options)).kind).toBe('not public');
+  });
 });
 
 describe('the spec-only allowances', () => {

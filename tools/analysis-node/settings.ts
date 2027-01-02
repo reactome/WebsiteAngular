@@ -23,10 +23,21 @@ const RESULTS_BOUND = 2_684_354_560;
 const resultsBound = () => wholeNumber('ANALYSIS_RESULTS_BOUND');
 /** The longest a fetch by address may take, redirects and body included (spec 040 T040). */
 const FETCH_TIMEOUT_MS = 30_000;
-const fetchTimeout = () => wholeNumber('ANALYSIS_FETCH_TIMEOUT_MS');
+/** The longest a timer may wait (AbortSignal.timeout's bound: past it, it fires at once or throws). */
+const TIMER_MAX_MS = 2_147_483_647;
+const fetchTimeout = () => wholeNumber('ANALYSIS_FETCH_TIMEOUT_MS', TIMER_MAX_MS);
 /** Fetches by address a minute from one client, as content-node's uploads. */
 const FETCH_RATE = 10;
 const fetchRate = () => wholeNumber('ANALYSIS_FETCH_RATE_PER_MINUTE');
+/**
+ * Fetches by address under way at once: from one client (as content-node's
+ * uploads), and from all together, below the gateway's ANALYSIS_LIMIT (4),
+ * so that fetches cannot hold every analysis's place.
+ */
+const FETCHES_PER_CLIENT = 1;
+const FETCHES_AT_ONCE = 3;
+const fetchesPerClient = () => wholeNumber('ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT');
+const fetchesAtOnce = () => wholeNumber('ANALYSIS_FETCHES_AT_ONCE');
 
 /**
  * ANALYSIS_FETCH_ALLOWLIST's entries, each an IP address and its port as a
@@ -89,7 +100,11 @@ export const settings = {
     const given = resultsBound();
     return typeof given === 'number' ? given : RESULTS_BOUND;
   },
-  /** The longest a fetch by address may take (operations 9, 10, 15, 16, 19), ANALYSIS_FETCH_TIMEOUT_MS: 30 s unless set. */
+  /**
+   * The longest a fetch by address may take (operations 9, 10, 15, 16, 19),
+   * ANALYSIS_FETCH_TIMEOUT_MS: 30 s unless set, and at most 2,147,483,647 ms,
+   * a timer's bound (past it, a problem).
+   */
   fetchTimeoutMs: (): number => {
     const given = fetchTimeout();
     return typeof given === 'number' ? given : FETCH_TIMEOUT_MS;
@@ -98,6 +113,16 @@ export const settings = {
   fetchRatePerMinute: (): number => {
     const given = fetchRate();
     return typeof given === 'number' ? given : FETCH_RATE;
+  },
+  /** Fetches by address under way at once from one client, ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT: 1 unless set. */
+  fetchesAtOncePerClient: (): number => {
+    const given = fetchesPerClient();
+    return typeof given === 'number' ? given : FETCHES_PER_CLIENT;
+  },
+  /** Fetches by address under way at once from all clients, ANALYSIS_FETCHES_AT_ONCE: 3 unless set. */
+  fetchesAtOnce: (): number => {
+    const given = fetchesAtOnce();
+    return typeof given === 'number' ? given : FETCHES_AT_ONCE;
   },
   /**
    * The addresses, not public, a fetch by address may reach all the same,
@@ -115,7 +140,9 @@ export const settings = {
     if (port() === 'bad') return 'ANALYSIS_NODE_PORT is not a port number';
     if (resultsBound() === 'bad') return 'ANALYSIS_RESULTS_BOUND is not a number of bytes';
     if (fetchTimeout() === 'bad')
-      return 'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds';
+      return 'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds up to 2147483647';
+    if (fetchesPerClient() === 'bad') return 'ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT is not a number';
+    if (fetchesAtOnce() === 'bad') return 'ANALYSIS_FETCHES_AT_ONCE is not a number';
     if (fetchRate() === 'bad') return 'ANALYSIS_FETCH_RATE_PER_MINUTE is not a number';
     if (fetchAllowlist() === 'bad')
       return 'ANALYSIS_FETCH_ALLOWLIST is not a list of addresses with their ports';

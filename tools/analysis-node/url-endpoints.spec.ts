@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { addressBody, fetchRate, refusalAnswer } from './address-body.ts';
+import { addressBody, fetchRate, fetchesUnderWay, refusalAnswer } from './address-body.ts';
 import { AddressRefusal } from '../java-compat/user-address-fetch.ts';
 import { fileText } from './body.ts';
 import { readData } from './core/data.ts';
@@ -58,6 +58,8 @@ const SETTINGS = [
   'ANALYSIS_FETCH_ALLOWLIST',
   'ANALYSIS_FETCH_TIMEOUT_MS',
   'ANALYSIS_FETCH_RATE_PER_MINUTE',
+  'ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT',
+  'ANALYSIS_FETCHES_AT_ONCE',
 ] as const;
 
 async function serveBodies() {
@@ -263,6 +265,11 @@ const DECLARED: Record<string, number> = {
   // Java reads a body cut short as far as it came.
   'cut-short': 502,
   reset: 502,
+  // A body that breaks after a 200: Java's IOException reading it, its 415.
+  'reset-mid-body': 502,
+  'bad-chunk': 502,
+  'chunked-early': 502,
+  'import-reset-mid-body': 502,
   'not-http': 502,
   refused: 502,
   'https-unsigned': 502,
@@ -400,12 +407,71 @@ describe('the bounds', () => {
     expect(mine.connections()).toBe(before);
   });
 
+  it('refuses what JDK 11 refuses opening a connection, before connecting (#1594’s review)', async () => {
+    // java.net.URL reads the host as example.org and `127.0.0.1\` as its user-info, which
+    // openConnection refuses (MalformedURLException, Java's 422); the URL parser reads
+    // the host as the address before the backslash.
+    const address = served('/slash.txt', 'P00001').replace(
+      mine.origin,
+      `${mine.origin}\\@example.org`
+    );
+    const before = mine.connections();
+    expect((await post('/mapping/url', address)).body).toBe(error(422, 'Unprocessable Entity'));
+    expect(mine.connections()).toBe(before);
+  });
+
   it('allows only the address and port the allowlist names', async () => {
     const address = served('/port.txt', 'P00001');
     process.env['ANALYSIS_FETCH_ALLOWLIST'] = `${cases.http}`;
     expect((await post('/mapping/url', address)).status).toBe(400);
     process.env['ANALYSIS_FETCH_ALLOWLIST'] = mine.origin;
     expect((await post('/mapping/url', address)).status).toBe(200);
+  });
+
+  it('holds one fetch at a time from a client, and a few from all (#1594’s review)', async () => {
+    process.env['ANALYSIS_FETCH_TIMEOUT_MS'] = '20000';
+    process.env['ANALYSIS_FETCHES_AT_ONCE'] = '2';
+    const held = `http://${mine.origin}/hold`;
+    const leaving: AbortController[] = [];
+    const hold = (client: string) => {
+      const controller = new AbortController();
+      leaving.push(controller);
+      return fetch(`${base}/AnalysisService/mapping/url`, {
+        method: 'POST',
+        body: held,
+        headers: { 'content-type': 'text/plain', 'x-real-ip': client },
+        signal: controller.signal,
+      }).catch(() => undefined);
+    };
+    const asked = [hold('192.0.2.1')];
+    await until(() => mine.open() === 1);
+    const again = await post('/identifiers/url', held, '', { 'x-real-ip': '192.0.2.1' });
+    expect([again.status, again.retryAfter, again.body]).toEqual([
+      429,
+      '5',
+      error(429, 'Too Many Requests', [
+        'More than 1 fetch by address at once from one client; try again when it has ended',
+      ]),
+    ]);
+    asked.push(hold('192.0.2.2'));
+    await until(() => mine.open() === 2);
+    const full = await post('/import/url', held, '', { 'x-real-ip': '192.0.2.3' });
+    expect([full.status, full.retryAfter, full.body]).toEqual([
+      503,
+      '5',
+      error(503, 'Service Unavailable', [
+        'Too many fetches by address are under way; try again shortly',
+      ]),
+    ]);
+    for (const controller of leaving) controller.abort();
+    await Promise.all(asked);
+    await until(() => mine.open() === 0);
+    // Each place given back once its fetch has ended.
+    await until(() => fetchesUnderWay.total === 0);
+    expect(
+      (await post('/mapping/url', served('/after.txt', 'P00001'), '', { 'x-real-ip': '192.0.2.1' }))
+        .status
+    ).toBe(200);
   });
 
   it('counts fetches by client, then the 429 with Retry-After', async () => {

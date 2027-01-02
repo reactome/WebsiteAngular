@@ -1,5 +1,5 @@
 {
-  "about": "What the AnalysisService made of each address of url-cases.ts, served on 127.0.0.1: its own AnalysisHelper (analysis-service 9b147e1's source compiled afresh, with analysis-core 74e3ffe's InputUtils and the service's WEB-INF/lib) on JDK 11.0.33, UTF-8 the default charset, a 6 GB heap (with 2 GB, at-limit and past-limit were an OutOfMemoryError, a 500; the process took 5.6 GB), asked as operations 9, 10, 15 and 16 ask (getUserDataFromURL, getFileNameFromURL) or as 19 asks (getAnalysisResultFromURL, its text kept): `status` Java's answer (200 the content read), `thrown` the exception's class, `digest` the input's MD5 (identifiers) or the text's SHA-256 (import), `hung` still fetching after 20 s. Measured with tools/analysis-node/java-probes/UrlProbe.java.",
+  "about": "What the AnalysisService made of each address of url-cases.ts, served on 127.0.0.1: its own AnalysisHelper (analysis-service 9b147e1's source compiled afresh, with analysis-core 74e3ffe's InputUtils and the service's WEB-INF/lib) on JDK 11.0.33, UTF-8 the default charset, a 6 GB heap (with 2 GB, at-limit and past-limit were an OutOfMemoryError, a 500; the process took 5.6 GB), asked as operations 9, 10, 15 and 16 ask (getUserDataFromURL, getFileNameFromURL) or as 19 asks (getAnalysisResultFromURL, its text kept): `status` Java's answer (200 the content read), `thrown` the exception's class, `digest` the input's MD5 (identifiers) or the text's SHA-256 (import), `hung` still fetching after 20 s. The four bodies that break after a 200 (reset-mid-body, bad-chunk, chunked-early, import-reset-mid-body) were measured later with a 2 GB heap, twice, the same lines, with cut-short, reset and not-http again, unchanged. Measured with tools/analysis-node/java-probes/UrlProbe.java.",
   "cases": [
     {
       "case": "ok",
@@ -193,6 +193,24 @@
       "thrown": "org.reactome.server.analysis.core.result.exception.UnprocessableEntityException"
     },
     {
+      "case": "reset-mid-body",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "bad-chunk",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "chunked-early",
+      "op": "identifiers",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
       "case": "https-unsigned",
       "op": "identifiers",
       "status": 200,
@@ -270,6 +288,12 @@
     },
     {
       "case": "import-empty",
+      "op": "import",
+      "status": 415,
+      "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"
+    },
+    {
+      "case": "import-reset-mid-body",
       "op": "import",
       "status": 415,
       "thrown": "org.reactome.server.analysis.core.result.exception.UnsupportedMediaTypeException"

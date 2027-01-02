@@ -213,6 +213,14 @@ describe('the Node AnalysisService and its gateway in compose', () => {
         'ANALYSIS_FETCH_ALLOWLIST'
       ]
     ).toBe('127.0.0.1:4391');
+    // The rate and the fetches at once by client: the service's defaults unless a run raises them.
+    for (const [name, slot] of [
+      ['ANALYSIS_FETCH_RATE_PER_MINUTE', 'ANALYSIS_NODE_FETCH_RATE_PER_MINUTE'],
+      ['ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', 'ANALYSIS_NODE_FETCHES_AT_ONCE_PER_CLIENT'],
+    ] as const) {
+      expect(node.environment?.[name]).toBe('');
+      expect(config({ [slot]: '1000' }).services[NODE]?.environment?.[name]).toBe('1000');
+    }
   });
 
   it('dates and reads tokens in the zone the Java AnalysisService did (T033c)', () => {

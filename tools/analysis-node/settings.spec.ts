@@ -94,8 +94,36 @@ describe('the fetches by address (spec 040 T040)', () => {
     );
   });
 
+  it('take a timeout up to a timer’s bound, and report one past it (#1594’s review)', () => {
+    vi.stubEnv('ANALYSIS_FETCH_TIMEOUT_MS', '2147483647');
+    expect(settings.fetchTimeoutMs()).toBe(2_147_483_647);
+    expect(settings.problem()).toBeUndefined();
+    for (const given of ['2147483648', '3000000000', '5000000000']) {
+      vi.stubEnv('ANALYSIS_FETCH_TIMEOUT_MS', given);
+      expect(settings.fetchTimeoutMs()).toBe(30_000);
+      expect(settings.problem()).toBe(
+        'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds up to 2147483647'
+      );
+    }
+  });
+
+  it('take one fetch at a time from a client and three in all unless set', () => {
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', '');
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE', '');
+    expect([settings.fetchesAtOncePerClient(), settings.fetchesAtOnce()]).toEqual([1, 3]);
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', '4');
+    vi.stubEnv('ANALYSIS_FETCHES_AT_ONCE', '8');
+    expect([settings.fetchesAtOncePerClient(), settings.fetchesAtOnce()]).toEqual([4, 8]);
+    expect(settings.problem()).toBeUndefined();
+  });
+
   it.each([
-    ['ANALYSIS_FETCH_TIMEOUT_MS', 'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds'],
+    [
+      'ANALYSIS_FETCH_TIMEOUT_MS',
+      'ANALYSIS_FETCH_TIMEOUT_MS is not a number of milliseconds up to 2147483647',
+    ],
+    ['ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT', 'ANALYSIS_FETCHES_AT_ONCE_PER_CLIENT is not a number'],
+    ['ANALYSIS_FETCHES_AT_ONCE', 'ANALYSIS_FETCHES_AT_ONCE is not a number'],
     ['ANALYSIS_FETCH_RATE_PER_MINUTE', 'ANALYSIS_FETCH_RATE_PER_MINUTE is not a number'],
   ])('refuse %s other than digits', (name, problem) => {
     vi.stubEnv(name, '1.5');

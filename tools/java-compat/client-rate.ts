@@ -3,7 +3,9 @@
  * service by spec 040 T040): content-node's uploads and custom token reads,
  * and the analysis service's fetches by address, each a rate of its own.
  * The client is the address nginx saw, its X-Real-IP (clientKey); each
- * service writes its own refusal from the seconds ClientRate gives.
+ * service writes its own refusal from the seconds ClientRate gives. AtOnce
+ * counts what each client has under way (content-node's uploads and custom
+ * reads, the analysis service's fetches by address).
  */
 import { isIPv6 } from 'node:net';
 
@@ -96,5 +98,35 @@ export class ClientRate {
     this.#times.delete(client);
     this.#times.set(client, times);
     return undefined;
+  }
+}
+
+/** How many of something each client has under way at once. */
+export class AtOnce {
+  readonly #clients = new Map<string, number>();
+
+  /** The client's under way now. */
+  of(client: string): number {
+    return this.#clients.get(client) ?? 0;
+  }
+
+  /** Every client's under way now. */
+  get total(): number {
+    let total = 0;
+    for (const now of this.#clients.values()) total += now;
+    return total;
+  }
+
+  /** One more of the client's counted, and what gives it up (once). */
+  enter(client: string): () => void {
+    this.#clients.set(client, this.of(client) + 1);
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      const now = this.of(client) - 1;
+      if (now > 0) this.#clients.set(client, now);
+      else this.#clients.delete(client);
+    };
   }
 }

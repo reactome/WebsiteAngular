@@ -88,6 +88,26 @@ function answer(request: IncomingMessage, response: ServerResponse, https: strin
   else response.writeHead(404).end();
 }
 
+/**
+ * The raw server's answers, by the request line's path: a 200 whose body
+ * breaks (reset part way through a Content-Length body, a chunk size that is
+ * no number, a chunked body closed before its last chunk), or, for any other
+ * path, an answer that is not HTTP at all.
+ */
+function rawAnswer(socket: Socket) {
+  socket.once('data', (data: Buffer) => {
+    const path = /^GET (\S+)/.exec(data.toString('latin1'))?.[1] ?? '';
+    const ok = 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n';
+    const chunked = `${ok}Transfer-Encoding: chunked\r\n\r\n7\r\nP00001\n\r\n`;
+    if (path === '/reset-mid-body') {
+      socket.write(`${ok}Content-Length: 100\r\n\r\nP00001\n`);
+      setTimeout(() => socket.resetAndDestroy(), 200);
+    } else if (path === '/bad-chunk') socket.end(`${chunked}zz\r\n`);
+    else if (path === '/chunked-early') socket.end(chunked);
+    else socket.end('NOT HTTP AT ALL\r\n\r\n');
+  });
+}
+
 /** One case: the operation it is asked of (identifiers, 9, or import, 19) and its address. */
 interface UrlCase {
   op: 'identifiers' | 'import';
@@ -140,7 +160,7 @@ export async function startCaseServers(): Promise<CaseServers> {
   let httpsOrigin = '';
   const http = track(createServer((q, s) => answer(q, s, httpsOrigin)));
   const https = track(createHttps({ key, cert }, (q, s) => answer(q, s, httpsOrigin)));
-  const raw = track(createTcp((socket) => socket.end('NOT HTTP AT ALL\r\n\r\n')));
+  const raw = track(createTcp(rawAnswer));
   const closed = createTcp();
   const httpHost = await listening(http);
   httpsOrigin = `https://${await listening(https)}`;
@@ -176,6 +196,9 @@ export async function startCaseServers(): Promise<CaseServers> {
     ids('reset', `${origin}/reset`),
     ids('not-http', `http://${rawHost}/ok`),
     ids('refused', `http://${refused}/ok`),
+    ids('reset-mid-body', `http://${rawHost}/reset-mid-body`),
+    ids('bad-chunk', `http://${rawHost}/bad-chunk`),
+    ids('chunked-early', `http://${rawHost}/chunked-early`),
     ids('https-unsigned', `${httpsOrigin}/ok`),
     ids('file-name', `${origin}/dir/ids.txt?x=1#y`),
     ids('blank-around', `  ${origin}/ok \t`),
@@ -189,6 +212,7 @@ export async function startCaseServers(): Promise<CaseServers> {
     { op: 'import', name: 'import-gzip', address: `${origin}/import.gz` },
     { op: 'import', name: 'import-404', address: `${origin}/status/404` },
     { op: 'import', name: 'import-empty', address: `${origin}/empty` },
+    { op: 'import', name: 'import-reset-mid-body', address: `http://${rawHost}/reset-mid-body` },
   ];
   const stop = (server: Server) => new Promise<void>((done) => server.close(() => done()));
   return {
@@ -228,7 +252,9 @@ const ABOUT =
   'asked as operations 9, 10, 15 and 16 ask (getUserDataFromURL, getFileNameFromURL) or as 19 asks ' +
   "(getAnalysisResultFromURL, its text kept): `status` Java's answer (200 the content read), " +
   "`thrown` the exception's class, `digest` the input's MD5 (identifiers) or the text's SHA-256 " +
-  '(import), `hung` still fetching after 20 s. Measured with ' +
+  '(import), `hung` still fetching after 20 s. The four bodies that break after a 200 ' +
+  '(reset-mid-body, bad-chunk, chunked-early, import-reset-mid-body) were measured later with a 2 GB ' +
+  'heap, twice, the same lines, with cut-short, reset and not-http again, unchanged. Measured with ' +
   'tools/analysis-node/java-probes/UrlProbe.java.';
 
 const [mode, path, probeOutput] = process.argv.slice(2);
