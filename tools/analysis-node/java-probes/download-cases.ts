@@ -140,6 +140,36 @@ const result = (parts: ResultParts) => ({
  */
 const COLLIDING = ['Aa', 'BB', 'AaAa', 'BBBB', 'Bb'];
 
+/** The review's 26 interactors (#1597, F3), in the order met. */
+const INTERACTOR_IDS = [
+  'zz',
+  'Q9',
+  'a',
+  'M17',
+  'b2',
+  'C',
+  'x1',
+  'AA',
+  'y',
+  'Z',
+  'P04637',
+  'Q13',
+  'K',
+  'kk',
+  'O00',
+  'ABCDEF',
+  'r',
+  'Mm',
+  'N',
+  'q',
+  'ZZZ',
+  'L1',
+  'L2',
+  'L3',
+  'L10',
+  'L20',
+];
+
 const reactions = (from: number, count: number, resources: readonly string[]) =>
   Array.from({ length: count }, (_, i) => reaction(from + i, `R-HSA-${from + i}`, resources));
 
@@ -312,6 +342,39 @@ const CASES_BUILT: Record<string, unknown> = {
           statistics('CHEBI'),
           statistics('ENSEMBL', { entitiesPValue: 0.04 }),
         ],
+      }),
+    ],
+  }),
+  // Interactors whose hashes order them otherwise than met (#1597's review, F3: M21).
+  'interactor-order': result({
+    interactors: true,
+    pathways: [
+      pathway({
+        stId: 'R-HSA-1100',
+        entities: [entity('P1', [['UNIPROT', 'P1']]), entity('E1', [['ENSEMBL', 'E1']])],
+        interactors: INTERACTOR_IDS.map((id, i) =>
+          interactor(id, [
+            [`ACC${String(i % 5)}`, [i % 2 === 0 ? ['ENSEMBL', 'E1'] : ['UNIPROT', 'P1']]],
+            [`B${String(i % 3)}`, [['UNIPROT', 'P1']]],
+          ])
+        ),
+        reactions: [reaction(1, 'R-HSA-1', ['UNIPROT']), reaction(2, 'R-HSA-2', ['ENSEMBL'])],
+        statistics: [statistics('ENSEMBL'), statistics('TOTAL'), statistics('UNIPROT')],
+      }),
+    ],
+  }),
+  // One accession shared by 40 interactors: each names it in full, 40 times 40 (F1's shape).
+  quadratic: result({
+    interactors: true,
+    pathways: [
+      pathway({
+        stId: 'R-HSA-1200',
+        entities: [entity('P1', [['UNIPROT', 'P1']])],
+        interactors: Array.from({ length: 40 }, (_, i) =>
+          interactor(`I${String(i)}`, [['Q1', [['UNIPROT', 'P1']]]])
+        ),
+        reactions: [reaction(1, 'R-HSA-1', ['UNIPROT'])],
+        statistics: [statistics('TOTAL'), statistics('UNIPROT')],
       }),
     ],
   }),

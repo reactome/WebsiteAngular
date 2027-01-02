@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import type { Server } from 'node:http';
+import { get, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -278,7 +278,9 @@ describe('operations 37 and 38', () => {
           'application/json;charset=UTF-8',
         ]);
         expect(answer.body.equals(expected)).toBe(true);
-        expect(answer.headers.get('content-length')).toBe(String(expected.length));
+        // Chunked, no length, as Java writes a JSON answer (recorded on beta).
+        expect(answer.headers.get('content-length')).toBeNull();
+        expect(answer.headers.get('transfer-encoding')).toBe('chunked');
         expect(answer.headers.get('content-disposition')).toBeNull();
       }
       const gz = await ask(`/download/${token}/result.json.gz`);
@@ -339,14 +341,23 @@ describe('operations 37 and 38', () => {
     expect(json.pathways.length).toBeGreaterThan(0);
   });
 
-  it('answers a HEAD with the length alone', async () => {
+  it('answers a HEAD with no body: 38 with its length, 37 chunked without one', async () => {
     const token = await imported('plain');
-    for (const file of ['result.json', 'result.json.gz']) {
-      const full = await ask(`/download/${token}/${file}`);
-      const head = await ask(`/download/${token}/${file}`, { method: 'HEAD' });
-      expect([file, head.status, head.body.length]).toEqual([file, 200, 0]);
-      expect(head.headers.get('content-length')).toBe(String(full.body.length));
-    }
+    const gz = await ask(`/download/${token}/result.json.gz`);
+    const gzHead = await ask(`/download/${token}/result.json.gz`, { method: 'HEAD' });
+    expect([gzHead.status, gzHead.body.length]).toEqual([200, 0]);
+    expect(gzHead.headers.get('content-length')).toBe(String(gz.body.length));
+    const head = await ask(`/download/${token}/result.json`, { method: 'HEAD' });
+    expect([head.status, head.body.length, head.headers.get('content-length')]).toEqual([
+      200,
+      0,
+      null,
+    ]);
+    // A Range on 38 answered whole (declared).
+    const ranged = await ask(`/download/${token}/result.json.gz`, {
+      headers: { range: 'bytes=0-3' },
+    });
+    expect([ranged.status, ranged.body.equals(gz.body)]).toEqual([200, true]);
   });
 
   it('binds importableOnly as Spring does: one it cannot convert 400, a blank one 400 after the token (declared)', async () => {
@@ -405,6 +416,124 @@ describe('operations 37 and 38', () => {
 });
 
 /**
+ * The review's import (#1597, F1): one pathway whose n interactors all
+ * interact, through one accession, with its one entity. Each interactor
+ * names the shared interaction in full, so the file writes n * n main
+ * identifiers, as Java's does: 200 KB imported (n = 2048) is a 138 MB file.
+ */
+function quadratic(n: number) {
+  const statistics = (resource: string) => ({
+    resource,
+    entitiesCount: 5,
+    entitiesFound: 1,
+    entitiesRatio: 0.5,
+    entitiesPValue: 0.01,
+    entitiesFDR: 0.02,
+    interactorsCount: 9,
+    interactorsFound: 1,
+    interactorsRatio: 0.3,
+    entitiesAndInteractorsCount: 5,
+    entitiesAndInteractorsFound: 1,
+    reactionsCount: 3,
+    reactionsFound: 1,
+    reactionsRatio: 0.25,
+    exp: [],
+  });
+  const p1 = [{ resource: 'UNIPROT', id: 'P1' }];
+  return JSON.stringify({
+    summary: {
+      token: 'X',
+      version: 99,
+      projection: false,
+      interactors: true,
+      type: 'OVERREPRESENTATION',
+      sampleName: 's',
+      includeDisease: true,
+    },
+    expressionSummary: { columnNames: [], min: null, max: null },
+    pathways: [
+      {
+        stId: 'R-HSA-1',
+        dbId: 1,
+        name: 'n',
+        species: { speciesID: 48887, taxID: '9606', name: 'Homo sapiens' },
+        llp: true,
+        inDisease: false,
+        data: {
+          entities: [{ id: 'P1', exp: [], mapsTo: p1 }],
+          interactors: Array.from({ length: n }, (_, i) => ({
+            id: `I${String(i)}`,
+            exp: [],
+            mapsTo: [{ id: 'Q1', interactsWith: p1 }],
+          })),
+          reactions: [{ resources: ['UNIPROT'], dbId: 1, stId: 'R-HSA-1' }],
+          statistics: [statistics('TOTAL'), statistics('UNIPROT')],
+        },
+      },
+    ],
+    notFound: [],
+    warnings: [],
+  });
+}
+
+/** The service's peak resident memory, sampled while `work` runs, over what it was before. */
+async function growth(work: () => Promise<unknown>) {
+  const before = process.memoryUsage().rss;
+  let peak = before;
+  const sample = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 5);
+  try {
+    await work();
+  } finally {
+    clearInterval(sample);
+  }
+  return Math.max(peak, process.memoryUsage().rss) - before;
+}
+
+/** The bytes of a download, counted as they come and let go (node:http, no buffering client). */
+const counted = (path: string) =>
+  new Promise<{ status: number; bytes: number }>((resolve, reject) => {
+    get(`${base}/AnalysisService${path}`, (response) => {
+      let bytes = 0;
+      response.on('data', (chunk: Buffer) => (bytes += chunk.length));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, bytes }));
+    }).on('error', reject);
+  });
+
+describe("a file far larger than its result (#1597's review, F1)", () => {
+  it('writes 2048 interactors of one accession (a 138 MB file) without holding it', async () => {
+    const token = await posted('/import/', quadratic(2048), 'application/json');
+    let json = { status: 0, bytes: 0 };
+    let gz = { status: 0, bytes: 0 };
+    const grew = [
+      await growth(async () => (json = await counted(`/download/${token}/result.json`))),
+      await growth(async () => (gz = await counted(`/download/${token}/result.json.gz`))),
+    ];
+    expect([json.status, gz.status]).toEqual([200, 200]);
+    // 138,545,271 bytes and the token's spelling: 2048 * 2048 main identifiers written.
+    expect(Math.round(json.bytes / 1_000_000)).toBe(139);
+    // Held whole, 37 grew the process by 482 MB. In parts it grows by 94 MB here, where the
+    // client reading it runs too (a server of its own: 12 MB, T047's item); 38 by 2 MB.
+    const mb = grew.map((b) => Math.round(b / 1_048_576));
+    expect(
+      mb.every((m) => m < 200),
+      `grew ${mb.join(' and ')} MB`
+    ).toBe(true);
+  }, 60_000);
+
+  it('refuses one past the limit (4096 interactors, a 587 MB file), 422 (declared; Java writes it)', async () => {
+    const token = await posted('/import/', quadratic(4096), 'application/json');
+    for (const file of ['result.json', 'result.json.gz']) {
+      const answer = await ask(`/download/${token}/${file}`);
+      expect([file, answer.status, answer.body.toString('utf8')]).toEqual([
+        file,
+        422,
+        '{"code":422,"reason":"Unprocessable Entity","messages":["The result is too large to write as one file: its interactions name 16777216 main identifiers, past 5000000"]}\n',
+      ]);
+    }
+  });
+});
+
+/**
  * A response as writeParts sees it, which takes `room` writes before it says
  * to wait for `drain`; each write after it is destroyed is counted apart.
  */
@@ -438,6 +567,22 @@ class Response extends EventEmitter implements PartsResponse {
 }
 
 describe('a body written in parts (#1596 review, F5)', () => {
+  it('writes parts made as they are taken without a length, and lets other work run between them', async () => {
+    const response = new Response('GET');
+    const ran: number[] = [];
+    function* parts() {
+      for (let i = 0; i < 3; i += 1) {
+        setImmediate(() => ran.push(i));
+        yield 'x'.repeat(70_000);
+        ran.push(-1);
+      }
+    }
+    await writeParts(response, 'application/json;charset=UTF-8', parts());
+    expect([response.headers.has('Content-Length'), response.written.length]).toEqual([false, 3]);
+    // Each part's other work ran before the next part was made.
+    expect(ran).toEqual([0, -1, 1, -1, 2, -1]);
+  });
+
   it('writes a HEAD its length and no part', async () => {
     const response = new Response('HEAD');
     await writeParts(response, 'text/csv;charset=UTF-8', ['é\n', 'b\n']);

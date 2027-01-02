@@ -441,7 +441,8 @@ as the fixed Java, except for the declared differences. "Task" names the
   - 37, `result.json`: `importableOnly` bound as the token reads bind it (Spring's 400
     for one it cannot convert; after the token, a blank one, Java's 500, 400: declared);
     the token's 400, 404 or 410; then Spring's converter's JSON, `application/json`:
-    WebConfig's mapper, a null member left out, every surrogate an escape. Under
+    WebConfig's mapper, a null member left out, every surrogate an escape; chunked, no
+    length, as Java writes JSON (recorded on beta), in parts made as they are taken. Under
     `importableOnly` an auxiliary resource's findings are left out, a pathway with no
     entity left is dropped, the TOTAL's statistics are the importable counter's, and the
     identifiers found only through an auxiliary resource are added to those not found.
@@ -452,7 +453,11 @@ filename="result.json.gz"` on every answer, the token's refusals too (the contro
     `Accept-Ranges: bytes`, its length, no `Content-Encoding` (recorded on beta). The text
     is DownloadHelper's plain mapper's (a null member `null`, a surrogate pair its
     character, a lone one `?`); its gzip header is Java's byte for byte (no time, XFL 0,
-    OS 0) and so is its trailer; the deflate stream is zlib's (declared).
+    OS 0) and so is its trailer; the deflate stream is Node's zlib's (declared; pako
+    1.0.11 would match it).
+  - Both: a file that would write more than 5,000,000 main identifiers of interactions
+    (an accession shared by n interactors is written by each in full, n times n) is 422,
+    before a byte of it is written, where Java writes it (declared; #1597's review).
   - The members in Jackson's order; a species comparison's summary has no `species`, so
     neither it nor its sample name or warnings (none) are written in 37 (`null` in 38);
     a server the import had none for likewise. Each pathway's reactions with the stId it

@@ -3487,8 +3487,9 @@ attachment; filename="result.json.gz"`, `accept-ranges: bytes`, a length, no
     - **Fixed on the way:** an import's counters are kept in the order its file gives the
       resources (the stored form's format 7), as Java's `entitiesResult` is filled, whose
       order 37's and 38's statistics follow (the `statistics` case: CHEBI before ENSEMBL).
-    - **Declared** (`documentation/declared-differences.md`, the Node section, 49 rows,
-      256 in all): one row added, the compressed bytes of `.gz` (Node's zlib's deflate
+    - **Declared** (`documentation/declared-differences.md`, the Node section, 50 rows,
+      257 in all, after #1597's review): two rows added, the file refused past its limit
+      (F1) and the compressed bytes of `.gz` (Node's zlib's deflate
       stream; the demo 11,975 bytes from Java, 11,685 here; same header, trailer and
       text). Rows extended: a blank `importableOnly` (37), a `Range` (38), B-L1's lists
       (37 and 38; for an analysis, a pathway's statistics in one bucket come in the data
@@ -3505,9 +3506,9 @@ attachment; filename="result.json.gz"`, `accept-ranges: bytes`, a length, no
       counter; interactions not shared; `foundTotal` merged across resources; zlib's OS
       byte kept; no `Content-Disposition` on 38's refusals; `application/gzip` not taken;
       a blank `importableOnly` read as false.
-    - **Memory and time** (T047's item below): 37's parts held once, beside the decoded
-      result; 38's text made part by part as zlib (its thread pool) takes it, never held
-      whole, then the compressed file.
+    - **Memory and time** (T047's item below): since #1597's review, neither file is held
+      whole: 37 is written in parts as the client takes them, 38's text as zlib (its
+      thread pool) takes it, only the compressed file held.
     - **Simplify pass** (one reviewer): the counters read through `result-summary`'s
       `counterOf`, `count` and `nullable`; each identifier's id and values, and each main
       identifier, written once per file (the values' `Double.toString` was half the time);
@@ -3516,6 +3517,42 @@ attachment; filename="result.json.gz"`, `accept-ranges: bytes`, a length, no
       `object`); the per-slot counts shared with `download-csv.ts`' `row`; `Endpoint`'s
       `produces` a list (where 38 adds `alsoProduces`) and `Answer`'s `body` taking bytes
       (where 38 adds `bytes`).
+    - **#1597's review** (head bb498d74; its record is the pull request's comment). F1
+      (high): Java's shape makes the file quadratic in what an import gives, an accession
+      shared by n interactors written by each in full; 200 KB imported (n = 2048) was a
+      138 MB file, held whole (530 MB for 38), and 400 KB (n = 4096) a `RangeError`, a
+      500; reproduced. Fixed: the file is written in pieces (an entity, an interactor's
+      head, an interaction), joined into parts of 64 KB or so made as they are taken; 37
+      is written chunked with no length, as Java writes JSON (recorded on beta), other
+      requests answered between parts (`setImmediate` every 64 KB); 38's text made as zlib
+      takes it, only the compressed file held, its length kept (Java's, recorded); and a
+      file past 5,000,000 main identifiers of interactions refused, 422, before a byte is
+      written (declared; Java writes it). F2: the `.gz` row's "not reproducible" was wrong:
+      pako 1.0.11's `deflateRaw` at Java's defaults gives Java's stream for all 15
+      results, whole and in 4 KB parts (reproduced). Node's zlib is kept (off the main
+      thread), the row's reason now that choice; pako 2.1.0 not measured, as fetching it
+      needs the package registry (T043). F3: cases added, each seen killing its mutant:
+      `interactor-order` (the review's 26 interactors, M21), `quadratic` (40 interactors
+      of one accession: Java's shape, measured), and in `interactors/aux` EMBL's own
+      counter with a p-value (by reflection, M17), the second pathway's TOTAL p-value null
+      (by reflection, M19), and ten more identifiers found through EMBL alone (M9); the
+      first of two rows of one identifier under two keys (M23) is read from Java's
+      source, circular, as Java's main identifiers carry the values where this service
+      averages the submitted rows (R12). M29 (the summary's `version` the stored result's
+      release, where Java reads the graph's) is equivalent: the service reads only results
+      of its own release, and a deployment's graph and data file are one release. F4:
+      **every probe case is an import**: the comparison variant changes only the summary,
+      and `aux` is built by hand beside the probe's, so an analysis's and a comparison's
+      files are compared with Java's only circularly here; T045's corpus compares them
+      (its item). F5: the format's bump to 7 discards every held result, analyses too;
+      nothing today, as `v100` is not routed, but after go-live it would lose users'
+      tokens (T050's item).
+    - **Seen failing** (the review's fixes): the new F1 cases on bb498d74's
+      `result-json.ts`, `download-endpoints.ts`, `server.ts` and `endpoint.ts`: 2048
+      interactors grew the process by 482 MB (bound 200; 94 MB after, with the client in
+      the same process), and 4096 a 500. Mutants from kept copies (`cp`, `cmp`), all
+      caught: M21, M17, M19, M9, M23 (above); no limit; the file in one part; no other
+      work between parts; parts made as taken held and measured as a list.
 - [ ] T029c [US3] A percent-encoded literal part of a path (`/t%6Fken/T`,
       `/download/T/p%61thways/TOTAL/a.csv`, `…/a%2Ecsv`), which Spring 5.3.24's
       `PathPatternParser` matches decoded and analysis-node's `server.ts` matches as sent
@@ -3540,6 +3577,10 @@ attachment; filename="result.json.gz"`, `accept-ranges: bytes`, a length, no
     analysis-node's `text()` always writes `text/plain;charset=UTF-8` (the periodic review
     of 31 Dec 2026, b, #1564).
 
+  - `result.json.gz`'s compressed bytes (#1597's review, F2): pako 1.0.11 matches Java's
+    deflate stream for all 15 measured results; measure pako 2.1.0 (it needs the package
+    registry, which #1597 did not reach) and, if it matches too, decide whether to use it,
+    streamed, and drop the row, or keep Node's zlib off the main thread.
   - every row of the register's Node section that says "for T043 to confirm": 36 of its
     43 on 2 Jan 2027 (the periodic review of that day lists them), each confirmed,
     reworded or taken out, and the words "for T043 to confirm" then dropped. Each row's
@@ -3591,6 +3632,11 @@ attachment; filename="result.json.gz"`, `accept-ranges: bytes`, a length, no
     synthetic identifiers (`comparedIdentifiers`) for human, mouse, plasmodium and yeast
     equal `corpus/inputs/identifiers/*.txt` (T007's dump of `getSyntheticUserData`), and the
     `species-*` cases' n, p and k equal golden's rows.
+  - **Operations 37 and 38 for real results** (#1597's review, F4): T041b's Java
+    evidence is imports alone. The corpus asks `result.json`, with and without
+    `importableOnly`, and `result.json.gz` (decompressed) of analyses (with and without
+    interactors, projected, expression) and of species comparisons, and they are compared
+    byte for byte, as the rest.
   - **To measure** (#1583's review): the order of the methods `Allow` names where two
     mappings match one path (`OPTIONS /token/{token}/reactions/pathways`: operation 32's
     GET and 33's POST). The Node service says `GET,HEAD,POST,OPTIONS`, in its registry's
@@ -3737,15 +3783,20 @@ decision with its date and reasons.
     (`entitiesRead`) is 0.19 s. The file is held once (its lines, answered as parts),
     beside the decoded result. Measure on a real large result, with `ANALYSIS_LIMIT`
     downloads at once; if it does not pass, the rows can be written in the worker.
-  - **Owed** (#1597, T041b): the result files, on the service's main thread. The same 16
-    MB import (its 37 a 14.4 MB file, its 38 2.5 MB), over HTTP, one fresh server per run,
-    five runs, the fixture's data file (`scratchpad`, not kept): 37 1.60-1.80 s, peak RSS
-    316-322 MB (141-145 idle); 37 with `importableOnly=true` 1.88-2.01 s, peak RSS 325-333
-    MB; 38 2.29-2.38 s, peak RSS 230-245 MB. In the process alone: 37 1.5-1.6 s of writing
-    (`Double.toString` of the statistics, and the joins), the same for 38's text while zlib
-    compresses it. Peak RSS here is the largest fixture result's. Measure on a real large
-    result, with `ANALYSIS_LIMIT` downloads at once; the file can be written in the worker,
-    or in slices between which other requests are answered.
+  - **Owed** (#1597, T041b): the result files, on the service's main thread. After
+    #1597's review, the largest fixture result is the review's quadratic import (2,048
+    interactors of one accession, 200 KB, a 138 MB `result.json`): over HTTP, a server of
+    its own per run, five runs, peak RSS 153-155 MB for 37 (142-147 idle), 156-160 MB for
+    38, in 0.27-0.33 s and 0.94-1.00 s; before it, 37 held the file whole and 4,096
+    interactors were a 500. The 16 MB import (its 37 a 14.4 MB file, its 38 2.5 MB),
+    likewise: at #1597's head 37 1.60-1.80 s, peak RSS 316-322 MB, 37 with
+    `importableOnly=true` 1.88-2.01 s, 325-333 MB, 38 2.29-2.38 s, 230-245 MB; after the
+    review's fixes (written in parts, other requests answered between them) 37 1.76-1.94 s,
+    332-337 MB, with `importableOnly` 2.14-2.24 s, 342-346 MB, 38 2.12-2.42 s, 336-340 MB
+    (141-144 idle): the decoded result and each identifier's values written once hold the
+    rest. In the process alone, 1.5-1.6 s of writing (`Double.toString` of the
+    statistics, and the joins). Measure on a real large result, with `ANALYSIS_LIMIT`
+    downloads at once; the file can be written in the worker.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
     on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
     others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;
@@ -3821,6 +3872,10 @@ decision with its date and reasons.
     and in the Java outcome the Node service is removed.
   - A fallback smoke check joins the release checks: one analysis, one token read and
     one report through the fallback's four addresses (Node outcome only).
+  - **The stored form's format, after go-live** (#1597's review, F5): each bump of
+    `FORMAT` (stored-result.ts; 7 since T041b) discards every held result, so users'
+    tokens of the last seven days would be lost. Once the Node service answers users, a
+    bump needs a migration or a reader for the format before it.
 
   `deploy/nginx/test-config.sh` passes. Seen failing: the routes spec with nginx and the
   dev proxy disagreeing; the fallback check with one of the four addresses left on the

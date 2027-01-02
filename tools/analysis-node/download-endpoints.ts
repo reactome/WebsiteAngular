@@ -25,7 +25,11 @@
  * - 37, `result.json`: `importableOnly` as Spring binds it (one it cannot
  *   convert, its 400), the token, then a flag that trims to nothing, which
  *   Java unboxes (its 500), Spring's 400 (declared, as the token reads);
- *   the JSON as Spring's converter writes it, `application/json`, in parts.
+ *   the JSON as Spring's converter writes it, `application/json`, in parts
+ *   made as they are taken, chunked with no length, as Java writes JSON
+ *   (recorded on beta).
+ * - Both: a result whose file would write more than RESULT_FILE_LIMIT main
+ *   identifiers of interactions, 422 (declared; Java writes it).
  * - 38, `result.json.gz`: Spring's 406 for an Accept that takes neither
  *   `application/x-gzip` nor `application/gzip`; then, as the controller
  *   sets them before it reads the token, `Content-Disposition: attachment;
@@ -35,8 +39,8 @@
  *   its length, no `Content-Encoding` (as recorded from Java on beta). The
  *   text is compressed as it is written, in zlib's thread pool. Its header
  *   is Java's `GZIPOutputStream`'s, byte for byte (no time, no name, XFL 0,
- *   the OS byte 0, where zlib writes 3); the compressed stream is zlib's,
- *   not Java's (declared): it decompresses to Java's text.
+ *   the OS byte 0, where zlib writes 3); the compressed stream is Node's
+ *   zlib's, not Java's (declared): it decompresses to Java's text.
  */
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -45,7 +49,12 @@ import { analysisError, springError } from './answers.ts';
 import { foundCsv, notFoundCsv, pathwaysCsv } from './download-csv.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { readForToken } from './held.ts';
-import { resultJson, resultJsonText } from './result-json.ts';
+import {
+  interactionsWritten,
+  RESULT_FILE_LIMIT,
+  resultJson,
+  resultJsonText,
+} from './result-json.ts';
 import { namesResource } from './result-summary.ts';
 import { tokenName, TokenRefused } from './results.ts';
 import { booleanWithDefault, parameterValues, pathVariable } from './spring.ts';
@@ -103,6 +112,20 @@ function download(
   return { path, produces: ['text', 'csv'], handler };
 }
 
+/**
+ * A result whose file would write more than RESULT_FILE_LIMIT main
+ * identifiers of interactions (a few hundred KB imported can ask for GBs:
+ * result-json.ts), refused with 422 before a byte of it is written, where
+ * Java writes it (declared).
+ */
+function refusedAsTooLarge(stored: StoredResult): Answer | undefined {
+  const written = interactionsWritten(stored);
+  if (written <= RESULT_FILE_LIMIT) return undefined;
+  return analysisError(422, [
+    `The result is too large to write as one file: its interactions name ${String(written)} main identifiers, past ${String(RESULT_FILE_LIMIT)}`,
+  ]);
+}
+
 /** 37: DownloadController.downloadResultJSON. */
 const RESULT_JSON = `${DOWNLOAD}/result.json`;
 async function resultJsonAnswer(request: Request, service: Service): Promise<Answer> {
@@ -111,6 +134,8 @@ async function resultJsonAnswer(request: Request, service: Service): Promise<Ans
   const held = await heldResult(RESULT_JSON, request, service);
   if ('status' in held) return held;
   if (importableOnly === null) return springError(request, 400);
+  const tooLarge = refusedAsTooLarge(held.stored);
+  if (tooLarge) return tooLarge;
   const release = service.data.header.release;
   return {
     status: 200,
@@ -125,6 +150,8 @@ const ATTACHMENT = { 'Content-Disposition': 'attachment; filename="result.json.g
 async function resultGzipAnswer(request: Request, service: Service): Promise<Answer> {
   const held = await heldResult(RESULT_GZIP, request, service);
   if ('status' in held) return { ...held, headers: { ...held.headers, ...ATTACHMENT } };
+  const tooLarge = refusedAsTooLarge(held.stored);
+  if (tooLarge) return { ...tooLarge, headers: ATTACHMENT };
   const text = resultJsonText(held.token, service.data.header.release, held.stored);
   return {
     status: 200,
@@ -134,7 +161,12 @@ async function resultGzipAnswer(request: Request, service: Service): Promise<Ans
   };
 }
 
-/** Text in parts compressed as GZIPOutputStream writes it: its header's OS byte 0 (zlib's is 3). */
+/**
+ * Text in parts compressed as GZIPOutputStream writes it, its header's OS
+ * byte 0 (zlib's is 3): each part made as zlib, in its thread pool, takes the
+ * one before, so only the compressed file is held whole (its length is
+ * written first, as Java's file has one).
+ */
 export async function gzipped(parts: Iterable<string>): Promise<Buffer> {
   const chunks: Buffer[] = [];
   await pipeline(Readable.from(parts), createGzip(), async (compressed: AsyncIterable<Buffer>) => {

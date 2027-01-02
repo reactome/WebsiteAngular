@@ -19,11 +19,13 @@ import org.reactome.server.analysis.core.result.PathwayNodeSummary;
 import org.reactome.server.analysis.core.result.model.AnalysisSummary;
 import org.reactome.server.analysis.core.result.external.ExternalAnalysisResult;
 import org.reactome.server.analysis.core.result.external.ExternalPathwayNodeSummary;
+import org.reactome.server.analysis.core.result.external.ExternalStatistics;
 import org.reactome.server.analysis.core.result.utils.ExternalAnalysisResultCheck;
 import org.reactome.server.analysis.core.result.utils.ResultDataUtils;
 import org.reactome.server.analysis.service.helper.DownloadHelper;
 
 import java.io.File;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,6 +33,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the AnalysisService's result downloads write, for spec 040 T041b's fixture
@@ -57,8 +60,9 @@ import java.util.List;
  * warnings null, as a comparison's UserData has none; {@code aux}, the {@code interactors} case
  * given, through PathwayNodeData's public methods, what an analysis finds through an auxiliary
  * resource (ResourceFactory.getResource("EMBL")): an entity, an interactor and reactions in its
- * first pathway (and its importable TOTAL an FDR of its own, 0.125), and a pathway of its own found
- * through it alone (auxOnly), before it is saved.
+ * first pathway (and its importable TOTAL an FDR of its own, 0.125, and EMBL a counter with a
+ * p-value), the second pathway's TOTAL a null p-value, and a pathway of its own found through it
+ * alone (auxOnly), before it is saved.
  *
  * Compile analysis-core 74e3ffe's src/main/java and analysis-service 9b147e1's
  * helper/DownloadHelper.java unchanged, then this, with JDK 17's {@code javac --release 11}
@@ -103,6 +107,7 @@ public class ResultJsonProbe {
         }
         if (variant.equals("aux")) {
             aux(stored.getPathways().get(0).getData());
+            withoutTotalPValue(stored.getPathways().get(1).getData());
             stored.getPathways().add(auxOnly());
         }
         File saved = new File(folder, "result.bin");
@@ -122,7 +127,7 @@ public class ResultJsonProbe {
     }
 
     /** What an analysis finds through EMBL, an auxiliary resource, added as the analysis adds it. */
-    static void aux(PathwayNodeData data) {
+    static void aux(PathwayNodeData data) throws Exception {
         MainResource embl = (MainResource) ResourceFactory.getResource("EMBL");
         AnalysisIdentifier x1 = new AnalysisIdentifier("X1", List.of());
         MainIdentifier main = new MainIdentifier(embl, new AnalysisIdentifier("EMBL1", List.of()));
@@ -131,11 +136,37 @@ public class ResultJsonProbe {
         data.addReactions(embl, new HashSet<>(Arrays.asList(new AnalysisReaction(61L, "R-HSA-61"), new AnalysisReaction(63L, "R-HSA-63"))));
         // The importable TOTAL's own FDR, as an analysis's differs from the TOTAL's.
         data.setEntitiesFDR(true, 0.125);
+        // EMBL's own counter, with a p-value, as an analysis gives an auxiliary resource it
+        // found something in (entitiesResult, filled by setCounters; put here by reflection).
+        ExternalStatistics statistics = READ.readValue("{\"resource\":\"EMBL\",\"entitiesCount\":7,"
+                + "\"entitiesFound\":1,\"entitiesRatio\":0.75,\"entitiesPValue\":0.05,\"entitiesFDR\":0.06,"
+                + "\"interactorsCount\":2,\"interactorsFound\":1,\"interactorsRatio\":0.5,\"entitiesAndInteractorsCount\":9,"
+                + "\"entitiesAndInteractorsFound\":2,\"reactionsCount\":4,\"reactionsFound\":2,\"reactionsRatio\":0.125,\"exp\":[]}",
+                ExternalStatistics.class);
+        Class<?> counter = Class.forName("org.reactome.server.analysis.core.model.PathwayNodeData$Counter");
+        Constructor<?> make = counter.getDeclaredConstructor(PathwayNodeData.class, ExternalStatistics.class);
+        make.setAccessible(true);
+        Field results = PathwayNodeData.class.getDeclaredField("entitiesResult");
+        results.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<MainResource, Object> byResource = (Map<MainResource, Object>) results.get(data);
+        byResource.put(embl, make.newInstance(data, statistics));
+    }
+
+    /** The TOTAL's p-value null (an analysis's combinedResult where nothing was counted), by reflection. */
+    static void withoutTotalPValue(PathwayNodeData data) throws Exception {
+        Field combined = PathwayNodeData.class.getDeclaredField("combinedResult");
+        combined.setAccessible(true);
+        Object counter = combined.get(data);
+        Field pValue = counter.getClass().getDeclaredField("entitiesPValue");
+        pValue.setAccessible(true);
+        pValue.set(counter, null);
     }
 
     /**
-     * A pathway (R-HSA-650) whose one entity an analysis found through EMBL alone: the file's
-     * pathway with no entity, then X2 mapped to EMBL2 added as the analysis adds it.
+     * A pathway (R-HSA-650) whose entities an analysis found through EMBL alone: the file's
+     * pathway with no entity, then X2, Zq, BB, m7, Aa, kz, Q7, T5, r2 and w0, each mapped to EMBL-{id}, added as the
+     * analysis adds them.
      */
     static PathwayNodeSummary auxOnly() throws Exception {
         String json = "{\"stId\":\"R-HSA-650\",\"dbId\":650,\"name\":\"Pathway R-HSA-650\","
@@ -146,8 +177,10 @@ public class ResultJsonProbe {
                 + "\"entitiesAndInteractorsFound\":1,\"reactionsCount\":3,\"reactionsFound\":0,\"reactionsRatio\":0.25,\"exp\":[]}]}}";
         PathwayNodeSummary pathway = new PathwayNodeSummary(READ.readValue(json, ExternalPathwayNodeSummary.class));
         MainResource embl = (MainResource) ResourceFactory.getResource("EMBL");
-        pathway.getData().addEntity(new OtherIdentifier(embl, new AnalysisIdentifier("X2", List.of())),
-                new MainIdentifier(embl, new AnalysisIdentifier("EMBL2", List.of())));
+        // X2, then identifiers whose hashes order them otherwise (Aa and BB share one).
+        for (String id : List.of("X2", "Zq", "BB", "m7", "Aa", "kz", "Q7", "T5", "r2", "w0"))
+            pathway.getData().addEntity(new OtherIdentifier(embl, new AnalysisIdentifier(id, List.of())),
+                    new MainIdentifier(embl, new AnalysisIdentifier("EMBL-" + id, List.of())));
         return pathway;
     }
 

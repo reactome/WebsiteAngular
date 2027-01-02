@@ -18,9 +18,11 @@ export interface Answer {
   body?: string;
   /**
    * The body in parts, in place of `body`, each written in turn and never
-   * joined (a download's lines, T041a), so a large body is held once.
+   * joined: a list (a download's lines, T041a), held once and its length
+   * written first; or parts made as they are taken (a result file, T041b),
+   * never held whole, written chunked without a length.
    */
-  parts?: readonly string[];
+  parts?: readonly string[] | Iterable<string>;
   /** The body as bytes, in place of `body` (a compressed download, T041b). */
   bytes?: Uint8Array;
   headers?: Record<string, string>;

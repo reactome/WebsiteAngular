@@ -2,7 +2,8 @@
  * The whole result as a file (spec 040 T041b, contracts/operations.md 37 and
  * 38): analysis-core `74e3ffe`'s `ExternalAnalysisResult` of a stored
  * result, as analysis-service `9b147e1`'s DownloadController writes it, in
- * parts, never joined.
+ * parts made as they are taken, never joined: the file may be far larger than
+ * the result (an accession shared by n interactors is written n times n).
  *
  * - **Two writers.** Operation 37 returns the object to Spring's converter,
  *   whose mapper (WebConfig's) leaves a null member out and writes with
@@ -85,6 +86,11 @@ function object<T>(w: Writer, members: Members<T>): string {
     if (value !== null || w.nulls) out += `${out ? ',' : ''}"${name}":${value ?? 'null'}`;
   return `{${out}}`;
 }
+/**
+ * An object whose last member is written after it, in pieces: its head, to
+ * that member's name (given as its opening, `[`), its `}` left off.
+ */
+const opened = <T>(w: Writer, members: Members<T>) => object<T>(w, members).slice(0, -1);
 const list = (items: readonly string[]) => `[${items.join(',')}]`;
 const nullableText = (w: Writer, value: string | null) => (value === null ? null : w.text(value));
 const double = (value: number | null) => (value === null ? null : javaDouble(value));
@@ -240,36 +246,48 @@ function pathwayData(
     }
   }
 
-  const json = object<AnalysisStoredPathway['data']>(w, [
-    ['entities', list(entities)],
-    [
-      'interactors',
-      list(
-        [...interactors.entries()].map(([, { identifier, accessions }]) =>
-          object<AnalysisStoredInteractor>(w, [
-            ['id', rows.id(identifier)],
-            ['exp', rows.values(identifier)],
-            ['mapsTo', list(accessions.map((accession) => interactionJson.get(accession) ?? ''))],
-          ])
-        )
-      ),
-    ],
-    [
-      'reactions',
-      list(
-        [...reactions.values()].map(({ row, resources }) => {
-          const [dbId, stId] = result.reactions[row] ?? [0, ''];
-          return object<Reaction>(w, [
-            ['resources', list(resources.map((r) => w.text(r)))],
-            ['dbId', String(dbId)],
-            ['stId', w.text(stId)],
-          ]);
-        })
-      ),
-    ],
-    ['statistics', list(statistics)],
-  ]);
-  return { json, entityIds };
+  const reactionsJson = [...reactions.values()].map(({ row, resources }) => {
+    const [dbId, stId] = result.reactions[row] ?? [0, ''];
+    return object<Reaction>(w, [
+      ['resources', list(resources.map((r) => w.text(r)))],
+      ['dbId', String(dbId)],
+      ['stId', w.text(stId)],
+    ]);
+  });
+
+  // In pieces: each interactor names its interactions in full, so one accession shared by
+  // n interactors is written n times over, n main identifiers each (Java's shape). Nothing
+  // of a pathway is joined past one entity, interactor head or interaction.
+  type Data = AnalysisStoredPathway['data'];
+  function* data(): Generator<string> {
+    yield opened<Data>(w, [
+      ['entities', list(entities)],
+      ['interactors', '['],
+    ]);
+    let first = true;
+    for (const { identifier, accessions } of interactors.values()) {
+      yield (
+        (first ? '' : ',') +
+        opened<AnalysisStoredInteractor>(w, [
+          ['id', rows.id(identifier)],
+          ['exp', rows.values(identifier)],
+          ['mapsTo', '['],
+        ])
+      );
+      for (const [at, accession] of accessions.entries())
+        yield (at === 0 ? '' : ',') + (interactionJson.get(accession) ?? '');
+      yield ']}';
+      first = false;
+    }
+    yield (
+      '],' +
+      object<Data>(w, [
+        ['reactions', list(reactionsJson)],
+        ['statistics', list(statistics)],
+      ]).slice(1)
+    );
+  }
+  return { data, entityIds };
 }
 
 /**
@@ -375,13 +393,13 @@ function* parts(
   const keptIds = new Set<string>();
   let first = true;
   for (const pathway of result.pathways) {
-    const { json, entityIds } = pathwayData(w, result, pathway, importable, rows);
+    const { data, entityIds } = pathwayData(w, result, pathway, importable, rows);
     if (entityIds.length === 0) continue;
     for (const id of entityIds) keptIds.add(id);
     const species = result.species[pathway.species];
     yield (
       (first ? '' : ',') +
-      object<AnalysisStoredPathway>(w, [
+      opened<AnalysisStoredPathway>(w, [
         ['stId', w.text(pathway.stId)],
         ['dbId', String(pathway.dbId)],
         ['name', w.text(pathway.name)],
@@ -395,9 +413,11 @@ function* parts(
         ],
         ['llp', String(pathway.llp)],
         ['inDisease', String(pathway.inDisease)],
-        ['data', json],
+        ['data', ''],
       ])
     );
+    yield* data();
+    yield '}';
     first = false;
   }
   // The identifiers not found, as the stored set is read back; with importableOnly, then
@@ -418,17 +438,60 @@ function* parts(
   yield `]${w.nulls || warnings !== null ? `,"warnings":${warnings ?? 'null'}` : ''}}`;
 }
 
-/** Operation 37: the result as Spring's converter writes it, `importableOnly` or not. */
+/** Pieces joined into parts of at least `size` characters, so a part is neither a piece nor the file. */
+function* batched(pieces: Iterable<string>, size = 65_536): Generator<string> {
+  let part = '';
+  for (const piece of pieces) {
+    part += piece;
+    if (part.length >= size) {
+      yield part;
+      part = '';
+    }
+  }
+  if (part) yield part;
+}
+
+/**
+ * How many main identifiers the interactions of a result write: an
+ * accession met under n (main identifier, interactor) pairs of a pathway is
+ * written in full by each of them, n times n (before `importableOnly`). A
+ * file past RESULT_FILE_LIMIT of them is refused (download-endpoints.ts).
+ */
+export function interactionsWritten(result: StoredResult): number {
+  let written = 0;
+  for (const { interactors } of result.pathways) {
+    // Quadruples: an accession, the main identifier (a resource and an id), a submitted identifier.
+    const pairs = new Map<number, Set<string>>();
+    for (let i = 0; i + 3 < interactors.length; i += 4) {
+      const accession = interactors[i] ?? 0;
+      const met = pairs.get(accession) ?? new Set<string>();
+      pairs.set(accession, met);
+      met.add(
+        `${String(interactors[i + 1])},${String(interactors[i + 2])},${String(interactors[i + 3])}`
+      );
+    }
+    for (const met of pairs.values()) written += met.size * met.size;
+  }
+  return written;
+}
+
+/** The interactions' main identifiers a result file may write (about 35 bytes each): 5,000,000. */
+export const RESULT_FILE_LIMIT = 5_000_000;
+
+/**
+ * Operation 37: the result as Spring's converter writes it, `importableOnly`
+ * or not, in parts of 64 KB or so, made as they are taken.
+ */
 export const resultJson = (
   token: string,
   version: number,
   result: StoredResult,
   importableOnly: boolean
-) => [...parts(SPRING, token, version, result, importableOnly)];
+) => batched(parts(SPRING, token, version, result, importableOnly));
 
 /**
  * Operation 38's text, before it is compressed: as DownloadHelper's mapper
  * writes it, made part by part as the compressor takes it, never held whole.
  */
 export const resultJsonText = (token: string, version: number, result: StoredResult) =>
-  parts(PLAIN, token, version, result, false);
+  batched(parts(PLAIN, token, version, result, false));
