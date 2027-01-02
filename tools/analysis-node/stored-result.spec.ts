@@ -31,6 +31,8 @@ const SUMMARY: StoredSummary = {
   fileName: null,
   includeDisease: true,
   server: 'http://localhost',
+  gsaToken: null,
+  gsaMethod: null,
 };
 const human = data.sections['species.dbId'].indexOf(48887);
 
@@ -326,12 +328,16 @@ describe('the bytes', () => {
 
   it('refuses what is not a stored result of this format', () => {
     const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-    // Formats 1 (before T036's interactors), 2 (before T037's values) and 3 (before T038's
-    // species comparison) are not read: their held results are discarded.
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 1 }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 2 }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 3 }))).toThrow(NotStored);
-    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 5 }))).toThrow();
+    // Formats 1 (before T036's interactors), 2 (before T037's values), 3 (before T038's
+    // species comparison) and 4 (before T039's imports) are not read: their held results are
+    // discarded.
+    for (const format of [1, 2, 3, 4])
+      expect(() => decodeStored(bytes({ ...made(['P00001']), format }))).toThrow(NotStored);
+    expect(() => decodeStored(bytes({ ...made(['P00001']), format: 6 }))).toThrow();
+    // An import's resource summary is a list, or none (an analysis's).
+    expect(() => decodeStored(bytes({ ...made(['P00001']), resourceSummary: 'x' }))).toThrow(
+      NotStored
+    );
     // Warnings are a list, or none (a species comparison's): nothing else.
     expect(decodeStored(bytes({ ...made(['P00001']), warnings: null })).warnings).toBeNull();
     expect(() => decodeStored(bytes({ ...made(['P00001']), warnings: 'x' }))).toThrow(NotStored);

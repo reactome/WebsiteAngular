@@ -277,6 +277,11 @@ describe('what the review of #1550 found', () => {
     const answer = await post('/mapping/', 'AB\u001fCD');
     expect(answer.body).toBe('[{"identifier":"AB\\u001FCD","mapsTo":[]}]');
   });
+
+  it("writes a pair of surrogates as Jackson's UTF-8 generator does, each escaped (#1592's review)", async () => {
+    const answer = await post('/mapping/', 'X\u{1F600}Y');
+    expect(answer.body).toBe('[{"identifier":"X\\uD83D\\uDE00Y","mapsTo":[]}]');
+  });
 });
 
 /**

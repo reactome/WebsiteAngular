@@ -41,7 +41,7 @@
  * `AnalysisSummary` and `AnalysisResult` (measured, T038).
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
-import { javaJson } from '../java-compat/java-json.ts';
+import { jacksonUtf8 } from '../java-compat/java-json.ts';
 import { JavaNumberFormat, javaParseInt } from '../java-compat/java-numbers.ts';
 import { JAVA_SPACE, javaTrim } from '../java-compat/java-strings.ts';
 import { doubleList, jsonList, nonNullJson, RawJson } from './answers.ts';
@@ -187,7 +187,7 @@ const nullable = (counter: StoredCounter | undefined, at: DoubleAt): number | nu
  * `NCBI_NUCLEOTIDE`, which the contract's AnalysisResource does not list (as
  * T031 found for the mapping's).
  */
-export const resourceJson = (name: string) => new RawJson(javaJson(name));
+export const resourceJson = (name: string) => new RawJson(jacksonUtf8(name));
 
 /** `ComparatorFactory.compareTo`: a null last. */
 function compareNullable(a: number | string | null, b: number | string | null): number {
@@ -265,7 +265,7 @@ function comparator(result: StoredResult, query: SortQuery) {
 }
 
 /** A list sorted as `Collections.reverseOrder()` sorts it by count: descending, equal counts in place. */
-const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => b[1] - a[1]);
+export const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => b[1] - a[1]);
 
 /**
  * The main resources a pathway counts (`getResources`, its counters), each
@@ -274,7 +274,10 @@ const byCountDescending = <T>(entries: [T, number][]) => entries.sort((a, b) => 
 const mainCounters = (pathway: StoredPathway) =>
   pathway.counters.filter((counter) => counter[C.slot] >= 2);
 
-/** `setHitPathways`'s summaries: each main resource's pathways with a p-value there, and each species'. */
+/**
+ * `setHitPathways`'s summaries: each main resource's pathways with a p-value there, and each
+ * species'. An imported result's resources are the file's, as it was stored (T039).
+ */
 function summaries(result: StoredResult) {
   const byResource = new JavaHashMap<string, number>();
   const bySpecies = new JavaHashMap<number, number>({
@@ -291,7 +294,7 @@ function summaries(result: StoredResult) {
   return {
     resources: [
       [TOTAL, result.pathways.length] as [string, number],
-      ...byCountDescending([...byResource.entries()]),
+      ...(result.resourceSummary ?? byCountDescending([...byResource.entries()])),
     ],
     species: byCountDescending([...bySpecies.entries()]),
   };
@@ -431,6 +434,25 @@ function page<T>(items: T[], query: ResultQuery): T[] {
   return items.slice(Math.max(from, 0), Math.max(end, 0));
 }
 
+/**
+ * `AnalysisSummary` as Jackson writes it: every analysis's head, and an
+ * import's whole answer (operations 17 and 18, T039).
+ */
+export const summaryJson = (token: string, summary: StoredResult['summary']) =>
+  nonNullJson<AnalysisSummary>([
+    ['token', token],
+    ['projection', summary.projection],
+    ['interactors', summary.interactors],
+    ['type', summary.type],
+    ['sampleName', summary.sampleName],
+    ['species', summary.species],
+    ['text', summary.text],
+    ['includeDisease', summary.includeDisease],
+    ['fileName', summary.fileName],
+    ['gsaToken', summary.gsaToken],
+    ['gsaMethod', summary.gsaMethod],
+  ]);
+
 /** The stored result under `token`, filtered, sorted and paged, as the operations answer it. */
 export function resultAnswer(token: string, result: StoredResult, query: ResultQuery): RawJson {
   const { resources, species } = summaries(result);
@@ -438,20 +460,7 @@ export function resultAnswer(token: string, result: StoredResult, query: ResultQ
   kept.sort(comparator(result, query));
   const { summary, expression } = result;
   return nonNullJson<AnalysisResult>([
-    [
-      'summary',
-      nonNullJson<AnalysisSummary>([
-        ['token', token],
-        ['projection', summary.projection],
-        ['interactors', summary.interactors],
-        ['type', summary.type],
-        ['sampleName', summary.sampleName],
-        ['species', summary.species],
-        ['text', summary.text],
-        ['includeDisease', summary.includeDisease],
-        ['fileName', summary.fileName],
-      ]),
-    ],
+    ['summary', summaryJson(token, summary)],
     [
       'expression',
       nonNullJson<AnalysisResult['expression']>([

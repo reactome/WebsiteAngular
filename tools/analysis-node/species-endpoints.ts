@@ -122,6 +122,8 @@ async function compareHomoSapiensTo(
     fileName: null,
     includeDisease: true,
     server: serverName(request),
+    gsaToken: null,
+    gsaMethod: null,
   };
   const analyse = async () => {
     // Walked only when the comparison is not held already.

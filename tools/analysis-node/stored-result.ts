@@ -60,16 +60,16 @@ import { pathwayAverages } from './expression.ts';
  * pathway's interactors and the `names` they name; 3 (T037a) each submitted
  * identifier's values and each counter's averages of them (`exp`); 4 (T038)
  * the summary's `species`, a species comparison's, and warnings that may be
- * none (null), as a comparison's are.
+ * none (null), as a comparison's are; 5 (T039) an imported result: the
+ * summary's `gsaToken` and `gsaMethod`, any of Java's `AnalysisType`s, and
+ * the resource summary the file gave (`resourceSummary`).
  */
-const FORMAT = 4;
-
-/** The analysis types the identifiers operations and the species comparison store (Java's `AnalysisType`). */
-type StoredType = 'OVERREPRESENTATION' | 'EXPRESSION' | 'SPECIES_COMPARISON';
+const FORMAT = 5;
 
 /** `AnalysisSummary` as Java saves it, without the token (the store gives it). */
 export interface StoredSummary {
-  readonly type: StoredType;
+  /** Java's `AnalysisType`, by name: an import may name any of them (T039). */
+  readonly type: string;
   readonly projection: boolean;
   readonly interactors: boolean;
   /** The header's first name; null with no header, and for a species comparison. */
@@ -83,6 +83,9 @@ export interface StoredSummary {
   readonly includeDisease: boolean;
   /** `getServerName`: the protocol and host the request was made to. */
   readonly server: string | null;
+  /** An imported ReactomeGSA result's (T039); null for the rest. */
+  readonly gsaToken: string | null;
+  readonly gsaMethod: string | null;
 }
 
 /**
@@ -170,6 +173,13 @@ export interface StoredResult {
   /** What the pathways' interactors name: accessions, and what they interact with. */
   readonly names: readonly string[];
   readonly pathways: readonly StoredPathway[];
+  /**
+   * An imported result's resource summary (T039), as `AnalysisStoredResult`
+   * makes it from the file: each resource its entities and interactors name,
+   * as written, with the pathways naming it, in Java's order, after TOTAL and
+   * every pathway. Null for an analysis, whose summary is made from its counters.
+   */
+  readonly resourceSummary: readonly (readonly [name: string, pathways: number])[] | null;
 }
 
 /** What the operation knew of its submission, beyond the analysis. */
@@ -229,7 +239,7 @@ export const C = {
 const AUX_KIND = 2;
 
 /** A table's row for each key, the key added (by `add`) the first time it is asked for. */
-function rowsOf<K>(add: (key: K) => void): (key: K) => number {
+export function rowsOf<K>(add: (key: K) => void): (key: K) => number {
   const rows = new Map<K, number>();
   return (key) => {
     let row = rows.get(key);
@@ -407,6 +417,7 @@ export function storedResult(
     reactions,
     names,
     pathways: order.flatMap((i) => pathways[i] ?? []),
+    resourceSummary: null,
   };
   if (submitted.columnNames.length === 0) return result;
   return {
@@ -481,7 +492,8 @@ const isStored = (value: unknown): value is StoredResult =>
   Array.isArray(value['pathways']) &&
   value['pathways'].every(isPathway) &&
   Array.isArray(value['values']) &&
-  value['values'].every(isDoubles);
+  value['values'].every(isDoubles) &&
+  (value['resourceSummary'] === null || Array.isArray(value['resourceSummary']));
 
 /** What decodeStored throws for bytes that are not a stored form of this format. */
 export class NotStored extends Error {}

@@ -55,6 +55,8 @@ const isMembers = (node: unknown): node is { readonly [name: string]: unknown } 
 /** A JSON number, read where the parser is (sticky): a fraction or an exponent makes it a float. */
 const NUMBER = /-?(?:0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y;
 
+/** The space JSON allows between tokens (sticky). */
+const SPACE = /[ \t\n\r]*/y;
 /** A run of a text's characters that stand for themselves (sticky). */
 // eslint-disable-next-line no-control-regex -- the control characters are what ends a run
 const PLAIN = /[^"\\\u0000-\u001f]*/y;
@@ -76,7 +78,9 @@ function parseFirst(text: string): Node {
     throw new NotImportable(`The import is not JSON this service reads: ${why} at character ${at}`);
   };
   const space = () => {
-    while (at < text.length && ' \t\n\r'.includes(text.charAt(at))) at += 1;
+    SPACE.lastIndex = at;
+    SPACE.test(text);
+    at = SPACE.lastIndex;
   };
   const string = (): string => {
     at += 1;
@@ -276,27 +280,34 @@ export const list =
         ? node.map((element: unknown) => item(element, name))
         : refuse(name, 'a list');
 
+/** What an object's binders bind: each member's value, or null. */
+type Bound<S> = { readonly [K in keyof S]: S[K] extends Bind<infer T> ? T | null : never };
+
 /**
- * An object of one of the classes: its members, each bound by `build`'s
- * `member`; a member the class has not got refused, but the ignored ones.
+ * An object of one of the classes: each of its members bound by its binder
+ * in `members`; a member the class has not got refused, but the ignored ones.
  */
-export const object =
-  <T>(
-    names: readonly string[],
-    build: (member: <M>(bind: Bind<M>, name: string) => M | null) => T,
-    ignored: readonly string[] = []
-  ): Bind<T> =>
-  (node, name) => {
+export const object = <S extends Record<string, Bind<unknown>>>(
+  members: S,
+  ignored: readonly string[] = []
+): Bind<Bound<S>> => {
+  // In the members' order, which checkStatistics' messages follow.
+  const entries = Object.entries(members);
+  return (node, name) => {
     if (node === null) return null;
     if (!isMembers(node)) return refuse(name, 'an object');
     for (const member of Object.keys(node))
-      if (!names.includes(member) && !ignored.includes(member))
+      if (!Object.hasOwn(members, member) && !ignored.includes(member))
         refuse(member, `a member of ${name || 'the result'}`);
-    return build((bind, member) => {
+    const bound: Record<string, unknown> = {};
+    for (const [member, bind] of entries) {
       const found = Object.hasOwn(node, member) ? node[member] : undefined;
-      return found === undefined ? null : bind(found, member);
-    });
+      bound[member] = found === undefined ? null : bind(found, member);
+    }
+    // Each member of S is bound above by its own binder, which TypeScript cannot follow.
+    return bound as Bound<S>;
   };
+};
 
 /**
  * The import's text read as `bind` (the root), or NotImportable: by

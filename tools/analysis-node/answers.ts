@@ -1,6 +1,8 @@
 /**
  * The answers every family writes, as the Java AnalysisService writes them
- * (spec 040 T029): text, its own error envelope, and Spring Boot's.
+ * (spec 040 T029): text, its own error envelope, and Spring Boot's. A value
+ * is written as Spring's converter writes it, by Jackson's UTF-8 generator
+ * (jacksonUtf8: every surrogate an escape of its own, T039b).
  *
  * Java's Content-Type carries `;charset=UTF-8` on every body it writes: the
  * service sets `server.servlet.encoding.force`, so its response encoding is
@@ -9,7 +11,7 @@
 import type { Answer, Request } from './endpoint.ts';
 import { acceptable } from './spring.ts';
 import { javaDouble } from '../java-compat/java-double.ts';
-import { javaJson } from '../java-compat/java-json.ts';
+import { jacksonUtf8, javaJson } from '../java-compat/java-json.ts';
 import type { AnalysisError, AnalysisSpringError } from '../../projects/contract/analysis.ts';
 
 /** The statuses this service answers with, and Spring's HttpStatus reason phrase for each. */
@@ -30,7 +32,7 @@ export type ErrorStatus = keyof typeof REASONS;
 
 /** An object a controller returns under `produces = "application/json"`: Jackson's compact JSON. */
 export function json(value: unknown): Answer {
-  return { status: 200, type: 'application/json;charset=UTF-8', body: javaJson(value) };
+  return { status: 200, type: 'application/json;charset=UTF-8', body: jacksonUtf8(value) };
 }
 
 /** Text already written as JSON, for nonNullJson. */
@@ -67,8 +69,8 @@ export function nonNullJson<T>(members: JsonMember<T>[]): RawJson {
         ? value.text
         : double && typeof value === 'number'
           ? javaDouble(value)
-          : javaJson(value);
-    out.push(`${javaJson(name)}:${written}`);
+          : jacksonUtf8(value);
+    out.push(`${jacksonUtf8(name)}:${written}`);
   }
   return new RawJson(`{${out.join(',')}}`);
 }
@@ -93,18 +95,20 @@ export function text(body: string): Answer {
   return { status: 200, type: 'text/plain;charset=UTF-8', body };
 }
 
+/** A UTF-16 unit that is half of no pair. */
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
 /**
  * The AnalysisService's own error envelope, as its HandlerExceptionResolver
  * writes it: AnalysisError's toString (Jackson, field order code, reason,
  * messages) through println, so a newline follows it.
  */
 export function analysisError(status: ErrorStatus, messages: string[]): Answer {
-  const error: AnalysisError = { code: status, reason: REASONS[status], messages };
-  return {
-    status,
-    type: 'application/json;charset=UTF-8',
-    body: `${JSON.stringify(error)}\n`,
-  };
+  // toString is Jackson's writeValueAsString, which leaves a surrogate as it is, and the
+  // response's writer (Tomcat's C2BConverter) writes a lone one `?`: both measured (T039b).
+  const written = messages.map((message) => message.replace(LONE_SURROGATE, '?'));
+  const error: AnalysisError = { code: status, reason: REASONS[status], messages: written };
+  return { status, type: 'application/json;charset=UTF-8', body: `${javaJson(error)}\n` };
 }
 
 /**

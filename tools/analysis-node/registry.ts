@@ -6,6 +6,7 @@
 import type { Endpoint } from './endpoint.ts';
 import { databaseEndpoints } from './database-endpoints.ts';
 import { identifiersEndpoints } from './identifiers-endpoints.ts';
+import { importEndpoints } from './import-endpoints.ts';
 import { mappingEndpoints } from './mapping-endpoints.ts';
 import { speciesEndpoints } from './species-endpoints.ts';
 import { tokenEndpoints } from './token-endpoints.ts';
@@ -14,6 +15,7 @@ export const endpoints: Endpoint[] = [
   ...databaseEndpoints,
   ...identifiersEndpoints,
   ...mappingEndpoints,
+  ...importEndpoints,
   ...speciesEndpoints,
   ...tokenEndpoints,
 ];

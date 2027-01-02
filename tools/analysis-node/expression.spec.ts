@@ -53,6 +53,8 @@ function made(identifiers: string[], interactors = false): StoredResult {
       fileName: null,
       includeDisease: true,
       server: null,
+      gsaToken: null,
+      gsaMethod: null,
     },
     projectTo: null,
     columnNames: ['a', 'b'],
@@ -172,7 +174,8 @@ function handMade(
     0.5,
   ];
   return {
-    format: 4,
+    format: 5,
+    resourceSummary: null,
     release: 99,
     summary: {
       type: 'EXPRESSION',
@@ -184,6 +187,8 @@ function handMade(
       fileName: null,
       includeDisease: true,
       server: null,
+      gsaToken: null,
+      gsaMethod: null,
     },
     projectTo: null,
     expression: { columnNames: ['a', 'b'], min: 1, max: 20 },
