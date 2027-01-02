@@ -2993,11 +2993,12 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     with no columns the check's loop passes nothing over, so it was never reached.
   - **/simplify** (one reviewer, the host's one-agent rule): `rowsOf` and
     `byCountDescending` shared, not copied; an identifier's rows found by its id, their
-    values compared with `Object.is`, not a string of every value; the TOTALs' unions kept
+    values compared with `Object.is` (quadratic: undone by #1592's review, below); the TOTALs' unions kept
     while walking, not rebuilt per counter; `mainIndex` remembered per name; the mapped
     and submitted identifiers' tables per resource, no keys joined and split; the check's
     loop names its place only for a message; an object's members listed once per binder;
-    `consumesProblem` takes a read-only list; an unknown type `need`ed, not stored `''`.
+    `consumesProblem` took a read-only list (undone by the review, so the move is a move);
+    an unknown type `need`ed, not stored `''`.
     The answers fixture caught one slip in it (the samples' table numbered per resource).
     Left: checking a held import's text again (Java checks every request too), one
     escape pass in `jacksonUtf8`, the summary type's union, a helper for species and
@@ -3010,6 +3011,37 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
     read and check 0.45-0.71 s, the stored form 0.25-0.35 s (0.45-0.50 s before it),
     `encodeStored` 0.12-0.15 s (4.6 MB), a read's decode 0.05-0.07 s: 0.8-1.2 s on the
     main thread, **owed to T047** (its item).
+  - **#1592's review** (2 Jan 2027, of `9486e6a6`; each finding reproduced, each new
+    test seen failing first):
+    - **Quadratic stored form:** one pathway of N entities all `"id":"A"` with values of
+      their own passes Java's check (it looks at entity 1 alone); the simplify pass's walk
+      of an id's earlier rows took 0.88 s at 5,000 and 10.5 s at 20,000 (1.4 MB) on the
+      main thread, where Java's whole probe run took 1.74 s. Rows keyed by the values' text
+      again (a double's shortest text names it exactly, `-0` apart): 17 ms and 52 ms. The
+      spec counts the reads of the entities' values through a proxy: 4,010,000 at 2,000
+      before, under 20 an entity now.
+    - **Every POST's 50 MB bound:** the register's row named 11–14; now 5–8, 11–14, 17, 23,
+      28 and 33 (the server reads any POST's body first; operations 3 and 20 are GETs).
+    - **check-move:** `jacksonUtf8` moved with its comment unchanged (the measurement noted
+      in java-json's module comment), and `consumesProblem`'s read-only parameter undone:
+      `scripts/check-move.mjs origin/v100` reports the move alone.
+    - **Surrogates wired:** `ImportProbe.java` now writes its lines with every non-ASCII
+      character escaped (System.out wrote a lone surrogate `?`, so the harness could not
+      witness one), and `summaryText` and `r21Text`, the two answers as the UTF-8
+      generator writes them. Regenerated: every earlier case's answers the same; the case
+      `surrogates` (a pair and lone surrogates in the sample name, a pathway's name, an
+      identifier, a warning, `gsaMethod`; a resource written `\u001Funiprot`) compared
+      byte for byte over HTTP for operations 17 and 21, and a mapping's pair in
+      mapping-endpoints.spec.ts. Its mutants now caught: nonNullJson, `json()` and
+      `resourceJson` writing by `javaJson` or JSON.stringify.
+    - **Mutants left:** the 503 (analyses not started) now tested. A null server passed
+      to `importedResult` is not read by any operation yet (T041's `result.json` will).
+      A reaction met again taking a new row is equivalent: every read answers reactions by
+      their database ids, and the row's stId is answered nowhere.
+    - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: all 31
+      caught (the 27 above, those wiring and the 503's).
+    - **The import key's charset:** Java's MD5 is of `json.getBytes()` (the JVM's default
+      charset), this one of UTF-8; added to the register's row.
 - [ ] T039c [US3] Import by upload: operation 18. The file read as
       `AnalysisHelper.getAnalysisStoredResult(InputStream)` reads it: empty, 415; Tika
       deciding a zip (its first entry), a gzip or octet-stream (`GZIPInputStream`, its
@@ -3197,7 +3229,9 @@ decision with its date and reasons.
     check, and, with T039b's storing as drafted, 1.1 s in all (the stored form 0.45-0.59 s,
     `encodeStored` 0.12-0.15 s); a token read of it 0.05-0.06 s to decode. As merged
     (#1592, five runs): read and check 0.45-0.71 s, the stored form 0.25-0.35 s,
-    `encodeStored` 0.12-0.15 s, decode 0.05-0.07 s, 0.8-1.2 s in all. Measure a real
+    `encodeStored` 0.12-0.15 s, decode 0.05-0.07 s, 0.8-1.2 s in all. An adversarial
+    import (#1592's review: one pathway, 20,000 entities of one id, 1.4 MB) 0.12 s to read
+    and check and 0.05 s to store since its fix (10.5 s before). Measure a real
     ReactomeGSA result; if it does not pass, the import can be read, checked and stored in
     a worker, as an analysis is.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
