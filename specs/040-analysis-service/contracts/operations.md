@@ -343,8 +343,29 @@ as the fixed Java, except for the declared differences. "Task" names the
     (`fixtures/import-jdk11.json`), none judged against golden (research R2).
   - Where Java throws its NullPointerException (its 500), or keeps what its reads cannot
     answer, the caller's 400 (declared).
-- **The upload (18)** (T039c) reads the file as `getAnalysisStoredResult(InputStream)`
-  does, Tika deciding whether it is a zip, gzip or text file, then as 17.
+- **The upload (18)** (T039c), as ImporterController.getPostFile and
+  `getAnalysisStoredResult(MultipartFile, request)` read it (import-file.ts), then as 17;
+  T040's 19 reads a fetched body the same way.
+  - The form's first `file` part: none, Spring's 400; empty, 415 (UnsupportedMediaType,
+    no message). The form read as 7, 8, 13 and 14 read theirs.
+  - Tika 2.0.0 names the file's type, taken as a substring: `application/zip`, the zip's
+    first entry as ZipInputStream reads it (its local header only; no entry, an encrypted
+    one, a method other than stored or deflated, a data descriptor on a stored one, a size
+    or CRC that does not match, 415); `application/gzip` or `application/octet-stream`,
+    the file as GZIPInputStream reads it (its members one after another; past a member's
+    trailer it looks for another only where bytes remain unread or more than 26 are in its
+    512-byte buffer, and passes over what is no header); otherwise the file itself, taken
+    only where the type names `text/plain` or `application/json`. Nested compression is
+    not undone.
+  - Read as UTF-8 (the JVM's default charset, malformed bytes replaced, a BOM kept); an
+    inflated text's type named again from its UTF-8 bytes, taken only as `text/plain` or
+    `application/json`. Whatever the JDK's readers refuse is 415.
+  - Declared: what a compressed file inflates to is bounded at 50 MB, and a gzip's
+    members at 10,000, past either 413 (Java reads them all); a zip entry's name that is
+    not UTF-8, Java's 500, is 415; a run of thousands of empty gzip members, Java's
+    StackOverflowError (its 500), read.
+  - Measured on JDK 11 with the service's own AnalysisHelper on 85 synthetic files
+    (`fixtures/upload-jdk11.json`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

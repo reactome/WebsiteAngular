@@ -4,8 +4,10 @@
  * `AnalysisHelper.getAnalysisStoredResult(String, request)`
  * (analysis-service `9b147e1`) -- the result JSON, as `/download/{token}/
  * result.json` gives it or ReactomeGSA writes it, kept under a token of its
- * own, which every token operation reads. The upload (18) is T039c's, and
- * the one by address (19) T040's.
+ * own, which every token operation reads; and the upload (18, T039c):
+ * ImporterController.getPostFile, the form's `file` part read as
+ * `getAnalysisStoredResult(MultipartFile, request)` reads it
+ * (import-file.ts), then as 17's text. The one by address (19) is T040's.
  *
  * In the order Java runs:
  *
@@ -25,13 +27,20 @@
  * 5. `new AnalysisStoredResult(token, result)`, kept; the answer its
  *    `AnalysisSummary`.
  *
+ * For the upload, step 1 is the form's `file` part: none, Spring's 400
+ * (MissingServletRequestPartException); empty, or a file Java would not
+ * read (import-file.ts), its 415 (UnsupportedMediaTypeException); one that
+ * inflates past import-file.ts's bound, or holds more gzip members than
+ * its bound, node's own 413.
+ *
  * Where Java throws its NullPointerException (steps 3 and 5) this is the
  * caller's 400 (documentation/declared-differences.md).
  */
-import { analysisError, jsonAnswer } from './answers.ts';
-import { textBody } from './body.ts';
+import { analysisError, jsonAnswer, springError, UPLOAD_LIMIT } from './answers.ts';
+import { readForm, textBody, unreadableForm } from './body.ts';
 import type { Answer, Endpoint, Request, Service } from './endpoint.ts';
 import { held } from './held.ts';
+import { GZIP_MEMBERS, readImportFile } from './import-file.ts';
 import { NotImportable } from './import-json.ts';
 import { checkImport, importedResult } from './import-result.ts';
 import { summaryJson } from './result-summary.ts';
@@ -65,6 +74,31 @@ async function getPostText(request: Request, service: Service): Promise<Answer> 
   return typeof json === 'string' ? imported(request, service, json) : json;
 }
 
+/** Operation 18: the result uploaded, the form's `file` part. */
+async function getPostFile(request: Request, service: Service): Promise<Answer> {
+  const form = readForm(request, []);
+  if ('status' in form) return form;
+  if (form.file === null) return springError(request, 400);
+  if (form.unreadable !== undefined) return unreadableForm(form.unreadable);
+  // MultipartFile.isEmpty: Java's 415 before it reads anything (the reading would refuse it too).
+  if (form.file.length === 0) return analysisError(415, []);
+  // What a compressed file inflates to is bounded at the upload limit (declared).
+  const read = readImportFile(form.file, UPLOAD_LIMIT);
+  if ('text' in read) return imported(request, service, read.text);
+  switch (read.refused) {
+    case 'unsupported':
+      return analysisError(415, []);
+    case 'too-large':
+      return analysisError(413, [
+        `The file inflates past ${Math.floor(UPLOAD_LIMIT / 1024 / 1024)} MB, the most this service reads`,
+      ]);
+    case 'too-many-members':
+      return analysisError(413, [
+        `The file holds more than ${String(GZIP_MEMBERS)} gzip members, the most this service reads`,
+      ]);
+  }
+}
+
 export const importEndpoints: Endpoint[] = [
   {
     path: '/AnalysisService/import/',
@@ -77,5 +111,12 @@ export const importEndpoints: Endpoint[] = [
     ],
     produces: ['application', 'json'],
     handler: getPostText,
+  },
+  {
+    path: '/AnalysisService/import/form',
+    method: 'post',
+    consumes: [['multipart', 'form-data']],
+    produces: ['application', 'json'],
+    handler: getPostFile,
   },
 ];

@@ -3042,7 +3042,7 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       caught (the 27 above, those wiring and the 503's).
     - **The import key's charset:** Java's MD5 is of `json.getBytes()` (the JVM's default
       charset), this one of UTF-8; added to the register's row.
-- [ ] T039c [US3] Import by upload: operation 18. The file read as
+- [x] T039c [US3] Import by upload: operation 18 (#1593). The file read as
       `AnalysisHelper.getAnalysisStoredResult(InputStream)` reads it: empty, 415; Tika
       deciding a zip (its first entry), a gzip or octet-stream (`GZIPInputStream`, its
       members, trailing bytes ignored) or text, then the text Tika calls text or JSON; a
@@ -3050,6 +3050,98 @@ HashSet(Math.max((int) (size / 0.75f) + 1, 16))` (its bytecode, `javap`), adding
       compressed file may inflate to (Java has none), declared. T040's operation 19 reads
       the fetched body the same way. Seen failing: a gzipped import refused, or a zip's
       second entry read.
+  - **Done** (#1593): `import-file.ts`, a leaf, reads the file as
+    `getAnalysisStoredResult(InputStream)` does: Tika's type (java-compat's `tika-sniff.ts`,
+    its window now exported as `SNIFFED_BYTES`) as a substring; a zip's first entry as
+    ZipInputStream reads it (readLOC's refusals, a ZIP64 field, readEnd's sizes and CRC,
+    the data descriptor's optional signature and 16 bytes read); a gzip or octet-stream
+    file as GZIPInputStream reads it, member after member, the JDK's 512-byte buffer
+    followed so that a trailing header is looked at only where JDK 11's `readTrailer`
+    looks (bytes unread, or more than 26 in the buffer); the text UTF-8 (javaUtf8), an
+    inflated text's type asked again of its UTF-8 bytes. Operation 18 in
+    `import-endpoints.ts`: the form's `file` part (none, Spring's 400; empty, 415), then
+    operation 17's path, so the same text gets the same token. T040's operation 19 is to
+    call `readImportFile` on the fetched body.
+  - **Security:** what a file inflates to is bounded at the upload limit (50 MB, the text
+    operation 17 takes): zlib stops at the bound (`maxOutputLength`), the members of a
+    gzip counted together, nothing past it held; past it node's own 413. A gzip's members
+    are bounded at 10,000 (#1593's review, below); past them node's own 413. The upload
+    itself is already at most 50 MB (commons-fileupload's 413). A malformed stream is
+    zlib's refusal, a 415, never a crash. A 1 GiB bomb in a megabyte is refused with the
+    bound's memory (spec).
+  - **Register:** two rows (the bound and its 413; a zip entry's name not UTF-8, Java's
+    IllegalArgumentException and 500, here 415); the import rows and the upload rows
+    (multi-byte charsets, a reading that throws; the results folder's rows) name
+    operation 18 too. The section 30, the total 237 (32 and 239 after #1593's review).
+  - **Evidence, independent:** `java-probes/UploadProbe.java` runs the service's own
+    AnalysisHelper on JDK 11 (file.encoding UTF-8, its WEB-INF/lib: tika-core 2.0.0,
+    commons-io 2.11.0): the built war's class, and analysis-service `9b147e1`'s source
+    compiled afresh, gave the same lines. It overrides only the public
+    `getAnalysisStoredResult(String, request)` to keep the text, so Tika, ZipInputStream,
+    GZIPInputStream and IOUtils run unmodified. `fixtures/upload-jdk11.json`: 72 synthetic
+    files (`java-probes/upload-cases.ts`, each file's bytes kept): 30 read, 41 Java's 415,
+    one its 500. Each is read here as Java read it, text for text (import-file.spec.ts),
+    and over HTTP answered as operation 17 answers Java's text (import-endpoints.spec.ts).
+    The JDK's buffer rule was predicted from its source and then measured: 26 bytes after
+    a member not looked at, 27 looked at; a header straddling the 512-byte read looked at,
+    the same header within it not. **Circular:** the files are mine, and the bound.
+    Recordings: `operations.json` has operation 18 answering operation 17's token for the
+    same text, as here.
+  - **Seen failing:** on `origin/v100`'s `import-endpoints.ts` a gzipped import uploaded
+    to operation 18 got Spring's 404; with the change, the same token, summary and every
+    token operation's answers as operation 17 gives for the text (Java's, from
+    `import-jdk11.json`). The fixture's cases, the missing file, the encoded field name and
+    the bound failed the same way.
+  - **Mutants**, from kept copies, restored with `cp`, compared with `cmp`, run again
+    after the simplify pass: 32 of 34 caught (a zip read as gzip, one member only, 26 as
+    27, a buffer of 1,024, no trailing look, reserved flags refused, the header's CRC,
+    the trailer's CRC or size unchecked, a chunk's CRC not chained, the inner type not
+    asked or asked of the inflated bytes, any plain file taken, the descriptor always
+    signed or read in 12 bytes, a zip entry's compressed size, size or CRC unchecked, an
+    encrypted or stored-with-descriptor entry taken, a stored CRC unchecked, the ZIP64
+    field ignored or read at 8 bytes, the name unchecked, no bound, a bound per member, a
+    bound off by one, a stored entry past it, the missing file a 415, the 413 a 415, an
+    unreadable form passed over, the endpoint's bound unlimited). Two equivalent: the
+    unread bytes counted from the buffer alone (where they differ nothing follows the
+    trailer, so no header is found), and the empty file's check (Tika calls an empty file
+    octet-stream, whose gzip header is refused: the same 415). Two first survived (a zip's compressed size unchecked, a stored entry with a descriptor taken): each got a case (`zip-compressed-size-wrong`, `zip-stored-descriptor-sized`), measured on JDK 11.
+  - **/simplify** (one reviewer): the bound passed by the endpoint (`UPLOAD_LIMIT`), not a
+    second constant; Tika's window exported, not copied; plain numbers, not BigInt, in the
+    zip reader; a zip with no entry refused where found; a gzip's chunks joined once, each
+    member's CRC chained over its chunks; the specs' zip and bomb from
+    `upload-cases.ts`. Left: one helper for the four upload steps operations 7, 8, 13, 14
+    and 18 share (`readForm`, the missing file, the unreadable form), which touches two
+    other families.
+  - **Timing and memory**: T047's item (#1593).
+  - **#1593's review** (2 Jan 2027, of `5fd53608`; each finding reproduced, each new test
+    seen failing first):
+    - **F1, a file of many members (DoS):** each member cost a zlib stream of its own on
+      the thread pool: 52,428 empty members (1 MB) took 4.1 s here, the review's 49 MB of
+      them 154 s of CPU before a 415 (Java reads 49 MB of one-byte members in 3.4 s). Now
+      each deflate stream is inflated at once (`inflateRawSync`, stopped at the bound),
+      and a gzip's members are bounded at 10,000 (declared): 1 MB, 4 MB and 49 MB of
+      empty members refused in 0.13-0.25 s; 10,000 one-byte members read in 0.15 s, 49 MB
+      of them refused in 0.18 s. Seen failing: 10,001 members read (not refused) over the
+      bound, and a million empty members past the test's 60 s. The reading is now at most
+      the bound's inflating and 10,000 headers, about a third of a second, on the main
+      thread, so a caller's going away is not watched for: what follows is operation 17's.
+    - **F2, empty members in a row:** GZIPInputStream.read calls itself for each, so
+      Java overflows its stack: measured 4,000 read and 8,000 a StackOverflowError (its
+      500); in a fresh JVM 6,700 read and 6,750 overflow, fewer once warm (6,550 overflowed
+      after others). Node reads them as any members (declared). Cases
+      `gzip-empty-members-4000` and `-8000`.
+    - **F3, cases the mutants passed:** a trailing header whose extra field runs past the
+      file, a trailing header of method 0, three members where the JDK's buffer decides
+      whether the third header is looked at (data ending at 1,040, 1,058, 1,060), a ZIP64
+      field longer than the extra holding it (two), and the review's two fuzz files whose
+      extra field runs past the file. Measured through UploadProbe and added (85 cases;
+      those over 4 KiB named by their SHA-256, not kept as base64). Each of the five
+      mutants now caught.
+    - **Mutants** after the fixes, from kept copies, restored with `cp`, `cmp`: 40 of 42
+      caught; the two equivalent ones as before. A new case: the bound met exactly by one
+      member and passed by a byte of the next (zlib's bound cannot be 0).
+    - **Register:** two rows (the members' bound; Java's overflow); the section 32, the
+      total 239.
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -3234,6 +3326,22 @@ decision with its date and reasons.
     and check and 0.05 s to store since its fix (10.5 s before). Measure a real
     ReactomeGSA result; if it does not pass, the import can be read, checked and stored in
     a worker, as an analysis is.
+  - **Owed** (#1593, T039c): an upload's inflating, operation 18 (T040's 19 reads the same
+    way). Five uploads each over HTTP, one fresh server each, the fixture's data file
+    (`scratchpad`, not kept). As merged after #1593's review (inflating synchronous, on
+    the main thread): a 50 MB gzip bomb (copies of a flushed MiB of spaces, some 50 GB
+    inflated) refused with the 413 in 0.08-0.21 s, the server's peak RSS 369 MB (107 MB
+    idle); a 47 MB gzip of stored blocks inflating to 49.3 MB of text in 0.35-0.43 s (a
+    400 from the check), peak RSS 491 MB; a 10.5 MB gzip of a 48 MiB JSON text in
+    0.90-1.08 s (a 400 from the check), peak RSS 486 MB. The reading alone
+    (import-file.ts): 0.02-0.07 s, 0.13-0.15 s and 0.22-0.23 s, all of it holding the
+    main thread. Before the review (streams on zlib's thread pool): 0.23-0.38 s,
+    0.47-0.60 s and 1.13-1.32 s over HTTP, peak RSS 416, 541 and 639 MB. Many members
+    (#1593's review, F1): 1 MB of empty members (52,428) 4.1 s before, 0.13 s after; the
+    review's 49 MB of them 154 s of CPU before, 0.25 s (0.76 s of CPU) after, refused at
+    the 10,000-member bound. Then the text is operation 17's (the item above). With
+    `ANALYSIS_LIMIT` uploads at once each may hold its 50 MB body and 50 MB inflated, and
+    its text: measure against the container's limit.
   - **Owed** (#1589, T038): the species comparison's first answer, on release 99's data:
     on a synthetic file of its shape, human with itself took 0.55-0.67 s over HTTP (the
     others 0.22-0.29 s, a repeat under 0.1 s). Of that, the worker's analysis 0.36-0.40 s;
