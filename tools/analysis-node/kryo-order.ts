@@ -25,6 +25,7 @@
  * `InteractorIdentifier`'s `Objects.hash(id's, accession's)`.
  */
 import { JavaHashMap } from '../java-compat/java-hashmap.ts';
+import { longHash } from './core/mapping.ts';
 import type { StoredPathway, StoredResult } from './stored-result.ts';
 
 export const stringHash = JavaHashMap.stringHash;
@@ -85,9 +86,13 @@ export function kryoMapSet<K, V>(
 /**
  * A pathway's `entities` as Kryo reads them back: each `Identifier` (a
  * submitted identifier, a row of the result's `identifiers`, under the key's
- * resource) with its main identifiers (rows of `samples`).
+ * resource, a row of `keyResources`) with its main identifiers (rows of
+ * `samples`).
  */
-export function entitiesRead(result: StoredResult, pathway: StoredPathway): [number, number[]][] {
+export function entitiesRead(
+  result: StoredResult,
+  pathway: StoredPathway
+): [identifier: number, samples: number[], keyResource: number][] {
   const resourceOf = (r: number) => result.resources[r]?.name ?? '';
   // Triples: a submitted identifier, the key's resource, a sample row; an Identifier is the first two.
   const keys = result.keyResources.length;
@@ -109,7 +114,7 @@ export function entitiesRead(result: StoredResult, pathway: StoredPathway): [num
       const [r, id] = result.samples[sample] ?? [0, ''];
       return hash31(stringHash(resourceOf(r)), stringHash(id));
     }
-  ).map(([key, samples]) => [identifierOf(key), samples]);
+  ).map(([key, samples]) => [identifierOf(key), samples, key % keys]);
 }
 
 /** `InteractorIdentifier.hashCode`: `Objects.hash(id.hashCode(), mapsTo)`, 31 * (31 + id) + accession. */
@@ -149,4 +154,20 @@ export function interactorsRead(
       return interactorHash(result.identifiers[identifier] ?? '', name(accession));
     }
   ).map(([main, interactors]) => [split(main), interactors.map(split)]);
+}
+
+/**
+ * A pathway's `reactions` as Kryo reads them back: each main resource (a row
+ * of the result's) with its reactions (rows of the result's `reactions`), in
+ * the rebuilt orders; an `AnalysisReaction` hashed by its database id.
+ */
+export function reactionsRead(result: StoredResult, pathway: StoredPathway): [number, number[]][] {
+  const pairs: [number, number][] = [];
+  for (let i = 0; i + 1 < pathway.reactions.length; i += 2)
+    pairs.push([pathway.reactions[i] ?? 0, pathway.reactions[i + 1] ?? 0]);
+  return kryoMapSet(
+    pairs,
+    (r) => stringHash(result.resources[r]?.name ?? ''),
+    (reaction) => longHash(result.reactions[reaction]?.[0] ?? 0)
+  );
 }

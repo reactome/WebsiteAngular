@@ -80,11 +80,45 @@ export function health(state: DataState) {
 function write(response: express.Response, answer: Answer) {
   response.status(answer.status);
   for (const [name, value] of Object.entries(answer.headers ?? {})) response.setHeader(name, value);
+  if (answer.parts) return void writeParts(response, answer.type, answer.parts);
   if (answer.body === undefined) return void response.end();
   if (answer.type) response.setHeader('Content-Type', answer.type);
   // Bytes, which Express sends without writing its own charset into the type.
   response.send(Buffer.from(answer.body, 'utf8'));
 }
+
+/**
+ * A body in parts, as UTF-8: its length first (Java's file has one), then
+ * each part as the client takes it (`drain`), none for a HEAD.
+ */
+async function writeParts(
+  response: express.Response,
+  type: string | undefined,
+  parts: readonly string[]
+) {
+  let length = 0;
+  for (const part of parts) length += Buffer.byteLength(part, 'utf8');
+  if (type) response.setHeader('Content-Type', type);
+  response.setHeader('Content-Length', String(length));
+  if (response.req.method === 'HEAD') return void response.end();
+  for (const part of parts) {
+    if (response.destroyed) return;
+    if (!response.write(part, 'utf8')) await drained(response);
+  }
+  response.end();
+}
+
+/** When the client has taken what was written, or has gone. */
+const drained = (response: express.Response) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      response.off('drain', done);
+      response.off('close', done);
+      resolve();
+    };
+    response.on('drain', done);
+    response.on('close', done);
+  });
 
 /**
  * One endpoint's answer, in Spring's order: an upload that commons-fileupload
@@ -151,14 +185,18 @@ export function app(state: () => DataState) {
   const spellings = (path: string) => (path.endsWith('/') ? [path] : [path, `${path}/`]);
   // A path variable is one segment, matched undecoded (the handler decodes it as
   // Spring does, where Express's decoding would throw on an escape that is not UTF-8).
+  // A variable that is a whole segment is not empty; one within a segment (`{filename}.csv`)
+  // may be, as Spring's RegexPathElement `(.*)` takes it.
+  const segment = (part: string) =>
+    /^\{\w+\}$/.test(part)
+      ? '[^/]+'
+      : part
+          .split(/\{\w+\}/)
+          .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('[^/]*');
   const route = (path: string) =>
     path.includes('{')
-      ? new RegExp(
-          `^${path
-            .split(/\{\w+\}/)
-            .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-            .join('[^/]+')}/?$`
-        )
+      ? new RegExp(`^${path.split('/').map(segment).join('/')}/?$`)
       : spellings(path);
 
   server.get(spellings('/health'), (_request, response) => {

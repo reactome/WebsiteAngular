@@ -32,6 +32,7 @@ const SHARED: Record<string, string[]> = {
   body: ['answers', 'spring'],
   'result-summary': ['answers'],
   'found-summary': ['answers', 'result-summary'],
+  'download-csv': ['answers', 'result-summary'],
   'import-result': ['result-summary'],
   'address-body': ['answers'],
 };

@@ -401,6 +401,39 @@ as the fixed Java, except for the declared differences. "Task" names the
     internationalised host is fetched by its punycode (declared).
   - Measured on JDK 11 with the service's own AnalysisHelper on 47 addresses served on
     127.0.0.1 (`fixtures/url-jdk11.json`, `java-probes/UrlProbe.java`).
+- **The CSV downloads (34–36)** (T041a), as DownloadController and DownloadHelper
+  (analysis-service `9b147e1`) write them, from the stored result (download-csv.ts):
+  - Spring's 406 for an Accept that takes no `text/csv`; then the token, as the token
+    reads read it (400, 404, 410, Java's envelope with no message); then a `resource`
+    (34, 35) that names none, 400 (FR-024, where Java writes the header alone); then the
+    file: `text/csv;charset=UTF-8`, `Accept-Ranges: bytes`, its length, no
+    `Content-Disposition` (as recorded from Java on beta). The `{filename}` may be any
+    text, an empty one too; Java's 500 for one of more than 214 bytes, and its 206 for a
+    `Range`, are declared differences. The lines are written one by one, never joined.
+  - Nothing is escaped or quoted but four columns: a pathway's name, the submitted
+    identifiers found, the entities mapped and the reactions are put between `"` as they
+    are. Numbers as `StringBuilder.append` writes an Integer and a Double (`1.0E-5`,
+    `-0.0`, `NaN`), a null `null`; a lone surrogate `?` (the FileWriter's UTF-8, the
+    image's default charset).
+  - 34: every stored pathway (`includeDisease` is not applied); for a resource, those with
+    a reaction found in it, none for one that is no main or auxiliary resource; by the
+    TOTAL's or the resource's p-value ascending, nulls last, ties by `genericCompare`, then
+    the stored order. The counts found are counted from the pathway's entities,
+    interactors and reactions; the totals, ratios, p-value, FDR and averages are the
+    counter's (none: 0, `null`, and the averages computed). Java's slips are kept: TOTAL's
+    mapped entities are written only where an interactor was found; a resource's row lists
+    every submitted identifier found and, with interactors, every interactor of every
+    resource, unquoted.
+  - 35: every stored pathway's entities merged, then gathered under each submitted id
+    (`getFoundEntitiesMap`), with the resource for TOTAL. 36: the identifiers not found
+    in operation 25's order, each with its values.
+  - The orders are Java's hash sets' and maps' (kryo-order.ts). Measured on JDK 11 with
+    the service's own DownloadHelper over eight imported results, the replay's demo among
+    them (`fixtures/download-jdk11.json`, `java-probes/DownloadProbe.java`): byte for byte.
+    An analysis's lists follow the order its pathways' maps were filled in (B-L1): Java's
+    own recorded download of the demo and its download of the demo's `result.json`
+    imported differ in the order of 32 of 51 rows' submitted identifiers. The replay
+    compares such lists as multisets.
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

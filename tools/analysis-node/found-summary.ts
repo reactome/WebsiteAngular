@@ -23,7 +23,7 @@ import {
   hash31,
   hashSet,
   interactorsRead,
-  kryoMapSet,
+  reactionsRead,
   stringHash,
 } from './kryo-order.ts';
 import { longHash } from './core/mapping.ts';
@@ -358,20 +358,6 @@ export function foundInteractorsAnswer(
 }
 
 /**
- * A pathway's `reactions` as Kryo reads them back: each main resource (a row
- * of the result's) with its reactions' database ids, in the rebuilt orders.
- */
-function reactionsRead(result: StoredResult, pathway: StoredPathway) {
-  const pairs: [number, number][] = [];
-  for (let i = 0; i + 1 < pathway.reactions.length; i += 2)
-    pairs.push([
-      pathway.reactions[i] ?? 0,
-      result.reactions[pathway.reactions[i + 1] ?? 0]?.[0] ?? 0,
-    ]);
-  return kryoMapSet(pairs, (r) => stringHash(result.resources[r]?.name ?? ''), longHash);
-}
-
-/**
  * `filterPathways`, then `getFoundReactions` (operations 32 and 33): of the pathways kept,
  * those the list names, with `TOTAL` (upper-cased) each one's `getReactions(
  * importableOnly)` (every resource's, or the importable ones', into a fresh
@@ -390,7 +376,9 @@ export function foundReactionsAnswer(
   const found = new JavaHashMap<number, true>({ hash: longHash });
   for (const pathway of keptPathways(result, query)) {
     if (!ids.some((id) => pathwayIs(pathway, id))) continue;
-    const read = reactionsRead(result, pathway);
+    const read = reactionsRead(result, pathway).map(
+      ([resource, rows]) => [resource, rows.map((row) => result.reactions[row]?.[0] ?? 0)] as const
+    );
     let reactions: number[];
     if (total)
       reactions = hashSet(

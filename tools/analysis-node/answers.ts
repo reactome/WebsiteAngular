@@ -101,6 +101,9 @@ export function text(body: string): Answer {
 /** A UTF-16 unit that is half of no pair. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
+/** A text as Java's UTF-8 encoders write it (Tomcat's C2BConverter, a FileWriter): a lone surrogate `?`. */
+export const javaEncoded = (text: string) => text.replace(LONE_SURROGATE, '?');
+
 /**
  * The AnalysisService's own error envelope, as its HandlerExceptionResolver
  * writes it: AnalysisError's toString (Jackson, field order code, reason,
@@ -109,7 +112,7 @@ const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[
 export function analysisError(status: ErrorStatus, messages: string[]): Answer {
   // toString is Jackson's writeValueAsString, which leaves a surrogate as it is, and the
   // response's writer (Tomcat's C2BConverter) writes a lone one `?`: both measured (T039b).
-  const written = messages.map((message) => message.replace(LONE_SURROGATE, '?'));
+  const written = messages.map(javaEncoded);
   const error: AnalysisError = { code: status, reason: REASONS[status], messages: written };
   return { status, type: 'application/json;charset=UTF-8', body: `${javaJson(error)}\n` };
 }

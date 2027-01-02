@@ -149,7 +149,7 @@ function mainSlot(result: StoredResult, resource: string): number {
 }
 
 /** `getResource`'s counter slot (2 + r): a main or auxiliary resource; -1 for none. */
-function resourceSlot(result: StoredResult, resource: string): number {
+export function resourceSlot(result: StoredResult, resource: string): number {
   const name = resourceName(resource);
   const r = result.resources.findIndex((x) => x.name === name);
   return r < 0 ? -1 : 2 + r;
@@ -251,8 +251,8 @@ function genericCompare(a: StoredPathway, b: StoredPathway, slot: number): numbe
 /** What the order is asked for by. */
 type SortQuery = Pick<ResultQuery, 'sortBy' | 'order' | 'resource'>;
 
-/** `AnalysisStoredResult.getComparator`. */
-function comparator(result: StoredResult, query: SortQuery) {
+/** `AnalysisStoredResult.getComparator` (and the downloads' own, DownloadHelper's, alike). */
+export function comparator(result: StoredResult, query: SortQuery) {
   const upper = query.sortBy?.toUpperCase();
   const type = SORT_TYPES.find((t) => t === upper) ?? 'ENTITIES_PVALUE';
   const slot = Math.max(resourceSlot(result, query.resource), 0);
@@ -645,6 +645,19 @@ export function resourcesAnswer(result: StoredResult) {
 }
 
 /**
+ * The identifiers not found, as Java reads them back (operations 25 and 36):
+ * each once, with its row of the result's (for its values), out of the
+ * HashSet Kryo rebuilds (below).
+ */
+export function notFoundRead(result: StoredResult): [id: string, row: number][] {
+  const saved = new JavaHashMap<string, number>();
+  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', row);
+  const read = new JavaHashMap<string, number>({ capacity: JavaHashMap.capacityFor(saved.size) });
+  for (const [id, row] of saved.entries()) read.set(id, row);
+  return [...read.entries()];
+}
+
+/**
  * `getNotFoundIdentifiers` (operation 25), out of the HashSet of
  * AnalysisIdentifier (hashed by its id's String.hashCode; two in one bucket
  * in the parser's order, where Java's are in the analysis's) as Java has it:
@@ -658,11 +671,7 @@ export function resourcesAnswer(result: StoredResult) {
  * values (`exp`).
  */
 export function notFoundAnswer(result: StoredResult, pageSize: number | null, page: number | null) {
-  // Each identifier with its row of the result's, for its values.
-  const saved = new JavaHashMap<string, number>();
-  for (const row of result.notFound) saved.set(result.identifiers[row] ?? '', row);
-  const read = new JavaHashMap<string, number>({ capacity: JavaHashMap.capacityFor(saved.size) });
-  for (const [id, row] of saved.entries()) read.set(id, row);
+  const read = new Map(notFoundRead(result));
   let ids = [...read.keys()];
   if (pageSize !== null && page !== null) {
     const [size, number] = [Math.max(pageSize, 0), Math.max(page, 0)];
