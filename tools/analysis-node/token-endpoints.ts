@@ -46,7 +46,7 @@ import {
   foundInteractorsAnswer,
   foundReactionsAnswer,
 } from './found-summary.ts';
-import { readStored } from './held.ts';
+import { readForToken } from './held.ts';
 import {
   binnedAnswer,
   namesResource,
@@ -184,12 +184,7 @@ function tokenRead<T>(
       const { analyses } = service;
       if (!analyses) return analysisError(503, ['the analyses are not started']);
       const token = context.variable('token');
-      const stored = await readStored(analyses.results, token);
-      if (!stored) {
-        // Discarded (held.ts): read again, the store refuses it as a token not held.
-        await analyses.results.read(token);
-        throw new Error('a discarded result was read back');
-      }
+      const stored = await readForToken(analyses.results, token);
       return answer(stored, bound, { ...context, token });
     } catch (failure) {
       if (failure instanceof Refused) return failure.answer;

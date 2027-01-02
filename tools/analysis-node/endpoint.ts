@@ -14,8 +14,13 @@ export interface Answer {
   status: number;
   /** The Content-Type, as Java writes it (`text/plain;charset=UTF-8`). */
   type?: string;
-  /** Absent: no body at all, and no Content-Type. */
+  /** Absent (and no `parts`): no body at all, and no Content-Type. */
   body?: string;
+  /**
+   * The body in parts, in place of `body`, each written in turn and never
+   * joined (a download's lines, T041a), so a large body is held once.
+   */
+  parts?: readonly string[];
   headers?: Record<string, string>;
 }
 
